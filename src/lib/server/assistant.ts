@@ -10,6 +10,9 @@ import type { BriefItem, Contact, Faq } from "@/lib/commission/assistant-store";
 type Sb = ReturnType<typeof createServiceClient>;
 export type AssistantRole = "sales" | "dealer" | "area" | "admin" | "other";
 const AREA_ROLES = new Set(["area", "coach", "re", "area_head"]);
+/** รายการในสรุปงานที่ซ่อนไว้ก่อน (ผู้ใช้สั่ง 29 พ.ย. 69) */
+const SHOW_EXAM = false;
+const SHOW_DEALER_BOQ = false;
 export function assistantRole(ctx: AuthContext): AssistantRole {
   if (ctx.role === "admin") return "admin";
   if (ctx.role === "sales") return "sales";
@@ -84,8 +87,8 @@ async function salesItems(sb: Sb, ctx: AuthContext, today: string): Promise<Brie
     if (fix.length) items.push({ key: "refund-fix", icon: "currency_exchange", tone: "red", title: "คำขอคืนเงิน ต้องแก้ไข", sub: `${fix[0].req_no} ${fix[0].cust_name} · ${fix[0].status === "finance_returned" ? "Finance แจ้งแก้" : "ผู้อนุมัติตีกลับ"}`, count: fix.length, href: fix.length === 1 ? `/app/refund/${fix[0].id}` : "/app/refund", urgent: true });
     if (inform.length) items.push({ key: "refund-inform", icon: "campaign", tone: "emerald", title: "โอนเงินคืนแล้ว รอแจ้งลูกค้า", sub: `${inform[0].req_no} ${inform[0].cust_name}${inform[0].transfer_date ? ` · โอน ${dTh(inform[0].transfer_date as string)}` : ""}`, count: inform.length, href: inform.length === 1 ? `/app/refund/${inform[0].id}` : "/app/refund", urgent: true });
   }
-  // ข้อสอบ Competency
-  if (examEnabled(ctx) && isExaminee(ctx)) {
+  // ข้อสอบ Competency — ผู้ใช้ให้ซ่อนไว้ก่อน (29 พ.ย. 69) ; เปิดคืนด้วย SHOW_EXAM = true
+  if (SHOW_EXAM && examEnabled(ctx) && isExaminee(ctx)) {
     const { data: rounds } = await sb.from("exam_rounds").select("id, deadline_on").eq("status", "open").lte("starts_on", today).order("deadline_on").limit(1);
     const r = rounds?.[0];
     if (r) {
@@ -107,7 +110,8 @@ async function dealerItems(sb: Sb, ctx: AuthContext, today: string): Promise<Bri
   const code = ctx.dealerCode;
   if (!code) return [];
   const items = await leadItems(sb, today, { dealers: [code] }, false);
-  if (process.env.BOQ_ENABLED === "1" || ctx.isTest) {
+  // BOQ ของร้าน — ผู้ใช้ให้ซ่อนไว้ก่อน (29 พ.ย. 69) ; เปิดคืนด้วย SHOW_DEALER_BOQ = true
+  if (SHOW_DEALER_BOQ && (process.env.BOQ_ENABLED === "1" || ctx.isTest)) {
     const { count } = await sb.from("boq_requests").select("id", { count: "exact", head: true }).eq("dealer_code", code).eq("is_test", ctx.isTest).in("status", ["waiting", "working", "revise", "need_info", "submitted"]);
     if (count) items.push({ key: "boq-open", icon: "architecture", tone: "blue", title: "BOQ ของร้านที่กำลังดำเนินการ", sub: "พนักงานในร้านขอไว้ · รอห้องแบบ / รอพนักงานตรวจ", count, href: "/app/boq", urgent: false });
   }

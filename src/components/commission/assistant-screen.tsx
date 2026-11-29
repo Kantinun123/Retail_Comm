@@ -40,6 +40,10 @@ const dTh = (d: string) => `${Number(d.slice(8, 10))} ${TH_M[Number(d.slice(5, 7
 const baht = (n: number) => `฿${Math.round(n).toLocaleString("th-TH")}`;
 const thisMonth = () => { const d = new Date(Date.now() + 7 * 3600e3); return d.toISOString().slice(0, 7); };
 
+/** ส่วนที่ซ่อนไว้ก่อน (ผู้ใช้สั่ง 29 พ.ย. 69: เปิดเฉพาะสรุปงานเช้านี้ + FAQ + คำถามที่ตอบไม่ได้) — เปลี่ยนเป็น true เพื่อเปิดคืน */
+const FEATURES = { customer: false, numbers: false, forms: false, drafts: false };
+const TOPIC_FEATURE: Record<string, keyof typeof FEATURES> = { cust: "customer", money: "numbers", target: "numbers", form: "forms", draft: "drafts" };
+const topicOn = (key: string) => !TOPIC_FEATURE[key] || FEATURES[TOPIC_FEATURE[key]];
 const TOPICS: Record<ARole, { key: string; label: string; icon: string; qs: string[] }[]> = {
   sales: [
     { key: "today", label: "งานวันนี้", icon: "today", qs: ["วันนี้ต้องทำอะไรก่อน", "Lead ที่ต้องโทร"] },
@@ -178,9 +182,12 @@ async function answerOf(c: Ctx, q: string, onDraft: (customer: CustomerHit) => v
   const b = c.brief;
   const pick = (keys: string[]) => b.filter((i) => keys.some((k) => i.key.startsWith(k)));
   if (c.role === "admin" && has("ตอบไม่ได้")) return { text: "คำถามที่ยังไม่มีคำตอบ 30 วันล่าสุดค่ะ เพิ่มคำตอบใน Google Sheet แล้วน้องเลขาจะตอบได้ภายใน 10 นาที", node: <UnansweredPanel sheetUrl={c.sheetUrl} /> };
+  // คำถามที่ตรงกับ FAQ ทุกตัวอักษร (เช่น กดปุ่มคำถาม) ตอบจาก FAQ ก่อน
+  const exact = c.faqs.find((f) => f.q.replace(/\s+/g, "") === q.replace(/\s+/g, "") && (!f.roles || f.roles.includes(c.role)));
+  if (exact) return exact.a === "__contact__" ? { text: "ติดต่อผู้ดูแลระบบได้ที่นี่ค่ะ", node: <ContactCard c={c.contact} /> } : { text: exact.a, cta: exact.href && exact.cta ? { label: exact.cta, href: exact.href } : undefined };
   // ค้นลูกค้า: มีเบอร์ 4 หลักขึ้นไป หรือขึ้นต้นด้วย ค้น / ลูกค้า
   const digitsN = q.replace(/\D/g, "").length;
-  if (digitsN >= 4 || /^(ค้น|หา|ลูกค้า|ประวัติ)/.test(q.trim())) {
+  if (FEATURES.customer && (digitsN >= 4 || /^(ค้น|หา|ลูกค้า|ประวัติ)/.test(q.trim()))) {
     const term = q.replace(/ค้นหา|ค้น|หา|ประวัติ|ลูกค้า|ชื่อ|เบอร์|โทร|\(.*?\)/g, " ").trim();
     if (term.replace(/\D/g, "").length < 4 && term.length < 2) return { text: "พิมพ์ชื่อลูกค้า (อย่างน้อย 2 ตัวอักษร) หรือเบอร์ (อย่างน้อย 4 หลัก) ได้เลยค่ะ เช่น \"สมชาย\" หรือ \"0812345678\"" };
     const r = await searchCustomers(term);
@@ -189,21 +196,23 @@ async function answerOf(c: Ctx, q: string, onDraft: (customer: CustomerHit) => v
     return { text: `พบลูกค้า ${r.hits.length}${r.truncated ? "+" : ""} ราย ค่ะ`, node: <div className="space-y-2">{r.hits.map((h, i) => <CustomerCard key={i} h={h} onDraft={c.role === "sales" || c.role === "dealer" ? () => onDraft(h) : undefined} />)}</div> };
   }
   // ทางลัดแบบฟอร์ม
+  if (FEATURES.forms) {
   if (c.role === "sales" && has("ภาษีหัก", "wht", "หัก ณ ที่จ่าย")) return { text: "ขอคืนภาษีหัก ณ ที่จ่าย ทำตามนี้ค่ะ", node: <FormCard f={FORMS.wht} /> };
   if (c.role === "sales" && has("ยกเลิกงาน", "ขอคืนเงิน", "คืนเงินลูกค้า") && !has("ร่าง", "โอน")) return { text: "ลูกค้ายกเลิกงาน ขอคืนเงิน ทำตามนี้ค่ะ", node: <FormCard f={FORMS.full} /> };
   if (c.role === "sales" && has("boq", "ถอดแบบ") && !has("ค้าง")) return { text: "ขอ BOQ สินค้า DECAAR ทำตามนี้ค่ะ", node: <FormCard f={FORMS.boq} /> };
   if ((c.role === "area" || c.role === "admin") && has("เพิ่มพนักงาน", "พนักงานใหม่")) return { text: "แจ้งเพิ่มพนักงานใหม่ ทำตามนี้ค่ะ", node: <FormCard f={FORMS.emp} /> };
+  }
   // ร่างข้อความ
-  if (has("ร่าง")) return has("โอน", "คืนเงิน") ? { text: "ร่างข้อความแจ้งลูกค้าให้แล้วค่ะ แก้ส่วนใน [ ] ก่อนส่ง (ดูยอดและวันที่โอนในคำขอคืนเงิน)", draft: refundDraft(c) } : { text: "ร่างข้อความทักลูกค้า Lead ใหม่ให้แล้วค่ะ ค้นชื่อลูกค้าก่อนแล้วกด \"ร่างข้อความ\" ในการ์ดลูกค้า ระบบจะใส่ชื่อและเรื่องที่สนใจให้", draft: leadDraft(c) };
+  if (FEATURES.drafts && has("ร่าง")) return has("โอน", "คืนเงิน") ? { text: "ร่างข้อความแจ้งลูกค้าให้แล้วค่ะ แก้ส่วนใน [ ] ก่อนส่ง (ดูยอดและวันที่โอนในคำขอคืนเงิน)", draft: refundDraft(c) } : { text: "ร่างข้อความทักลูกค้า Lead ใหม่ให้แล้วค่ะ ค้นชื่อลูกค้าก่อนแล้วกด \"ร่างข้อความ\" ในการ์ดลูกค้า ระบบจะใส่ชื่อและเรื่องที่สนใจให้", draft: leadDraft(c) };
   // จากสรุปงาน
   if (has("sync", "อัปเดตล่าสุด", "ข้อมูลไหน")) { const it = pick(["sync"]); return it.length ? { text: "งาน sync ที่รอบล่าสุดไม่สำเร็จค่ะ", items: it } : { text: "sync ทุกงานรอบล่าสุดสำเร็จค่ะ ✓", cta: { label: "ศูนย์ข้อมูล", href: "/app/data-center" } }; }
   if (has("รออนุมัติ", "อนุมัติ")) { const it = pick(["refund-approve", "accounts", "emp-req"]); return it.length ? { text: "รายการที่รออนุมัติค่ะ", items: it } : { text: "ตอนนี้ไม่มีรายการรออนุมัติค่ะ ✓" }; }
   if (has("น่าห่วง", "ยังไม่ตรวจ", "ร้านไหน")) { const it = pick(["eval-missing", "lead-stores"]); return it.length ? { text: "ร้านที่ควรดูก่อนค่ะ", items: it } : { text: "ร้านที่ดูแลไม่มีเรื่องค้างค่ะ ✓" }; }
   if (has("lead", "ลีด", "ต้องโทร", "ยังไม่ได้ติดต่อ")) { const it = pick(["lead"]); return it.length ? { text: "Lead ที่ต้องติดต่อค่ะ กดเพื่อเปิดรายชื่อพร้อมเบอร์ลูกค้า", items: it } : { text: "ไม่มี Lead ค้างค่ะ ✓", cta: { label: "ติดตาม Lead Online", href: "/app/leads" } }; }
   // ตัวเลข
-  if (has("ผลประโยชน์", "ค่าคอม", "คอมมิชชัน", "ได้เงิน")) return benefitsAnswer(c);
-  if (has("เป้า")) return targetAnswer(c);
-  if (has("ยอดขาย", "ยอด")) return salesAnswer(c);
+  if (FEATURES.numbers && has("ผลประโยชน์", "ค่าคอม", "คอมมิชชัน", "ได้เงิน")) return benefitsAnswer(c);
+  if (FEATURES.numbers && has("เป้า")) return targetAnswer(c);
+  if (FEATURES.numbers && has("ยอดขาย", "ยอด")) return salesAnswer(c);
   if (has("วันนี้", "ทำอะไร", "ดูอะไร", "งานค้าง")) {
     const it = [...b.filter((i) => i.urgent), ...b.filter((i) => !i.urgent)].slice(0, 4);
     return it.length ? { text: `เริ่มจาก ${it.length} เรื่องนี้ก่อนค่ะ`, items: it } : { text: "วันนี้ไม่มีงานค้างค่ะ ✓" };
@@ -224,7 +233,7 @@ export function AssistantScreen() {
   const [brief, setBrief] = useState<BriefItem[] | null>(null);
   const [today, setToday] = useState<string | null>(null);
   const [info, setInfo] = useState<{ faqs: Faq[]; contact: Contact | null; sheetUrl: string | null }>({ faqs: [], contact: null, sheetUrl: null });
-  const [msgs, setMsgs] = useState<Msg[]>([{ id: 1, from: "bot", text: "สวัสดีค่ะ น้องเลขาสรุปงานเช้านี้ไว้ด้านบนแล้ว ถามเรื่องงาน ค้นลูกค้าด้วยชื่อหรือเบอร์ ดูผลประโยชน์และยอดขาย หรือหาแบบฟอร์มได้เลยค่ะ" }]);
+  const [msgs, setMsgs] = useState<Msg[]>([{ id: 1, from: "bot", text: "สวัสดีค่ะ น้องเลขาสรุปงานเช้านี้ไว้ด้านบนแล้ว ถามเรื่องงานวันนี้ หรือคำถามทั่วไปได้เลยค่ะ ถ้าน้องเลขายังตอบไม่ได้ จะส่งคำถามถึงผู้ดูแลระบบให้" }]);
   const [text, setText] = useState("");
   const [topic, setTopic] = useState<string | null>(null);
   const [briefOpen, setBriefOpen] = useState(true);
@@ -292,7 +301,7 @@ export function AssistantScreen() {
   }, [ready, !!session]);
 
   if (!ready || !session) return null;
-  const topics = TOPICS[role];
+  const topics = TOPICS[role].filter((t) => topicOn(t.key));
   const activeTopic = topics.find((t) => t.key === topic);
   const pickQ = (q: string) => (q.includes("(พิมพ์") ? (setText("ค้นลูกค้า "), setTopic(null)) : send(q));
   const who = ctx?.me;
@@ -345,7 +354,7 @@ export function AssistantScreen() {
           </div>
           {activeTopic && <ul className="lg:hidden rounded-2xl border border-slate-200 bg-white p-1.5">{activeTopic.qs.map((q) => <li key={q}><button type="button" onClick={() => pickQ(q)} className="w-full rounded-xl px-3 py-2 text-left text-[12.5px] font-medium text-slate-700 hover:bg-red-50">{q}</button></li>)}</ul>}
           <form onSubmit={(e) => { e.preventDefault(); send(text); }} className="flex items-center gap-2 lg:pr-[380px]">
-            <input value={text} onChange={(e) => setText(e.target.value)} placeholder="ถามน้องเลขา หรือพิมพ์ชื่อ/เบอร์ลูกค้า…" className="flex-1 min-w-0 bg-white text-[14px] rounded-full px-4 py-2.5 border border-slate-200 focus:border-[#d32029] focus:ring-2 focus:ring-[#d32029]/15 focus:outline-none" />
+            <input value={text} onChange={(e) => setText(e.target.value)} placeholder="ถามน้องเลขา…" className="flex-1 min-w-0 bg-white text-[14px] rounded-full px-4 py-2.5 border border-slate-200 focus:border-[#d32029] focus:ring-2 focus:ring-[#d32029]/15 focus:outline-none" />
             <button type="submit" aria-label="ส่ง" disabled={!text.trim()} className={cn("w-11 h-11 rounded-full text-white flex items-center justify-center shrink-0 disabled:opacity-40", grad)}><Icon name="send" className="text-xl" /></button>
           </form>
         </div>
@@ -364,7 +373,7 @@ function BriefCard({ items, today, open, onToggle, fixed }: { items: BriefItem[]
         <Icon name="wb_sunny" className="text-amber-500" style={{ fontSize: 20 }} />
         <span className="flex-1 min-w-0">
           <b className="text-[13.5px] text-slate-900">สรุปงานเช้านี้</b>
-          <span className="block text-[10.5px] text-slate-500">{today ? `${dTh(today)} · ` : ""}{items === null ? "กำลังโหลด…" : `${items.length} เรื่อง${urgent ? ` · ด่วน ${urgent}` : ""}`} · แจ้งเตือน 08:30 วันทำการเมื่อมีเรื่องด่วน</span>
+          <span className="block text-[10.5px] text-slate-500">{today ? `${dTh(today)} · ` : ""}{items === null ? "กำลังโหลด…" : `${items.length} เรื่อง${urgent ? ` · ด่วน ${urgent}` : ""}`}</span>
         </span>
         {!fixed && <Icon name={open ? "expand_less" : "expand_more"} className="text-slate-400" />}
       </button>

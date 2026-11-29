@@ -25,6 +25,8 @@ export async function GET(req: NextRequest) {
   const ctx = await getAuthContext();
   if (!ctx) return NextResponse.json({ ok: false, error: "unauthenticated" }, { status: 401 });
   if (!ROLES.has(ctx.role)) return NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 });
+  // ซ่อนไว้ก่อน (ผู้ใช้สั่ง 29 พ.ย. 69) — เปิดด้วย env ASSISTANT_CUSTOMER_SEARCH=1 คู่กับ FEATURES.customer ในหน้าจอ
+  if (process.env.ASSISTANT_CUSTOMER_SEARCH !== "1") return NextResponse.json({ ok: false, error: "disabled" }, { status: 404 });
   // ค่าที่ผู้ใช้พิมพ์ใช้ในตัวกรอง PostgREST -> ตัดอักขระพิเศษของ filter ออก
   const raw = (req.nextUrl.searchParams.get("q") ?? "").replace(/[,()%*_\\:"'.;]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
   const dq = digits(raw);

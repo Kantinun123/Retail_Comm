@@ -6,7 +6,6 @@
     { "path": "/api/cron/boq-reminders", "schedule": "0 2 * * *" },
     { "path": "/api/cron/boq-reminders", "schedule": "0 6 * * *" },
     { "path": "/api/cron/refund-reminders", "schedule": "0 2 * * 1-5" },
-    { "path": "/api/cron/exam-reminders", "schedule": "0 2 * * *" },
-    { "path": "/api/cron/assistant-brief", "schedule": "30 1 * * 1-5" }
+    { "path": "/api/cron/exam-reminders", "schedule": "0 2 * * *" }
   ]
 }

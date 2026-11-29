@@ -6,6 +6,7 @@ import { loadHolidays } from "@/lib/server/boq";
 import { buildBrief } from "@/lib/server/assistant";
 /**
  * น้องเลขา: แจ้งเตือนสรุปงานเช้านี้ — Vercel Cron 08:30 (เวลาไทย) วันทำการ
+ * ซ่อนไว้ก่อน (ผู้ใช้สั่ง 29 พ.ย. 69): เอาออกจาก vercel.json แล้ว — เปิดคืนโดยเพิ่ม { "path": "/api/cron/assistant-brief", "schedule": "30 1 * * 1-5" }
  * ส่งเฉพาะผู้ที่เปิดแจ้งเตือน (push_subscriptions) และมีเรื่องด่วน (urgent) อย่างน้อย 1 เรื่อง ; วันละครั้งต่อคน (reminder_log)
  * ป้องกันด้วย CRON_SECRET ; ?dry=1 = ดูแผนอย่างเดียว
  */
