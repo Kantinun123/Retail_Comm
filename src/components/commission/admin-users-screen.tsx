@@ -431,8 +431,8 @@ export function AdminUsersScreen() {
       ) : shown.length === 0 ? (
         <p className="text-center text-slate-400 text-sm py-10">ไม่มีรายการ</p>
       ) : (
-        <div className="space-y-2.5">
-          <p className="text-[11px] text-slate-400 px-1">{shown.length} บัญชี</p>
+        <div className="space-y-2.5 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-3 lg:items-start">
+          <p className="text-[11px] text-slate-400 px-1 lg:col-span-2">{shown.length} บัญชี</p>
           {shown.map((u) => {
             const storeName = u.dealer_name ?? u.requested_dealer_name;
             const storeCode = u.dealer_code ?? u.requested_dealer_code;

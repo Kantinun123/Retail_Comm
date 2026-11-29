@@ -85,7 +85,7 @@ function DailyTab({ data }: { data: DcSummary }) {
   const group = (g: "gsheet" | "sharepoint", title: string) => (
     <section>
       <h3 className="text-[12.5px] font-bold text-[#8f1114] mb-2 px-0.5">{title}</h3>
-      <div className="space-y-2">
+      <div className="space-y-2 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-3 lg:items-start">
         {states.filter((x) => x.j.group === g).map(({ j, d, st }, idx) => {
           const tone = TONE[st.tone];
           const dayMap = new Map((d?.days ?? []).map((x) => [x.d, x.status]));

@@ -14,6 +14,8 @@ export const WIDE_PREFIXES = [
   // หน้าผลประโยชน์รายเดือน (การ์ดเดือน 2–3 คอลัมน์) + รายการร้าน
   "/app/back-margin", "/app/commission-product", "/app/ba-incentive", "/app/ba-profit-share",
   "/app/lhs-commission", "/app/lhs-purchase-discount", "/app/benefit-store", "/app/benefit-staff", "/app/stores",
+  // งานติดตาม / จัดการ (การ์ด 2 คอลัมน์)
+  "/app/eval-tracking", "/app/line-groups", "/app/data-center", "/app/admin-users",
 ];
 export const isWidePath = (p: string | null) => !!p && WIDE_PREFIXES.some((w) => p === w || p.startsWith(w + "/"));
 export function AppMain({ children }: { children: React.ReactNode }) {

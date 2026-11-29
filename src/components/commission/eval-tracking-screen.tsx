@@ -203,6 +203,8 @@ export function EvalTrackingScreen() {
               </div>
             )}
 
+            {/* โน้ตบุ๊ก: การ์ด Coach 2 คอลัมน์ (มุมมองหลาย Coach) */}
+            <div className={cn("space-y-3", coaches.length > 1 && "lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-3 lg:items-start")}>
             {coaches.map((c) => {
               const k = c.repCode ?? "none";
               // ทุกร้านปิดการตรวจ (total 0) = ไม่มีงานค้าง
@@ -241,7 +243,7 @@ export function EvalTrackingScreen() {
                   </button>
 
                   {isOpen && (
-                    <div className="px-3 pb-3 space-y-1.5">
+                    <div className={cn("px-3 pb-3 space-y-1.5", coaches.length === 1 && "lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-1.5 lg:[&>p]:col-span-2 lg:[&>div.grid]:col-span-2")}>
                       {!isCoach && (c.phone || (isAdmin && c.repCode && c.done < c.total)) && (
                         <div className="grid grid-cols-2 gap-1.5 pb-1">
                           {c.phone ? (
@@ -276,6 +278,7 @@ export function EvalTrackingScreen() {
                 </article>
               );
             })}
+            </div>
 
             <p className="text-[10.5px] text-slate-400 text-center px-4">
               ข้อมูลจากแบบฟอร์ม JotForm → Google Sheet → แอป ทุก 1 ชั่วโมง (08:00–19:00) · ร้านที่ต้องตรวจ = ร้านที่เปิดใช้งาน · ตรวจซ้ำนับครั้งล่าสุด

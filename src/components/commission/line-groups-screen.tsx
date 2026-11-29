@@ -156,9 +156,11 @@ export function LineGroupsScreen() {
                   <span className="text-[10.5px] text-slate-500">ลงทะเบียนน้อยสุดก่อน</span>
                 </div>
                 {t.coaches.length === 0 && <p className="text-[12px] text-slate-400 text-center py-6">ไม่มีงานในเดือนนี้</p>}
+                <div className="space-y-3 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-3">
                 {t.coaches.map((c) => (
                   <CoachRow key={c.repCode ?? "none"} c={c} onClick={() => setCoach(c.repCode ?? "none")} />
                 ))}
+                </div>
                 <Legend />
                 <button type="button" onClick={() => setCoach("__all__")} className="w-full py-2.5 rounded-xl bg-white border border-slate-200 text-[12.5px] font-bold text-slate-700">
                   ดูรายชื่อลูกค้าทั้งหมด ({t.totals.customers})
@@ -176,9 +178,11 @@ export function LineGroupsScreen() {
                     <h3 className="text-[12px] font-bold text-[#8f1114] px-1">
                       {list[0].dealerName} <span className="font-normal text-slate-400">({list.length} ลูกค้า)</span>
                     </h3>
+                    <div className="space-y-1.5 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-2">
                     {list.map((c) => (
                       <CustomerRow key={c.id} c={c} onClick={() => setOpen(c)} />
                     ))}
+                    </div>
                   </section>
                 ))}
                 <p className="text-[10.5px] text-slate-400 text-center">เรียง: ไม่ Add Bot → ยังไม่ลงทะเบียน → ไม่มีข้อมูล → ลงทะเบียนแล้ว</p>
