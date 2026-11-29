@@ -215,7 +215,7 @@ export function BenefitRollupScreen({ kind }: { kind: RollupKind }) {
             doLogout();
             router.replace("/");
           }}
-          className="inline-flex items-center gap-1 text-[12px] font-semibold text-slate-500 hover:text-[#a11119] bg-white border border-slate-200 px-3 py-1.5 rounded-full active:scale-95 transition"
+          className="inline-flex lg:hidden items-center gap-1 text-[12px] font-semibold text-slate-500 hover:text-[#a11119] bg-white border border-slate-200 px-3 py-1.5 rounded-full active:scale-95 transition"
         >
           <Icon name="logout" style={{ fontSize: 16 }} />
           ออกจากระบบ
@@ -290,7 +290,7 @@ export function BenefitRollupScreen({ kind }: { kind: RollupKind }) {
               <p className="mt-2 text-[13px] text-slate-500">ยังไม่มีข้อมูลสำหรับร้านนี้</p>
             </div>
           ) : (
-            <div className="space-y-2">
+            <div className="space-y-2 lg:space-y-0 lg:grid lg:grid-cols-2 xl:grid-cols-3 lg:gap-3 lg:items-start">
               {months.map((m) => {
                 const open = openPeriod === m.period;
                 return (

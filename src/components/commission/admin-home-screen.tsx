@@ -105,7 +105,7 @@ export function AdminHomeScreen() {
         <span className="font-bold text-[16px] text-[#231313]">หน้าหลัก</span>
         <button
           onClick={() => { doLogout(); router.replace("/"); }}
-          className="inline-flex items-center gap-1 text-[12px] font-semibold text-slate-500 hover:text-[#a11119] bg-white border border-slate-200 px-3 py-1.5 rounded-full active:scale-95 transition"
+          className="inline-flex lg:hidden items-center gap-1 text-[12px] font-semibold text-slate-500 hover:text-[#a11119] bg-white border border-slate-200 px-3 py-1.5 rounded-full active:scale-95 transition"
         >
           <Icon name="logout" style={{ fontSize: 16 }} />
           ออกจากระบบ
@@ -117,6 +117,9 @@ export function AdminHomeScreen() {
 
         <p className="text-[13.5px] font-bold text-[#231313] px-1">เลือกเรื่องที่ต้องการดู</p>
 
+        {/* โน้ตบุ๊ก: ซ้าย = ดูข้อมูล + BOQ + เครื่องมือ, ขวา = จัดการระบบ */}
+        <div className="space-y-5 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-6 lg:items-start">
+        <div className="space-y-5">
         {/* กลุ่ม: ดูข้อมูล */}
         <section>
           <h3 className="text-[12px] font-bold text-[#8f1114] mb-2 px-1">ดูข้อมูล</h3>
@@ -254,6 +257,7 @@ export function AdminHomeScreen() {
 
         <BoqSummaryCard title="BOQ DECAAR" sub="ทุกร้าน · แตะเพื่อดูภาพรวม / รายการงาน / วันหยุด" showAttention rowsBy="stores" />
         <SalesToolsCard />
+        </div>
         {/* กลุ่ม: จัดการระบบ */}
         <section>
           <h3 className="text-[12px] font-bold text-[#5b21b6] mb-2 px-1">จัดการระบบ</h3>
@@ -371,6 +375,7 @@ export function AdminHomeScreen() {
             </Link>
           </div>
         </section>
+        </div>
 
         <p className="text-[11px] text-slate-400 text-center">
           เลือกการ์ดเพื่อเข้าดูข้อมูล · หน้าแรกไม่โหลดข้อมูลหนักเพื่อให้เปิดไว

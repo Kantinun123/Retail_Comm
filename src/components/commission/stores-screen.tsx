@@ -286,7 +286,7 @@ export function StoresScreen() {
             <Icon name="progress_activity" className="animate-spin text-3xl text-[#d32029]" />
           </div>
         ) : (
-          <div className="space-y-2">
+          <div className="space-y-2 lg:space-y-0 lg:grid lg:grid-cols-2 xl:grid-cols-3 lg:gap-3">
             {filtered.map((s) => (
               <div
                 key={s.code}
@@ -604,7 +604,7 @@ function Header({ homeHref }: { homeHref: string }) {
             doLogout();
             router.replace("/");
           }}
-          className="inline-flex items-center gap-1 text-[12px] font-semibold text-slate-500 hover:text-[#a11119] bg-white border border-slate-200 px-3 py-1.5 rounded-full active:scale-95 transition"
+          className="inline-flex lg:hidden items-center gap-1 text-[12px] font-semibold text-slate-500 hover:text-[#a11119] bg-white border border-slate-200 px-3 py-1.5 rounded-full active:scale-95 transition"
         >
           <Icon name="logout" style={{ fontSize: 16 }} />
           ออกจากระบบ
