@@ -32,6 +32,23 @@ export async function getAuthContext(): Promise<AuthContext | null> {
     .select("role, status, rep_code, dealer_code, must_change_password, is_test")
     .eq("id", user.id)
     .single();
+  return contextFromProfile(user.id, user.email ?? null, profile);
+}
+
+export interface ProfileForContext {
+  role: string | null;
+  status: string | null;
+  rep_code: string | null;
+  dealer_code: string | null;
+  must_change_password: boolean | null;
+  is_test: boolean | null;
+}
+/**
+ * สร้างขอบเขตสิทธิ์จากโปรไฟล์ (ใช้ร่วมกันระหว่าง request ที่มี cookie และงานเบื้องหลัง เช่น cron แจ้งเตือน)
+ * คืน null ถ้าโปรไฟล์ยังไม่ approved / ไม่มี role / พนักงานขายพักงาน
+ */
+export async function contextFromProfile(userId: string, email: string | null, profileIn: ProfileForContext | null): Promise<AuthContext | null> {
+  const profile = profileIn ? { ...profileIn } : null;
   if (!profile || profile.status !== "approved" || !profile.role) return null;
 
   let allowed: "all" | string[] = [];
@@ -67,8 +84,8 @@ export async function getAuthContext(): Promise<AuthContext | null> {
   }
 
   return {
-    userId: user.id,
-    email: user.email ?? null,
+    userId,
+    email,
     role: profile.role,
     repCode: profile.rep_code ?? null,
     dealerCode: profile.dealer_code ?? null,

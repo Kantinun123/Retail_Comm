@@ -45,7 +45,7 @@ const CHAT_ITEM = {
   key: "chat" as NavKey,
   href: "/app/chat",
   icon: "chat",
-  label: "สอบถาม",
+  label: "น้องเลขา",
 };
 
 /** เมนู "ฉัน" (หน้าสมาชิก/โปรไฟล์) — แสดงทุก role, อยู่ขวาสุด */

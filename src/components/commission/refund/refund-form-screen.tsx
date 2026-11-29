@@ -2,7 +2,7 @@
 /* ฟอร์มขอคืนเงินลูกค้า (พนักงานขาย) — สร้างใหม่ / แก้ไขหลังถูกตีกลับหรือ Finance แจ้งแก้
    ลำดับ: ผู้ขอ -> ประเภทการคืนเงิน -> งาน -> ลูกค้า -> ยอดเงิน -> บัญชีรับเงินคืน -> เอกสาร -> ผู้อนุมัติ */
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../icon";
 import { cn } from "@/lib/utils";
@@ -70,7 +70,9 @@ export function RefundFormScreen({ editId }: { editId?: number }) {
   const [opt, setOpt] = useState<RefundOptions | null>(null);
   const [orig, setOrig] = useState<RefundDetail | null>(null);
   const [loadErr, setLoadErr] = useState("");
-  const [type, setType] = useState<RefundType | "">("");
+  // ?type=wht|full|partial (ทางลัดจากน้องเลขา) -> เลือกประเภทไว้ให้ตอนสร้างใหม่
+  const sp = useSearchParams();
+  const [type, setType] = useState<RefundType | "">(() => { const t = sp.get("type"); const hit = !editId && t ? REFUND_TYPES.find((x) => x.key === t) : undefined; return hit ? hit.key : ""; });
   const [group, setGroup] = useState<JobGroup | "">("");
   const [custType, setCustType] = useState<CustType | "">("");
   const [f, setF] = useState({ projectNo: "", soNo: "", receiptNo: "", projectName: "", custName: "", taxId: "", branch: "สำนักงานใหญ่", custPhone: "", paid: "", whtBase: "", refund: "", cancelDetail: "", reason: "", bank: "", accNo: "", accName: "", note: "" });

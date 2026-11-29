@@ -18,7 +18,7 @@ export interface SalesTool {
 }
 
 /** CSV -> แถว (รองรับ "..." มี , และขึ้นบรรทัดใหม่) */
-function parseCsv(text: string): string[][] {
+export function parseCsv(text: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [], cell = "", q = false;
   for (let i = 0; i < text.length; i++) {
@@ -40,7 +40,7 @@ function parseCsv(text: string): string[][] {
 
 const clean = (s: string | undefined) => String(s ?? "").replace(/\s+/g, " ").trim();
 /** ลิงก์จาก Sheet เป็นข้อมูลภายนอก: รับเฉพาะ https (กัน javascript: / ชื่อไฟล์ที่ไม่ใช่ลิงก์) */
-function safeUrl(s: string | undefined): string | null {
+export function safeUrl(s: string | undefined): string | null {
   const v = String(s ?? "").trim();
   try {
     const u = new URL(v);
@@ -58,7 +58,7 @@ function kindOf(url: string | null, note: string | null): SalesTool["kind"] {
 }
 
 /** "ใช้" / "ใช้งาน" (รองรับพิมพ์วรรณยุกต์ซ้ำ เช่น "ใช้้" และช่องว่าง) ; "ไม่ใช้งาน" / ว่าง = false */
-function isInUse(v: string | undefined): boolean {
+export function isInUse(v: string | undefined): boolean {
   const s = String(v ?? "").replace(/\s+/g, "").replace(/([\u0E48-\u0E4B])\1+/g, "$1");
   return s === "ใช้" || s === "ใช้งาน";
 }
