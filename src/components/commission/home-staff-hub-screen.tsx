@@ -2,6 +2,7 @@
 import { BoqStaffCard } from "./boq/boq-staff-card";
 import { RefundHomeCard } from "./refund/refund-home-card";
 import { SalesToolsCard } from "./sales-tools-screen";
+import { LeadHomeCard } from "./lead-tracking-screen";
 import { ExamHomeCard } from "./exam/exam-home-card";
 
 /* =============================================================
@@ -274,6 +275,7 @@ export function HomeStaffHubScreen() {
         {/* BOQ DECAAR: เฉพาะพนักงานที่ login เอง (ไม่แสดงในมุมมองพนักงานของ admin/Area) */}
         {session.isSales && <BoqStaffCard />}
         {session.isSales && <RefundHomeCard variant="sales" />}
+        {session.isSales && <LeadHomeCard />}
         {session.isSales && <ExamHomeCard variant="sales" />}
         {session.isSales && <SalesToolsCard />}
       </div>

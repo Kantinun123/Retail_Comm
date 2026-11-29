@@ -15,6 +15,7 @@ import { BottomNav } from "./bottom-nav";
 import { BoqSummaryCard } from "./boq/boq-summary-card";
 import { RefundHomeCard } from "./refund/refund-home-card";
 import { SalesToolsCard } from "./sales-tools-screen";
+import { LeadHomeCard } from "./lead-tracking-screen";
 import { ExamHomeCard } from "./exam/exam-home-card";
 import { SearchableSelect, type ComboOption } from "./searchable-select";
 import { doLogout, setAreaStaff, setAreaStore, useSession } from "@/lib/commission/session";
@@ -298,6 +299,7 @@ export function AreaHomeScreen() {
           )}
         </div>
 
+        <LeadHomeCard />
         <LinkCard href="/app/line-groups" icon="forum" tone="emerald" title="ติดตามกลุ่ม Line ลูกค้า" sub="งาน Roof Service · ลูกค้าที่ยังไม่ลงทะเบียนกลุ่ม" />
 
         <LinkCard

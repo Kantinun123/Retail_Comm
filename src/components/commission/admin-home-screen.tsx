@@ -14,6 +14,7 @@ import { BottomNav } from "./bottom-nav";
 import { BoqSummaryCard } from "./boq/boq-summary-card";
 import { RefundHomeCard } from "./refund/refund-home-card";
 import { SalesToolsCard } from "./sales-tools-screen";
+import { LeadHomeCard } from "./lead-tracking-screen";
 import { ExamHomeCard } from "./exam/exam-home-card";
 import { ProfileCard } from "./profile-card";
 import { doLogout, useSession, enterStoreView, enterStaffView } from "@/lib/commission/session";
@@ -256,6 +257,7 @@ export function AdminHomeScreen() {
         </section>
 
         <BoqSummaryCard title="BOQ DECAAR" sub="ทุกร้าน · แตะเพื่อดูภาพรวม / รายการงาน / วันหยุด" showAttention rowsBy="stores" />
+        <LeadHomeCard />
         <SalesToolsCard />
         </div>
         {/* กลุ่ม: จัดการระบบ */}
