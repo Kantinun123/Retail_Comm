@@ -43,6 +43,8 @@ export function PartyBadge({ party, className }: { party: Party; className?: str
   );
 }
 
+/* นับจำนวนหน้าเต็มที่เปิดอยู่ : เดิมเก็บค่า overflow ก่อนหน้า ถ้าเปิด 2 หน้าซ้อนแล้วปิดสลับลำดับ ค่าเดิมที่คืนกลายเป็น "hidden" หน้าเลื่อนไม่ได้ */
+let lockCount = 0;
 /** หน้าเต็มพื้นที่ด้านขวาของเมนูซ้าย (เหมือนหน้าเปิด Opp) ; side = แผงข้าง ใช้กับแชตน้องเลขา */
 export function Drawer({ open, onClose, title, subtitle, children, footer, wide, xwide, side }: { open: boolean; onClose: () => void; title: React.ReactNode; subtitle?: React.ReactNode; children: React.ReactNode; footer?: React.ReactNode; wide?: boolean; xwide?: boolean; side?: boolean }) {
   useEffect(() => {
@@ -54,9 +56,9 @@ export function Drawer({ open, onClose, title, subtitle, children, footer, wide,
   /* หน้าเต็ม: ล็อกการเลื่อนของหน้าด้านหลัง ไม่ให้เห็นเคลื่อนไหวตอนเลื่อนในหน้านี้ */
   useEffect(() => {
     if (!open || side) return;
-    const prev = document.body.style.overflow;
+    lockCount += 1;
     document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = prev; };
+    return () => { lockCount = Math.max(0, lockCount - 1); if (!lockCount) document.body.style.overflow = ""; };
   }, [open, side]);
   if (!side) {
     const w = xwide ? "max-w-[1500px]" : wide ? "max-w-5xl" : "max-w-3xl";
