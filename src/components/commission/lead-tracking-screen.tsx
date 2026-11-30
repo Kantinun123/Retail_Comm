@@ -37,7 +37,24 @@ const yLabel = (y: string) => String(Number(y) + 543);
 const pLabel = (p: string) => (p.length === 7 ? `${TH_M[Number(p.slice(5, 7)) - 1]} ${yLabel(p.slice(0, 4))}` : `ปี ${yLabel(p)}`);
 const baht = (n: number) => (n >= 1e6 ? `฿${(n / 1e6).toFixed(2)}M` : n >= 1e3 ? `฿${Math.round(n / 1e3)}K` : `฿${Math.round(n)}`);
 const card = "bg-white rounded-2xl border border-slate-100 shadow-sm";
-type Filter = "todo" | "all" | LeadStatus;
+type Filter = "todo" | "all" | LeadStatus | "stale" | "opp" | "win" | "sla_g" | "sla_y" | "sla_r";
+/** ตัวกรองรายการ Lead (รวมตัวกรองจากช่องตัวเลขบน Hero) */
+const matchFilter = (l: LeadItem, f: Filter) =>
+  f === "todo" ? isUrgent(l)
+  : f === "all" ? true
+  : f === "stale" ? l.status === "Follow-up" && (l.sinceUpdate ?? 0) > STALE_DAYS
+  : f === "opp" ? l.oppCount > 0
+  : f === "win" ? l.win > 0
+  : f.startsWith("sla_") ? l.status === "New" && l.age != null && slaOf(l.age) === f.slice(4)
+  : l.status === f;
+const FILTER_NOTE: Partial<Record<Filter, string>> = {
+  stale: `กำลังติดตามแต่ไม่อัปเดตเกิน ${STALE_DAYS} วัน`,
+  opp: "Lead ที่เปิด Opp แล้ว",
+  win: "Lead ที่มี Win Contract (ยอด LHS/Rudy รวม VAT)",
+  sla_g: "Lead New ที่ยังอยู่ใน SLA 0-2 วัน",
+  sla_y: "Lead New ที่เกิน SLA 3-4 วัน",
+  sla_r: "Lead New ที่เกิน SLA มากกว่า 4 วัน",
+};
 
 export function LeadTrackingScreen() {
   const { session, ready } = useSession();
@@ -72,7 +89,7 @@ export function LeadTrackingScreen() {
     const q = query.trim().toLowerCase();
     return t.leads.filter(
       (l) =>
-        (filter === "todo" ? isUrgent(l) : filter === "all" ? true : l.status === filter) &&
+        matchFilter(l, filter) &&
         (!q || [l.customer, l.phone, l.id, l.topic, l.owner, l.oppId].some((v) => String(v ?? "").toLowerCase().includes(q)))
     );
   }, [t, filter, query]);
@@ -142,10 +159,16 @@ export function LeadTrackingScreen() {
         {loading && <div className={cn(card, "h-40 animate-pulse")} />}
         {t && (
           <>
-            <Hero a={t.total} title={pLabel(period)} sub={scopeText} />
+            <Hero
+              a={t.total}
+              title={pLabel(period)}
+              sub={scopeText}
+              active={filter}
+              onPick={multi ? undefined : (f) => { setFilter(f); setTimeout(() => document.getElementById("lead-list")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50); }}
+            />
             {!multi && (
               <div className="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-4 lg:items-start">
-                <section className="space-y-2">
+                <section id="lead-list" className="space-y-2 scroll-mt-20">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-[13px] font-bold text-slate-900">รายการ Lead ({shown.length})</h3>
                     <div className="flex gap-1 overflow-x-auto">
@@ -158,6 +181,12 @@ export function LeadTrackingScreen() {
                   </div>
                   <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="ค้นหา ชื่อลูกค้า / เบอร์ / เลข Lead / พนักงาน" className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-[12.5px]" />
                   {filter === "todo" && <p className="text-[10.5px] text-slate-500">ต้องตามด่วน = ยังเป็น New หรือกำลังติดตามแต่ไม่อัปเดตเกิน {STALE_DAYS} วัน</p>}
+                  {FILTER_NOTE[filter] && (
+                    <p className="flex items-center gap-1.5 text-[11px] font-semibold text-indigo-700">
+                      กำลังแสดง: {FILTER_NOTE[filter]}
+                      <button type="button" onClick={() => setFilter("todo")} className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10.5px] font-bold text-indigo-700">ล้าง</button>
+                    </p>
+                  )}
                   {shown.length === 0 && <p className={cn(card, "p-6 text-center text-[12px] text-slate-400")}>{filter === "todo" ? "ไม่มี Lead ที่ต้องตามด่วน 🎉" : "ไม่มีรายการ"}</p>}
                   <div className="space-y-2 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-2">
                     {shown.slice(0, 200).map((l) => (
@@ -235,7 +264,19 @@ export function LeadTrackingScreen() {
 }
 
 /* ---------- ชิ้นส่วน ---------- */
-function Hero({ a, title, sub }: { a: LeadAgg; title: string; sub: string }) {
+/** ช่องตัวเลขบน Hero: กดแล้วกรองรายการ Lead (เฉพาะมุมมองร้านเดียว / พนักงาน ; หลายร้านแสดงอย่างเดียว) */
+function Tile({ label, k, active, onPick, children }: { label: string; k: Filter; active: Filter; onPick?: (f: Filter) => void; children: React.ReactNode }) {
+  const body = <><p className="text-indigo-200">{label}</p>{children}</>;
+  if (!onPick) return <div className="rounded-xl bg-white/10 p-2.5">{body}</div>;
+  const on = active === k;
+  return (
+    <button type="button" onClick={() => onPick(on ? "todo" : k)} className={cn("rounded-xl p-2.5 text-left transition", on ? "bg-white/25 ring-2 ring-white/70" : "bg-white/10 hover:bg-white/20")}>
+      {body}
+      <p className="mt-0.5 text-[9.5px] text-indigo-200/80">{on ? "แสดงอยู่ · แตะอีกครั้งเพื่อกลับ" : "แตะเพื่อดูรายการ"}</p>
+    </button>
+  );
+}
+function Hero({ a, title, sub, active = "todo", onPick }: { a: LeadAgg; title: string; sub: string; active?: Filter; onPick?: (f: Filter) => void }) {
   return (
     <section className="rounded-3xl bg-gradient-to-br from-indigo-800 to-indigo-950 text-white p-5 shadow-lg">
       <p className="text-[11.5px] text-indigo-200 truncate">{sub}</p>
@@ -252,14 +293,23 @@ function Hero({ a, title, sub }: { a: LeadAgg; title: string; sub: string }) {
         {LEAD_STATUS_ORDER.map((s) => <div key={s} className={LEAD_ST[s].bar} style={{ width: `${pct(a.by[s], a.total)}%` }} />)}
       </div>
       <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
-        <div className="rounded-xl bg-white/10 p-2.5"><p className="text-indigo-200">ค้าง New</p><p className="tnum text-[18px] font-bold">{a.by.New}</p></div>
-        <div className="rounded-xl bg-white/10 p-2.5"><p className="text-indigo-200">ติดตามแต่ไม่อัปเดต &gt;{STALE_DAYS} วัน</p><p className="tnum text-[18px] font-bold">{a.stale}</p></div>
-        <div className="rounded-xl bg-white/10 p-2.5"><p className="text-indigo-200">เปิด Opp</p><p className="tnum text-[18px] font-bold">{a.opp} <span className="text-[11px] font-normal">({pct(a.opp, a.total)}%)</span></p></div>
-        <div className="rounded-xl bg-white/10 p-2.5"><p className="text-indigo-200">Win Contract</p><p className="tnum text-[18px] font-bold">{a.winN} <span className="text-[11px] font-normal">{baht(a.winAmt)}</span></p></div>
+        <Tile label="ค้าง New" k="New" active={active} onPick={onPick}><p className="tnum text-[18px] font-bold">{a.by.New}</p></Tile>
+        <Tile label={`ติดตามแต่ไม่อัปเดต >${STALE_DAYS} วัน`} k="stale" active={active} onPick={onPick}><p className="tnum text-[18px] font-bold">{a.stale}</p></Tile>
+        <Tile label="เปิด Opp" k="opp" active={active} onPick={onPick}><p className="tnum text-[18px] font-bold">{a.opp} <span className="text-[11px] font-normal">({pct(a.opp, a.total)}%)</span></p></Tile>
+        <Tile label="Win Contract" k="win" active={active} onPick={onPick}><p className="tnum text-[18px] font-bold">{a.winN} <span className="text-[11px] font-normal">{baht(a.winAmt)}</span></p></Tile>
       </div>
       {a.by.New > 0 && (
         <div className="mt-3 flex flex-wrap gap-1.5 text-[10.5px] font-bold">
-          {(["g", "y", "r"] as const).map((k) => a.sla[k] > 0 && <span key={k} className={cn("rounded-full px-2.5 py-1", LEAD_SLA[k].cls)}>{LEAD_SLA[k].label} {a.sla[k]}</span>)}
+          {(["g", "y", "r"] as const).map((k) => {
+            if (!a.sla[k]) return null;
+            const f = `sla_${k}` as Filter;
+            const label = `${LEAD_SLA[k].label} ${a.sla[k]}`;
+            return onPick ? (
+              <button key={k} type="button" onClick={() => onPick(active === f ? "todo" : f)} className={cn("rounded-full px-2.5 py-1", LEAD_SLA[k].cls, active === f && "ring-2 ring-white")}>{label}</button>
+            ) : (
+              <span key={k} className={cn("rounded-full px-2.5 py-1", LEAD_SLA[k].cls)}>{label}</span>
+            );
+          })}
         </div>
       )}
     </section>
