@@ -67,6 +67,7 @@ export function LeadTrackingScreen() {
   const [period, setPeriod] = useState<string>(() => String(new Date().getFullYear()));
   const [data, setData] = useState<{ key: string; t: LeadTracking | null; error: string | null } | null>(null);
   const [filter, setFilter] = useState<Filter>("todo");
+  const [storeSort, setStoreSort] = useState<Filter>("todo");
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<LeadItem | null>(null);
   const key = `${period}|${dealer ?? ""}`;
@@ -163,8 +164,14 @@ export function LeadTrackingScreen() {
               a={t.total}
               title={pLabel(period)}
               sub={scopeText}
-              active={filter}
-              onPick={multi ? undefined : (f) => { setFilter(f); setTimeout(() => document.getElementById("lead-list")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50); }}
+              active={multi ? storeSort : filter}
+              hint={multi ? "แตะเพื่อเรียงร้าน" : "แตะเพื่อดูรายการ"}
+              onPick={(f) => {
+                // ร้านเดียว / พนักงาน = กรองรายการ Lead ; หลายร้าน = เรียงตารางร้าน
+                if (multi) setStoreSort(f);
+                else setFilter(f);
+                setTimeout(() => document.getElementById(multi ? "store-table" : "lead-list")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+              }}
             />
             {!multi && (
               <div className="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-4 lg:items-start">
@@ -219,7 +226,7 @@ export function LeadTrackingScreen() {
             )}
             {t.scope.kind === "stores" && (
               <div className="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,8fr)_minmax(0,4fr)] lg:gap-4 lg:items-start">
-                <StoreTable list={t.stores} title={`ร้านที่ดูแล · ${pLabel(period)}`} onPick={setPicked} />
+                <StoreTable list={t.stores} title={`ร้านที่ดูแล · ${pLabel(period)}`} onPick={setPicked} sort={storeSort} onClearSort={() => setStoreSort("todo")} />
                 <StatusBlock a={t.total} />
               </div>
             )}
@@ -248,7 +255,7 @@ export function LeadTrackingScreen() {
                     )}
                   </section>
                 </div>
-                <StoreTable list={t.stores} title={`ทุกร้าน · ${pLabel(period)}`} onPick={setPicked} />
+                <StoreTable list={t.stores} title={`ทุกร้าน · ${pLabel(period)}`} onPick={setPicked} sort={storeSort} onClearSort={() => setStoreSort("todo")} />
               </>
             )}
             <p className="text-[10.5px] text-slate-400 text-center">
@@ -265,18 +272,18 @@ export function LeadTrackingScreen() {
 
 /* ---------- ชิ้นส่วน ---------- */
 /** ช่องตัวเลขบน Hero: กดแล้วกรองรายการ Lead (เฉพาะมุมมองร้านเดียว / พนักงาน ; หลายร้านแสดงอย่างเดียว) */
-function Tile({ label, k, active, onPick, children }: { label: string; k: Filter; active: Filter; onPick?: (f: Filter) => void; children: React.ReactNode }) {
+function Tile({ label, k, active, onPick, hint, children }: { label: string; k: Filter; active: Filter; onPick?: (f: Filter) => void; hint: string; children: React.ReactNode }) {
   const body = <><p className="text-indigo-200">{label}</p>{children}</>;
   if (!onPick) return <div className="rounded-xl bg-white/10 p-2.5">{body}</div>;
   const on = active === k;
   return (
     <button type="button" onClick={() => onPick(on ? "todo" : k)} className={cn("rounded-xl p-2.5 text-left transition", on ? "bg-white/25 ring-2 ring-white/70" : "bg-white/10 hover:bg-white/20")}>
       {body}
-      <p className="mt-0.5 text-[9.5px] text-indigo-200/80">{on ? "แสดงอยู่ · แตะอีกครั้งเพื่อกลับ" : "แตะเพื่อดูรายการ"}</p>
+      <p className="mt-0.5 text-[9.5px] text-indigo-200/80">{on ? "เลือกอยู่ · แตะอีกครั้งเพื่อกลับ" : hint}</p>
     </button>
   );
 }
-function Hero({ a, title, sub, active = "todo", onPick }: { a: LeadAgg; title: string; sub: string; active?: Filter; onPick?: (f: Filter) => void }) {
+function Hero({ a, title, sub, active = "todo", onPick, hint = "แตะเพื่อดูรายการ" }: { a: LeadAgg; title: string; sub: string; active?: Filter; onPick?: (f: Filter) => void; hint?: string }) {
   return (
     <section className="rounded-3xl bg-gradient-to-br from-indigo-800 to-indigo-950 text-white p-5 shadow-lg">
       <p className="text-[11.5px] text-indigo-200 truncate">{sub}</p>
@@ -293,10 +300,10 @@ function Hero({ a, title, sub, active = "todo", onPick }: { a: LeadAgg; title: s
         {LEAD_STATUS_ORDER.map((s) => <div key={s} className={LEAD_ST[s].bar} style={{ width: `${pct(a.by[s], a.total)}%` }} />)}
       </div>
       <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
-        <Tile label="ค้าง New" k="New" active={active} onPick={onPick}><p className="tnum text-[18px] font-bold">{a.by.New}</p></Tile>
-        <Tile label={`ติดตามแต่ไม่อัปเดต >${STALE_DAYS} วัน`} k="stale" active={active} onPick={onPick}><p className="tnum text-[18px] font-bold">{a.stale}</p></Tile>
-        <Tile label="เปิด Opp" k="opp" active={active} onPick={onPick}><p className="tnum text-[18px] font-bold">{a.opp} <span className="text-[11px] font-normal">({pct(a.opp, a.total)}%)</span></p></Tile>
-        <Tile label="Win Contract" k="win" active={active} onPick={onPick}><p className="tnum text-[18px] font-bold">{a.winN} <span className="text-[11px] font-normal">{baht(a.winAmt)}</span></p></Tile>
+        <Tile label="ค้าง New" k="New" active={active} onPick={onPick} hint={hint}><p className="tnum text-[18px] font-bold">{a.by.New}</p></Tile>
+        <Tile label={`ติดตามแต่ไม่อัปเดต >${STALE_DAYS} วัน`} k="stale" active={active} onPick={onPick} hint={hint}><p className="tnum text-[18px] font-bold">{a.stale}</p></Tile>
+        <Tile label="เปิด Opp" k="opp" active={active} onPick={onPick} hint={hint}><p className="tnum text-[18px] font-bold">{a.opp} <span className="text-[11px] font-normal">({pct(a.opp, a.total)}%)</span></p></Tile>
+        <Tile label="Win Contract" k="win" active={active} onPick={onPick} hint={hint}><p className="tnum text-[18px] font-bold">{a.winN} <span className="text-[11px] font-normal">{baht(a.winAmt)}</span></p></Tile>
       </div>
       {a.by.New > 0 && (
         <div className="mt-3 flex flex-wrap gap-1.5 text-[10.5px] font-bold">
@@ -435,11 +442,36 @@ function LeadSheet({ l, onClose }: { l: LeadItem; onClose: () => void }) {
     </div>
   );
 }
-function StoreTable({ list, title, onPick }: { list: LeadStoreAgg[]; title: string; onPick: (code: string) => void }) {
+/** เรียงตารางร้านตามช่องที่กดบน Hero (มุมมองหลายร้าน) */
+const STORE_SORT: Partial<Record<Filter, { label: string; col: "new" | "stale" | "opp" | "win"; v: (s: LeadStoreAgg) => number }>> = {
+  New: { label: "ค้าง New มากสุด", col: "new", v: (s) => s.by.New },
+  stale: { label: `ติดตามแต่ไม่อัปเดต >${STALE_DAYS} วัน มากสุด`, col: "stale", v: (s) => s.stale },
+  opp: { label: "เปิด Opp มากสุด", col: "opp", v: (s) => s.opp },
+  win: { label: "Win Contract มากสุด (ยอดเงิน)", col: "win", v: (s) => s.winAmt * 1e3 + s.winN },
+  sla_g: { label: "Lead New ใน SLA 0-2 วัน มากสุด", col: "new", v: (s) => s.sla.g },
+  sla_y: { label: "Lead New เกิน SLA 3-4 วัน มากสุด", col: "new", v: (s) => s.sla.y },
+  sla_r: { label: "Lead New เกิน SLA > 4 วัน มากสุด", col: "new", v: (s) => s.sla.r },
+};
+function StoreTable({ list, title, onPick, sort = "todo", onClearSort }: { list: LeadStoreAgg[]; title: string; onPick: (code: string) => void; sort?: Filter; onClearSort?: () => void }) {
+  const ss = STORE_SORT[sort];
+  // ค่าเริ่มต้น = ลำดับจาก API (ค้าง New -> ไม่อัปเดต -> จำนวน Lead)
+  const rows = ss ? [...list].sort((a, b) => ss.v(b) - ss.v(a) || b.total - a.total) : list;
+  const th = (col: string, label: React.ReactNode) => <th className={cn("text-right font-semibold", ss?.col === col && "text-indigo-700")}>{label}{ss?.col === col ? " ▼" : ""}</th>;
+  const td = (col: string) => (ss?.col === col ? "bg-indigo-50/60" : "");
   return (
-    <section className={cn(card, "p-4")}>
+    <section id="store-table" className={cn(card, "p-4 scroll-mt-20")}>
       <h3 className="text-[13px] font-bold text-slate-900 mb-1">{title}</h3>
-      <p className="text-[10.5px] text-slate-400 mb-2">เรียง: ค้าง New มากสุด → ติดตามแต่ไม่อัปเดต &gt;{STALE_DAYS} วัน · แตะร้านเพื่อดูรายการ Lead</p>
+      <p className="text-[10.5px] text-slate-400 mb-2 flex flex-wrap items-center gap-1.5">
+        {ss ? (
+          <>
+            <span className="font-semibold text-indigo-700">เรียง: {ss.label}</span>
+            {onClearSort && <button type="button" onClick={onClearSort} className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10.5px] font-bold text-indigo-700">ล้าง</button>}
+          </>
+        ) : (
+          <span>เรียง: ค้าง New มากสุด → ติดตามแต่ไม่อัปเดต &gt;{STALE_DAYS} วัน · แตะช่องตัวเลขด้านบนเพื่อเรียงใหม่</span>
+        )}
+        <span>· แตะร้านเพื่อดูรายการ Lead</span>
+      </p>
       <div className="overflow-x-auto">
         <table className="w-full text-[11.5px]">
           <thead>
@@ -447,14 +479,14 @@ function StoreTable({ list, title, onPick }: { list: LeadStoreAgg[]; title: stri
               <th className="py-1.5 font-semibold">ร้าน</th>
               <th className="text-right font-semibold">Lead</th>
               <th className="text-right font-semibold">ติดต่อแล้ว</th>
-              <th className="text-right font-semibold">ค้าง New</th>
-              <th className="text-right font-semibold">ไม่อัปเดต&gt;{STALE_DAYS}วัน</th>
-              <th className="text-right font-semibold">Opp</th>
-              <th className="text-right font-semibold">Win</th>
+              {th("new", "ค้าง New")}
+              {th("stale", <>ไม่อัปเดต&gt;{STALE_DAYS}วัน</>)}
+              {th("opp", "Opp")}
+              {th("win", "Win")}
             </tr>
           </thead>
           <tbody>
-            {list.map((s) => (
+            {rows.map((s) => (
               <tr key={s.code} onClick={() => onPick(s.code)} className="border-t border-slate-50 cursor-pointer hover:bg-indigo-50/50">
                 <td className="py-1.5 pr-2">
                   <p className="font-semibold text-indigo-800 truncate max-w-[220px]">{s.name}</p>
@@ -462,10 +494,12 @@ function StoreTable({ list, title, onPick }: { list: LeadStoreAgg[]; title: stri
                 </td>
                 <td className="text-right tnum">{s.total}</td>
                 <td className="text-right tnum">{s.total ? `${pct(s.contacted, s.total)}%` : "-"}</td>
-                <td className="text-right">{s.by.New > 0 ? <span className={cn("rounded-full px-2 py-0.5 font-bold", s.sla.r ? LEAD_SLA.r.cls : s.sla.y ? LEAD_SLA.y.cls : LEAD_SLA.g.cls)}>{s.by.New}</span> : <span className="text-slate-300">0</span>}</td>
-                <td className={cn("text-right tnum", s.stale ? "text-red-600 font-bold" : "text-slate-300")}>{s.stale}</td>
-                <td className="text-right tnum">{s.opp}</td>
-                <td className="text-right tnum">{s.winN}</td>
+                <td className={cn("text-right", td("new"))}>
+                  {s.by.New > 0 ? <span className={cn("rounded-full px-2 py-0.5 font-bold", s.sla.r ? LEAD_SLA.r.cls : s.sla.y ? LEAD_SLA.y.cls : LEAD_SLA.g.cls)}>{sort.startsWith("sla_") ? s.sla[sort.slice(4) as "g" | "y" | "r"] : s.by.New}</span> : <span className="text-slate-300">0</span>}
+                </td>
+                <td className={cn("text-right tnum", s.stale ? "text-red-600 font-bold" : "text-slate-300", td("stale"))}>{s.stale}</td>
+                <td className={cn("text-right tnum", td("opp"))}>{s.opp}</td>
+                <td className={cn("text-right tnum", td("win"))}>{s.winN}{sort === "win" && s.winAmt > 0 ? <span className="block text-[9.5px] text-indigo-700">{baht(s.winAmt)}</span> : null}</td>
               </tr>
             ))}
           </tbody>
