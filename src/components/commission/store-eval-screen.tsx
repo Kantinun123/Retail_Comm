@@ -182,13 +182,16 @@ function CategoryRow({
 }
 
 /* ---------------- modal drill-down 6 หมวด ---------------- */
-function MonthDetailModal({
+/** หน้าต่างผลตรวจรายเดือน — ใช้ทั้งหน้าผลตรวจของร้าน และหน้าติดตามการตรวจร้าน (Coach / Area / Admin กดร้านที่ตรวจแล้ว) */
+export function MonthDetailModal({
   dealerCode,
   month,
+  storeName,
   onClose,
 }: {
   dealerCode: string | null;
-  month: EvalMonth;
+  month: Pick<EvalMonth, "period" | "evalDate" | "inspector">;
+  storeName?: string;
   onClose: () => void;
 }) {
   const [lines, setLines] = useState<EvalLine[]>([]);
@@ -215,6 +218,7 @@ function MonthDetailModal({
         <div className="sticky top-0 bg-white border-b border-slate-100 px-4 py-3 flex items-center justify-between">
           <div className="min-w-0">
             <p className="text-[15px] font-bold text-slate-900 truncate">ผลตรวจ {periodLabel(month.period)}</p>
+            {storeName && <p className="text-[11.5px] font-semibold text-slate-600 truncate">{storeName}</p>}
             <p className="text-[11px] text-slate-400">ตรวจวันที่ {fmtDate(month.evalDate)}{month.inspector ? ` · ${month.inspector}` : ""}</p>
           </div>
           <button type="button" onClick={onClose} className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-500 active:scale-95 shrink-0">

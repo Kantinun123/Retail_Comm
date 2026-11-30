@@ -12,6 +12,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Icon } from "./icon";
 import { BottomNav } from "./bottom-nav";
+import { MonthDetailModal } from "./store-eval-screen";
 import { useHomeHref, useSession } from "@/lib/commission/session";
 import {
   chronicText,
@@ -43,6 +44,8 @@ export function EvalTrackingScreen() {
   const [msg, setMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [chronicOnly, setChronicOnly] = useState(false);
+  // ร้านที่ตรวจแล้ว: กดเพื่อดูผลตรวจแบบเดียวกับที่ร้านเห็น
+  const [viewing, setViewing] = useState<{ code: string; name: string; period: string; evalDate: string | null; inspector: string | null } | null>(null);
   const key = `${period ?? ""}|${reload}`;
 
   useEffect(() => {
@@ -77,6 +80,11 @@ export function EvalTrackingScreen() {
   const coachOpen = (c: TrackCoach) => isCoach || filterOn || open === (c.repCode ?? "none");
   const coaches = !t ? [] : filterOn ? t.coaches.filter((c) => c.chronic > 0).map((c) => ({ ...c, stores: c.stores.filter((s) => s.chronic) })) : t.coaches;
 
+  function openResult(s: TrackStore) {
+    const c = s.submissions.find((x) => x.counted) ?? s.submissions[0];
+    if (!c || !t) return;
+    setViewing({ code: s.code, name: s.name, period: t.period, evalDate: c.evalDate, inspector: c.inspector });
+  }
   async function pickCounted(s: TrackStore, submissionId: string) {
     setBusy(submissionId);
     const r = await setCountedSubmission(submissionId);
@@ -263,13 +271,13 @@ export function EvalTrackingScreen() {
                         </div>
                       )}
                       {reqStores.map((s) => (
-                        <StoreRow key={s.code} s={s} inProgress={inProgress} isAdmin={isAdmin} isCoach={isCoach} busy={busy} canToggle={inProgress} onToggle={(v, why) => toggleRequired(s, v, why)} onPick={(sid) => pickCounted(s, sid)} />
+                        <StoreRow key={s.code} s={s} inProgress={inProgress} isAdmin={isAdmin} isCoach={isCoach} busy={busy} canToggle={inProgress} onToggle={(v, why) => toggleRequired(s, v, why)} onPick={(sid) => pickCounted(s, sid)} onView={() => openResult(s)} />
                       ))}
                       {exemptStores.length > 0 && (
                         <>
                           <p className="pt-1.5 px-0.5 text-[11px] font-bold text-slate-500">ไม่ต้องตรวจ ({exemptStores.length}) · ไม่นับในตัวเลข</p>
                           {exemptStores.map((s) => (
-                            <StoreRow key={s.code} s={s} inProgress={inProgress} isAdmin={isAdmin} isCoach={isCoach} busy={busy} canToggle={inProgress} onToggle={(v, why) => toggleRequired(s, v, why)} onPick={(sid) => pickCounted(s, sid)} />
+                            <StoreRow key={s.code} s={s} inProgress={inProgress} isAdmin={isAdmin} isCoach={isCoach} busy={busy} canToggle={inProgress} onToggle={(v, why) => toggleRequired(s, v, why)} onPick={(sid) => pickCounted(s, sid)} onView={() => openResult(s)} />
                           ))}
                         </>
                       )}
@@ -286,6 +294,14 @@ export function EvalTrackingScreen() {
           </>
         )}
       </div>
+      {viewing && (
+        <MonthDetailModal
+          dealerCode={viewing.code}
+          storeName={`${viewing.name} · ${viewing.code}`}
+          month={{ period: viewing.period, evalDate: viewing.evalDate, inspector: viewing.inspector }}
+          onClose={() => setViewing(null)}
+        />
+      )}
       <BottomNav active="member" />
     </>
   );
@@ -300,6 +316,7 @@ function StoreRow({
   canToggle,
   onToggle,
   onPick,
+  onView,
 }: {
   s: TrackStore;
   inProgress: boolean;
@@ -310,6 +327,8 @@ function StoreRow({
   canToggle: boolean;
   onToggle: (required: boolean, reason?: string) => void;
   onPick: (sid: string) => void;
+  /** ร้านที่ตรวจแล้ว: เปิดผลตรวจ (หน้าต่างเดียวกับที่ร้านเห็น) */
+  onView?: () => void;
 }) {
   const [askReason, setAskReason] = useState(false);
   const [reason, setReason] = useState("");
@@ -331,7 +350,11 @@ function StoreRow({
     <div className={cn("rounded-xl border px-3 py-2.5", !s.required ? "bg-slate-50 border-slate-200 opacity-80" : s.chronic ? "bg-red-50/60 border-red-300" : s.status === "missing" ? "bg-amber-50/50 border-amber-200" : s.duplicate ? "border-red-200" : "border-slate-100 bg-slate-50/50")}>
       <div className="flex items-center gap-2">
         <span className="min-w-0 flex-1">
-          <span className="block text-[12.5px] font-semibold text-slate-900 truncate">{s.name}</span>
+          {counted && onView ? (
+            <button type="button" onClick={onView} className="block max-w-full text-left text-[12.5px] font-semibold text-blue-800 truncate hover:underline">{s.name}</button>
+          ) : (
+            <span className="block text-[12.5px] font-semibold text-slate-900 truncate">{s.name}</span>
+          )}
           <span className="block text-[10.5px] text-slate-500">
             {s.code}
             {counted ? ` · ${shortDate(counted.evalDate)} · ${pctText(counted.pct)}` : ""}
@@ -351,6 +374,12 @@ function StoreRow({
           <Icon name={badge.i} style={{ fontSize: 12 }} />
           {badge.t}
         </span>
+        {counted && onView && (
+          <button type="button" onClick={onView} className="shrink-0 inline-flex items-center gap-0.5 rounded-full bg-blue-600 text-white text-[11px] font-bold px-2.5 py-1 active:scale-95">
+            <Icon name="visibility" style={{ fontSize: 14 }} />
+            ดูผลตรวจ
+          </button>
+        )}
         {s.required && s.status === "missing" && isCoach && (
           <a href={EVAL_FORM_URL} target="_blank" rel="noreferrer" className="shrink-0 rounded-full bg-blue-600 text-white text-[11px] font-bold px-2.5 py-1">
             ทำแบบประเมิน
