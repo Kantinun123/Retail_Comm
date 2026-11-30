@@ -28,6 +28,7 @@ export interface TlJob {
   lastAt: string | null;
   waitDays: number | null;
   late: boolean;
+  quiet: boolean;
 }
 export interface TlBucket { key: string; n: number }
 export interface TlResult {
@@ -41,6 +42,7 @@ export interface TlResult {
   cancelled: number;
   done: number;
   late: number;
+  quiet: number;
   salesTurn: number;
   matched: number;
   jobs: TlJob[];
@@ -81,6 +83,8 @@ export const TL_META: Record<string, { label: string; owner: string; src: string
 export const tlDone = (s: TlStep) => (s.key === "line" ? !!s.done : !!s.at || !!s.done);
 /** ค้างนาน: รอห้องแบบขีดแนวเกิน 5 วัน หรือขั้นอื่นไม่ขยับเกิน 14 วัน */
 export const TL_LATE = { aseBack: 5, other: 14 };
+/** เงียบ / น่าจะหลุด: งานที่ยังไม่จบแต่ไม่ขยับเกิน 60 วัน — ไม่นับใน "ค้างนาน" / "รอทีมขาย" และไม่แสดงในรายการหลัก (ยังค้นหาได้) */
+export const TL_QUIET_DAYS = 60;
 /** ลิงก์ภายนอก (ต้อง login ระบบนั้น) */
 export const crmOppUrl = (op: string) => `https://scglhs.outsystemsenterprise.com/SCGLHSCRM/Opportunity?OpportunityId=${encodeURIComponent(op)}`;
 /** ส่วน detached_house อาจเปลี่ยนตามประเภทอาคาร (รอยืนยัน) */

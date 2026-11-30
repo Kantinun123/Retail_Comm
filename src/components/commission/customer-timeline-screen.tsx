@@ -11,7 +11,7 @@ import { Icon } from "./icon";
 import { BottomNav } from "./bottom-nav";
 import { useHomeHref, useSession } from "@/lib/commission/session";
 import {
-  crmOppUrl, fetchTimeline, rudyProjectUrl, tlDone, TL_GROUPS, TL_LATE, TL_META, TL_SALES,
+  crmOppUrl, fetchTimeline, rudyProjectUrl, tlDone, TL_GROUPS, TL_LATE, TL_META, TL_QUIET_DAYS, TL_SALES,
   type TlGroup, type TlJob, type TlResult,
 } from "@/lib/commission/customer-timeline-store";
 import { cn } from "@/lib/utils";
@@ -87,13 +87,13 @@ export function CustomerTimelineScreen() {
               <button type="button" onClick={() => { setLate(!late); reset(); }} className={cn("rounded-full px-2.5 py-1 text-[11px] font-bold", late ? "bg-red-600 text-white" : "bg-red-50 text-red-700")}>ค้างนาน {t.late.toLocaleString()}</button>
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {[...t.buckets.map((b) => ({ key: b.key, n: b.n, label: TL_META[b.key]?.wait ?? b.key })), { key: "done", n: t.done, label: "ครบทุกขั้น" }, { key: "cancelled", n: t.cancelled, label: "ยกเลิก / Loss" }].filter((b) => b.n > 0).map((b) => (
+              {[...t.buckets.map((b) => ({ key: b.key, n: b.n, label: TL_META[b.key]?.wait ?? b.key })), { key: "done", n: t.done, label: "ครบทุกขั้น" }, { key: "quiet", n: t.quiet, label: `เงียบ / น่าจะหลุด (ไม่ขยับ > ${TL_QUIET_DAYS} วัน)` }, { key: "cancelled", n: t.cancelled, label: "ยกเลิก / Loss" }].filter((b) => b.n > 0).map((b) => (
                 <button key={b.key} type="button" onClick={() => { setNext(next === b.key ? null : b.key); reset(); }} className={cn("rounded-xl border px-2.5 py-1.5 text-left", next === b.key ? "border-[#d32029] bg-red-50" : "border-slate-100 bg-slate-50 hover:border-slate-300")}>
                   <span className="tnum text-[14px] font-bold text-slate-900 mr-1">{b.n.toLocaleString()}</span><span className="text-[11px] text-slate-600">{b.label}</span>
                 </button>
               ))}
             </div>
-            <p className="text-[10px] text-slate-400 mt-1.5">ค้างนาน = รอห้องแบบขีดแนวเกิน {TL_LATE.aseBack} วัน หรือขั้นอื่นไม่ขยับเกิน {TL_LATE.other} วัน · แตะกล่องเพื่อกรอง{canMine ? " · \"รอทีมขาย\" = ขั้นถัดไปเป็นหน้าที่ทีมขาย" : ""}</p>
+            <p className="text-[10px] text-slate-400 mt-1.5">ค้างนาน = รอห้องแบบขีดแนวเกิน {TL_LATE.aseBack} วัน หรือขั้นอื่นไม่ขยับเกิน {TL_LATE.other} วัน (ไม่นับงานเงียบเกิน {TL_QUIET_DAYS} วัน ซึ่งไม่แสดงในรายการหลักแต่ค้นหาได้) · แตะกล่องเพื่อกรอง{canMine ? " · \"รอทีมขาย\" = ขั้นถัดไปเป็นหน้าที่ทีมขาย" : ""}</p>
           </section>
         )}
         {loading && <div className={cn(card, "h-32 animate-pulse")} />}
@@ -128,11 +128,12 @@ function JobRow({ j, showGroup, onOpen }: { j: TlJob; showGroup: boolean; onOpen
           <p className="mt-0.5 flex flex-wrap gap-1">{showGroup && <span className={cn("rounded-full px-1.5 py-0.5 text-[9.5px] font-bold", GROUP_CHIP[j.group])}>{groupLabel(j.group)}</span>}{j.sub && <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[9.5px] font-semibold text-slate-600 truncate max-w-[200px]">{j.sub}</span>}</p>
         </div>
         {j.cancelled ? <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-bold text-slate-500">ยกเลิก / Loss</span>
+          : j.quiet ? <span className="shrink-0 rounded-full bg-slate-200 px-2 py-0.5 text-[10.5px] font-bold text-slate-600">เงียบ {j.waitDays} วัน</span>
           : m ? <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-bold", j.late ? "bg-red-100 text-red-700" : m.owner === TL_SALES ? "bg-amber-50 text-amber-800" : "bg-slate-100 text-slate-600")}>{m.wait}</span>
             : <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-bold text-emerald-700">ครบทุกขั้น</span>}
       </div>
       <Dots j={j} />
-      {m && !j.cancelled && <p className={cn("text-[10.5px] mt-1", j.late ? "text-red-600 font-bold" : "text-slate-500")}>ค้างที่ {m.owner}{j.waitDays != null ? ` · ${j.waitDays} วัน` : ""}{lastDone ? ` (หลัง${TL_META[lastDone.key]?.label.split(" (")[0]}${lastDone.at ? ` ${dTh(lastDone.at)}` : ""})` : ""}</p>}
+      {m && !j.cancelled && <p className={cn("text-[10.5px] mt-1", j.late ? "text-red-600 font-bold" : "text-slate-500")}>{j.quiet ? `${m.wait} · ` : ""}ค้างที่ {m.owner}{j.waitDays != null ? ` · ${j.waitDays} วัน` : ""}{lastDone ? ` (หลัง${TL_META[lastDone.key]?.label.split(" (")[0]}${lastDone.at ? ` ${dTh(lastDone.at)}` : ""})` : ""}</p>}
     </button>
   );
 }
@@ -225,7 +226,7 @@ export function TimelineHomeCard() {
         <Icon name="chevron_right" className="text-slate-300 text-xl" />
       </div>
       <div className="grid grid-cols-3 gap-1.5 mt-2.5 text-center">
-        <div className="rounded-xl bg-slate-50 py-1.5"><p className="tnum text-[15px] font-bold text-slate-900">{(state.total - state.cancelled - state.done).toLocaleString()}</p><p className="text-[9.5px] text-slate-500">งานที่ยังเดิน</p></div>
+        <div className="rounded-xl bg-slate-50 py-1.5"><p className="tnum text-[15px] font-bold text-slate-900">{(state.total - state.cancelled - state.done - state.quiet).toLocaleString()}</p><p className="text-[9.5px] text-slate-500">งานที่ยังเดิน</p></div>
         <div className={cn("rounded-xl py-1.5", state.salesTurn ? "bg-amber-50" : "bg-slate-50")}><p className={cn("tnum text-[15px] font-bold", state.salesTurn ? "text-amber-800" : "text-slate-900")}>{state.salesTurn.toLocaleString()}</p><p className="text-[9.5px] text-slate-500">รอทีมขาย</p></div>
         <div className={cn("rounded-xl py-1.5", state.late ? "bg-red-50" : "bg-slate-50")}><p className={cn("tnum text-[15px] font-bold", state.late ? "text-red-700" : "text-slate-900")}>{state.late.toLocaleString()}</p><p className="text-[9.5px] text-slate-500">ค้างนาน</p></div>
       </div>

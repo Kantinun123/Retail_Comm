@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthContext } from "@/lib/supabase/auth-context";
 import { createServiceClient } from "@/lib/supabase/service";
 import { bangkokToday } from "@/lib/server/eval-tracking";
-import { TL_LATE, TL_META, TL_SALES, type TlGroup, type TlJob, type TlStep } from "@/lib/commission/customer-timeline-store";
+import { TL_LATE, TL_META, TL_QUIET_DAYS, TL_SALES, type TlGroup, type TlJob, type TlStep } from "@/lib/commission/customer-timeline-store";
 /**
  * Timeline ลูกค้า — customer_timeline_jobs (scripts/sync-customer-timeline.mjs)
  * GET ?grp=roof|smart|qchang &q= &next=<step key | done | cancelled> &mine=1 &late=1 &page=0 [&mode=card]
@@ -56,8 +56,10 @@ export async function GET(req: NextRequest) {
     if (!data || data.length < 1000) break;
     last = (data[data.length - 1] as Light).job_id;
   }
+  // เงียบ = ยังไม่จบแต่ไม่ขยับเกิน TL_QUIET_DAYS วัน — แยกออกจาก "ค้างนาน" / "รอทีมขาย" / รายการหลัก (ยังค้นหาได้)
+  const isQuiet = (r: Light) => !r.cancelled && !!r.next_key && (daysSince(r.last_at, today) ?? 0) > TL_QUIET_DAYS;
   const isLate = (r: Light) => {
-    if (r.cancelled || !r.next_key) return false;
+    if (r.cancelled || !r.next_key || isQuiet(r)) return false;
     const w = daysSince(r.last_at, today) ?? 0;
     return r.next_key === "ase_back" ? w > TL_LATE.aseBack : w > TL_LATE.other;
   };
@@ -66,8 +68,9 @@ export async function GET(req: NextRequest) {
   const inGrp = light.filter((r) => !grp || r.grp === grp);
   const searched = q ? inGrp.filter((r) => (r.search_text ?? "").replace(/-/g, "").includes(q) || r.job_id.toLowerCase().includes(q)) : inGrp;
   const open = searched.filter((r) => !r.cancelled);
+  const active = open.filter((r) => !isQuiet(r));
   const bucketMap = new Map<string, number>();
-  open.forEach((r) => { if (r.next_key) bucketMap.set(r.next_key, (bucketMap.get(r.next_key) ?? 0) + 1); });
+  active.forEach((r) => { if (r.next_key) bucketMap.set(r.next_key, (bucketMap.get(r.next_key) ?? 0) + 1); });
   const base = {
     ok: true as const,
     today,
@@ -77,16 +80,19 @@ export async function GET(req: NextRequest) {
     buckets: [...bucketMap.entries()].map(([key, n]) => ({ key, n })).sort((a, b) => b.n - a.n),
     cancelled: searched.filter((r) => r.cancelled).length,
     done: open.filter((r) => !r.next_key).length,
-    late: open.filter(isLate).length,
-    salesTurn: open.filter((r) => r.next_owner === TL_SALES).length,
+    late: active.filter(isLate).length,
+    quiet: open.filter(isQuiet).length,
+    salesTurn: active.filter((r) => r.next_owner === TL_SALES).length,
   };
   const { data: fresh } = await sb.from("customer_timeline_jobs").select("synced_at").order("synced_at", { ascending: false }).limit(1).maybeSingle();
   if (card) return json({ ...base, syncedAt: fresh?.synced_at ?? null, matched: searched.length, jobs: [] });
 
   /* ---- รายการหน้านี้ ---- */
   const filtered = searched
+    // งานเงียบ: แสดงเมื่อค้นหา หรือกดกล่อง "เงียบ" เท่านั้น
+    .filter((r) => nextF === "quiet" ? isQuiet(r) : !isQuiet(r) || (!!q && !nextF && !mine && !lateOnly))
     .filter((r) => (!mine || (!r.cancelled && r.next_owner === TL_SALES)) && (!lateOnly || isLate(r)))
-    .filter((r) => !nextF || (nextF === "cancelled" ? r.cancelled : nextF === "done" ? !r.cancelled && !r.next_key : !r.cancelled && r.next_key === nextF))
+    .filter((r) => !nextF || nextF === "quiet" || (nextF === "cancelled" ? r.cancelled : nextF === "done" ? !r.cancelled && !r.next_key : !r.cancelled && r.next_key === nextF))
     // ค้างนานก่อน แล้วเรียงงานที่ขยับล่าสุด
     .sort((a, b) => Number(isLate(b)) - Number(isLate(a)) || ((a.last_at ?? "") < (b.last_at ?? "") ? 1 : (a.last_at ?? "") > (b.last_at ?? "") ? -1 : 0));
   const ids = filtered.slice(page * PAGE, page * PAGE + PAGE).map((r) => r.job_id);
@@ -107,7 +113,7 @@ export async function GET(req: NextRequest) {
         solution: (r!.solution as string | null) ?? null, created: r!.created_date as string, cancelled: !!r!.cancelled, lostReason: (r!.lost_reason as string | null) ?? null,
         oppId: (r!.opp_id as string | null) ?? null, rudyProjectId: (r!.rudy_project_id as string | null) ?? null, trackingUrl: (r!.tracking_url as string | null) ?? null, folderUrl: (r!.folder_url as string | null) ?? null,
         steps: ((r!.steps as TlStep[]) ?? []).filter((s) => TL_META[s.key]), nextKey: (r!.next_key as string | null) ?? null, nextOwner: (r!.next_owner as string | null) ?? null,
-        lastAt: (r!.last_at as string | null) ?? null, waitDays: w, late,
+        lastAt: (r!.last_at as string | null) ?? null, waitDays: w, late, quiet: isQuiet(r as unknown as Light),
       };
     });
   }
