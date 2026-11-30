@@ -3,7 +3,7 @@
    1 แถว = 1 งาน แยก 3 กลุ่ม Solution (ROOF SERVICE / SMART SOLUTION / Qchang) แต่ละกลุ่มมี Flow ของตัวเอง
    ตั้งต้น:
      - โครงการ Rudy (SharePoint PRD_CSD/rudy_project_all.xlsx ; 1 แถว = 1 order = 1 เวอร์ชันใบเสนอราคา) เปิดตั้งแต่ SINCE ร้าน HE / SCG Home
-       กลุ่ม = H5 -> H3 (จาก win_contract_all) ตามกติกาเดียวกับ import-service-sales ; H5 "HOUSE DESIGN" / ว่าง = ไม่นับ (รอผู้ใช้ตัดสิน)
+       กลุ่ม = H5 -> H3 (จาก win_contract_all) ตามกติกาเดียวกับ import-service-sales ; H5 "HOUSE DESIGN" = ROOF SERVICE (ผู้ใช้กำหนด) ; H5 ว่าง = ไม่นับ
        ร้าน = channel_detail -> dealers/Master_Dealer (ไม่เจอใช้ source_work_detail)
      - งาน BA (Google Sheet BA = env BA_GSHEET_CSV_URL) เปิดตั้งแต่ SINCE ร้าน HE / SCG Home = กลุ่ม Qchang (รวมแถว S / I ของ job_code เดียวกัน)
    ต่อเข้า:
@@ -90,6 +90,8 @@ const groupOf = (h5) => {
   const u = String(h5 ?? "").trim().toUpperCase();
   if (!u) return null;
   if (["ROOF REPAIR", "REROOF", "ROOF REPAINT", "ROOF RENEW", "TOP UP ROOF"].includes(u)) return "qchang";
+  // ผู้ใช้กำหนด (30 พ.ย. 69): HOUSE DESIGN (งานสำรวจ/ออกแบบบ้านใน Rudy) นับเป็น ROOF SERVICE
+  if (u === "HOUSE DESIGN") return "roof";
   const m = h5h3.get(u); const h3 = m ? [...m.entries()].sort((a, b) => b[1] - a[1])[0][0] : null;
   if (["AIR SOLUTION", "SOLAR ROOF", "HOME AUTOMATION", "CEILING & WALL PERFORMANCE"].includes(h3)) return "smart";
   if (h3 === "HOME RENOVATION SYSTEM") return "qchang";
@@ -315,7 +317,7 @@ for (const p of rudy) {
   const rep = repOf(p.createdBy, p.dealer) ?? (a?.email ? repByEmail.get(a.email) ?? null : null);
   const opp = x.steps.find((s) => s.key === "open")?.ref ?? null;
   rows.push({
-    job_id: p.rd, grp: p.group, sub: x.sub, dealer_code: p.dealer, rep_code: rep, sales_name: p.createdBy, customer_name: customer,
+    job_id: p.rd, grp: p.group, sub: String(p.h5 ?? "").toUpperCase() === "HOUSE DESIGN" ? `HOUSE DESIGN · ${x.sub}` : x.sub, dealer_code: p.dealer, rep_code: rep, sales_name: p.createdBy, customer_name: customer,
     province: p.province, district: p.district, solution: p.solution, created_at_src: bkk(p.created), created_date: p.created.slice(0, 10),
     cancelled, lost_reason: cancelled ? p.closeNote : null, opp_id: /^OP\d{6,}$/.test(opp ?? "") ? opp : null, rudy_project_id: rudyId.get(p.rd) ?? null,
     tracking_url: null, folder_url: a?.folder ?? https((sByRd.get(p.rd) ?? {}).ProjectFolderUrl), steps: clean(x.steps),
