@@ -51,16 +51,19 @@ export function DesktopSidebar() {
       work.push({ href: "/app/stores", icon: "groups", label: "ร้านที่ดูแลและทีมงาน", match: (p) => under("/app/stores")(p) || under("/app/store")(p) });
       work.push({ href: "/app/eval-tracking", icon: "fact_check", label: "ติดตามการตรวจร้าน", match: under("/app/eval-tracking") });
       work.push({ href: "/app/line-groups", icon: "forum", label: "ติดตามกลุ่ม Line", match: under("/app/line-groups") });
-      work.push({ href: "/app/leads", icon: "contact_phone", label: "ติดตาม Lead Online", match: under("/app/leads") });
+      work.push({ href: "/app/leads", icon: "contact_phone", label: "ติดตาม Lead Online", match: under("/app/leads") }); work.push({ href: "/app/timeline", icon: "timeline", label: "Timeline ลูกค้า", match: under("/app/timeline") });
       work.push({ href: "/app/employee-requests", icon: "person_add", label: "แจ้งเพิ่มพนักงานใหม่", match: under("/app/employee-requests") });
     }
     if (session.isAdmin) {
       work.push({ href: "/app/stores", icon: "groups", label: "ร้านค้าและทีมงาน", match: (p) => under("/app/stores")(p) || under("/app/store")(p) });
       work.push({ href: "/app/eval-tracking", icon: "fact_check", label: "ติดตามการตรวจร้าน", match: under("/app/eval-tracking") });
       work.push({ href: "/app/line-groups", icon: "forum", label: "ติดตามกลุ่ม Line", match: under("/app/line-groups") });
-      work.push({ href: "/app/leads", icon: "contact_phone", label: "ติดตาม Lead Online", match: under("/app/leads") });
+      work.push({ href: "/app/leads", icon: "contact_phone", label: "ติดตาม Lead Online", match: under("/app/leads") }); work.push({ href: "/app/timeline", icon: "timeline", label: "Timeline ลูกค้า", match: under("/app/timeline") });
     }
-    if (session.isSales || isDealer) work.push({ href: "/app/leads", icon: "contact_phone", label: "ติดตาม Lead Online", match: under("/app/leads") });
+    if (session.isSales || isDealer) {
+      work.push({ href: "/app/leads", icon: "contact_phone", label: "ติดตาม Lead Online", match: under("/app/leads") });
+      work.push({ href: "/app/timeline", icon: "timeline", label: "Timeline ลูกค้า", match: under("/app/timeline") });
+    }
     if (session.isSales || session.isAdmin || session.isArea) {
       work.push({ href: "/app/boq", icon: "architecture", label: session.isSales ? "คำขอ BOQ ของฉัน" : "รายการงาน BOQ", match: (p) => under("/app/boq")(p) && p !== "/app/boq/overview" && p !== "/app/boq/holidays" });
       if (!session.isSales) work.push({ href: "/app/boq/overview", icon: "insights", label: "ภาพรวม BOQ", match: (p) => p === "/app/boq/overview" });

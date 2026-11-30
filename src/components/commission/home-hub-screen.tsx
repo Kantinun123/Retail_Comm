@@ -33,6 +33,7 @@ import { yearsOf } from "./year-filter";
 import { ViewModeBar } from "./view-mode-bar";
 import { BoqSummaryCard } from "./boq/boq-summary-card";
 import { LeadHomeCard } from "./lead-tracking-screen";
+import { TimelineHomeCard } from "./customer-timeline-screen";
 import { ExamHomeCard } from "./exam/exam-home-card";
 import { EmployeeRequestCard } from "./employee-request-card";
 import { AttentionList, MonthOverview, PerformanceCards, buildAttention, perfStatus, useLatestEvalFails } from "./home-performance";
@@ -736,6 +737,7 @@ export function HomeHubScreen() {
         )}
 
         {!adminAllStores && dealerCode && <LeadHomeCard dealer={dealerCode} />}
+        {session.role === "dealer" && <TimelineHomeCard />}
         {!session.isAdmin && !session.isArea && !session.isSales && <ExamHomeCard variant="viewer" />}
         <p className="text-[11px] text-slate-400 text-center">
           ทุกการ์ดแสดงตามช่วงเวลาด้านบน ({viewTitle}) · &quot;รอข้อมูล&quot; = ไฟล์ของช่วงนี้ยังไม่มา
