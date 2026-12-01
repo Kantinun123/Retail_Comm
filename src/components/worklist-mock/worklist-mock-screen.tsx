@@ -1,0 +1,317 @@
+"use client";
+import { useState, type ReactNode } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Icon } from "@/components/commission/icon";
+import { cn } from "@/lib/utils";
+import {
+  CsatCard, D, EvalCard, FormsCard, HelpFirstCard, IntakeCard, LeadCard, LineCard, OppCard, SlaCard, StoreTargetCard, TargetCard, TeamCard,
+  UrgentStrip, VisitPlanCard, monthPct, type Urgent,
+} from "./worklist-cards";
+import { SectionTitle, countTone, glass, num, paceTone } from "./worklist-ui";
+
+type Role = "dealer" | "sales" | "area" | "coach" | "admin";
+type Tab = "work" | "perf" | "health" | "assistant" | "me" | "manage";
+const ROLES: { k: Role; label: string }[] = [
+  { k: "dealer", label: "ร้านค้า" }, { k: "sales", label: "พนักงานขาย" }, { k: "area", label: "Area" }, { k: "coach", label: "Coach" }, { k: "admin", label: "Admin" },
+];
+const TAB_META: Record<Tab, { label: string; icon: string }> = {
+  work: { label: "ติดตามงาน", icon: "checklist" }, perf: { label: "ผลงาน", icon: "monitoring" }, health: { label: "สุขภาพร้าน", icon: "health_and_safety" },
+  assistant: { label: "เลขา", icon: "smart_toy" }, me: { label: "ฉัน", icon: "person" }, manage: { label: "จัดการ", icon: "settings" },
+};
+/** เมนูล่างตามบทบาท (ตัวแรก = หน้าที่เปิดแอปมาเจอ) */
+const NAV: Record<Role, Tab[]> = {
+  dealer: ["perf", "work", "health", "assistant", "me"],
+  sales: ["work", "perf", "assistant", "me"],
+  area: ["work", "perf", "assistant", "me"],
+  coach: ["work", "perf", "assistant", "me"],
+  admin: ["work", "perf", "manage", "assistant", "me"],
+};
+const PERF_LABEL: Partial<Record<Role, string>> = { dealer: "ผลงานของฉัน", sales: "ผลงานของฉัน" };
+
+export function WorklistMockScreen() {
+  const sp = useSearchParams();
+  const router = useRouter();
+  const role = (ROLES.some((r) => r.k === sp.get("r")) ? sp.get("r") : "area") as Role;
+  const tab = (NAV[role].includes(sp.get("t") as Tab) ? sp.get("t") : NAV[role][0]) as Tab;
+  const [rules, setRules] = useState(false);
+  const go = (r: Role, t?: Tab) => router.replace(`/mock/worklist?r=${r}${t ? `&t=${t}` : ""}`, { scroll: false });
+  const who = role === "dealer" ? D.dealer.name : role === "sales" ? `${D.sales.name} (${D.sales.nickname ?? ""}) · ${D.sales.dealer}` : role === "area" ? `${D.area.name} (${D.area.nickname}) · ${D.area.storeCount} ร้าน` : role === "coach" ? `${D.coach.name} (${D.coach.nickname}) · ${D.coach.storeCount} ร้าน` : `ผู้ดูแลระบบ · ${D.admin.storeCount} ร้าน`;
+  const tabLabel = (t: Tab) => (t === "perf" ? PERF_LABEL[role] ?? TAB_META.perf.label : TAB_META[t].label);
+
+  return (
+    <div className="min-h-dvh bg-gradient-to-b from-slate-100 to-indigo-50/40 pb-24 md:pb-8">
+      {/* แถบเลือกบทบาท (เฉพาะ Mock) */}
+      <div className="sticky top-0 z-30 border-b border-amber-200 bg-amber-50/95 px-3 py-2 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 text-[12px]">
+          <span className="font-bold text-amber-800">MOCK · ดูในบทบาท</span>
+          {ROLES.map((r) => (
+            <button key={r.k} onClick={() => go(r.k)} className={cn("rounded-full px-3 py-1 font-semibold", role === r.k ? "bg-amber-500 text-white" : "bg-white text-amber-800 ring-1 ring-amber-200")}>{r.label}</button>
+          ))}
+          <span className="ml-auto text-amber-700">ข้อมูลจริง ณ {D.today}</span>
+        </div>
+      </div>
+
+      <div className="mx-auto flex max-w-6xl gap-5 px-3 pt-3 md:px-5">
+        {/* เมนูข้าง (จอใหญ่) */}
+        <aside className="sticky top-14 hidden h-fit w-52 shrink-0 md:block">
+          <nav className={cn(glass, "p-2")}>
+            {NAV[role].map((t) => (
+              <button key={t} onClick={() => go(role, t)} className={cn("flex w-full items-center gap-2 rounded-xl px-3 py-2 text-[13px] font-semibold", tab === t ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-100")}>
+                <Icon name={TAB_META[t].icon} style={{ fontSize: 19 }} fill={tab === t} />{tabLabel(t)}
+              </button>
+            ))}
+          </nav>
+        </aside>
+
+        <main className="min-w-0 flex-1">
+          {/* หัว: ชื่อ + กระดิ่ง (ย้ายแจ้งเตือนจากเมนูล่างมาไว้ที่นี่) */}
+          <header className="mb-3 flex items-center gap-3">
+            <div className="min-w-0 flex-1">
+              <h1 className="text-[19px] font-bold text-slate-900">{tabLabel(tab)}</h1>
+              <p className="truncate text-[12px] text-slate-500">{who}</p>
+            </div>
+            {tab === "work" && (
+              <button onClick={() => setRules(true)} className="hidden items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-[11.5px] font-semibold text-slate-600 sm:inline-flex">
+                <Icon name="tune" style={{ fontSize: 16 }} />เกณฑ์วัน
+              </button>
+            )}
+            <button className="relative grid h-10 w-10 place-items-center rounded-full bg-white text-slate-600 shadow-sm ring-1 ring-slate-200" title="แจ้งเตือน">
+              <Icon name="notifications" />
+              <span className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-rose-500 ring-2 ring-white" />
+            </button>
+          </header>
+
+          {tab === "work" && <WorkTab role={role} />}
+          {tab === "perf" && <PerfTab role={role} />}
+          {tab === "health" && <HealthTab />}
+          {tab === "assistant" && <AssistantTab role={role} />}
+          {tab === "me" && <MeTab role={role} />}
+          {tab === "manage" && <ManageTab onRules={() => setRules(true)} />}
+        </main>
+      </div>
+
+      {/* เมนูล่าง (มือถือ) */}
+      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+        <div className="mx-auto flex max-w-md">
+          {NAV[role].map((t) => (
+            <button key={t} onClick={() => go(role, t)} className={cn("flex flex-1 flex-col items-center gap-0.5 py-2 text-[10.5px] font-semibold", tab === t ? "text-indigo-600" : "text-slate-400")}>
+              <Icon name={TAB_META[t].icon} fill={tab === t} style={{ fontSize: 23 }} />{tabLabel(t)}
+            </button>
+          ))}
+        </div>
+      </nav>
+
+      {rules && <RulesModal onClose={() => setRules(false)} />}
+    </div>
+  );
+}
+
+/* ---------- ติดตามงาน ---------- */
+function Grid({ children }: { children: ReactNode }) {
+  return <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{children}</div>;
+}
+function Hero({ items, greet }: { items: Urgent[]; greet: string }) {
+  const red = items.filter((x) => x.tone === "red").length;
+  return (
+    <section className="relative mb-3 overflow-hidden rounded-3xl bg-gradient-to-br from-indigo-600 via-violet-600 to-fuchsia-500 p-5 text-white">
+      <div className="pointer-events-none absolute -right-12 -top-16 h-56 w-56 rounded-full bg-white/10 blur-2xl" />
+      <div className="relative">
+        <div className="text-[12px] text-white/80">{new Date(D.today).toLocaleDateString("th-TH", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</div>
+        <h2 className="mt-1 text-[20px] font-bold leading-snug">{greet} วันนี้มี {red} เรื่องเร่งด่วน</h2>
+        <p className="mt-1 text-[12.5px] text-white/85">เรียงจาก ด่วนวันนี้ → งานรายวัน → ความคืบหน้าเดือนนี้ · จุดสีบนการ์ด: แดง = ต้องทำ, เหลือง = เริ่มช้า, เขียว = ปกติ</p>
+      </div>
+    </section>
+  );
+}
+const slaSum = (s: { n: number | null }[]) => s.reduce((n, x) => n + (x.n ?? 0), 0);
+const SE_SLA = ["ase_back", "report", "win"];
+
+function WorkTab({ role }: { role: Role }) {
+  if (role === "dealer") {
+    const d = D.dealer;
+    const items: Urgent[] = [
+      { icon: "person_search", text: "Lead Online ต้องตามด่วน", n: d.leads.urgent, tone: countTone(d.leads.urgent) },
+      { icon: "sentiment_dissatisfied", text: "รีวิวเชิงลบ 30 วันล่าสุด", n: d.csat.recent, tone: countTone(d.csat.recent) },
+      ...d.targets.map((t) => ({ icon: "flag", text: `${t.label} ถึงเป้า ${t.pct ?? "–"}% (ควรถึง ${monthPct}%)`, n: `${t.pct ?? "–"}%`, tone: paceTone(t.pct, monthPct) })),
+    ];
+    return (
+      <>
+        <Hero items={items} greet="สวัสดีค่ะ" />
+        <SectionTitle icon="bolt" title="ด่วนวันนี้" /><UrgentStrip items={items} />
+        <SectionTitle icon="today" title="งานรายวัน" />
+        <Grid><LeadCard l={d.leads} /><CsatCard c={d.csat} /><TeamCard team={d.team} /></Grid>
+        <SectionTitle icon="calendar_month" title="ความคืบหน้าเดือนนี้" />
+        <Grid><TargetCard rows={d.targets} /></Grid>
+      </>
+    );
+  }
+  if (role === "sales") {
+    const s = D.sales;
+    const sla = slaSum(s.sla.filter((x) => SE_SLA.includes(x.key)));
+    const items: Urgent[] = [
+      { icon: "person_search", text: "Lead Online ต้องตามด่วน", n: s.leads.urgent, tone: countTone(s.leads.urgent) },
+      { icon: "timer", text: "งานลูกค้าไม่ตรง SLA", n: sla, tone: countTone(sla) },
+      { icon: "update", text: `Opp ไม่อัปเดต ${D.rules.oppStale + 1}-60 วัน`, n: s.opps.stale - s.opps.staleOver60, tone: countTone(s.opps.stale - s.opps.staleOver60) },
+      { icon: "forum", text: "ลูกค้าเดือนนี้ยังไม่มีกลุ่ม Line", n: s.line.monthMissing, tone: countTone(s.line.monthMissing) },
+      { icon: "sentiment_dissatisfied", text: "รีวิวเชิงลบของร้าน 30 วัน", n: s.csat.recent, tone: countTone(s.csat.recent) },
+    ];
+    return (
+      <>
+        <Hero items={items} greet={`สวัสดีค่ะ คุณ${s.nickname ?? s.name}`} />
+        <SectionTitle icon="bolt" title="ด่วนวันนี้" /><UrgentStrip items={items} />
+        <SectionTitle icon="today" title="งานรายวัน" />
+        <Grid>
+          <LeadCard l={s.leads} /><SlaCard s={s.sla} keys={SE_SLA} /><OppCard o={s.opps} /><LineCard l={s.line} />
+          <CsatCard c={s.csat} storeLevel /><FormsCard role="sales" />
+        </Grid>
+        <SectionTitle icon="calendar_month" title="ความคืบหน้าเดือนนี้" />
+        <Grid>
+          <TargetCard rows={s.rows} title="เป้าขายของฉัน" note={`เป้าของฉัน = เป้าร้าน ÷ พนักงานขาย ${s.nSe} คน (เฉลี่ยรายเดือน) · ยอดสินค้านับทุกช่องทางที่ผูกชื่อคุณ`} />
+          <IntakeCard n={s.intake} target={s.rows.find((r) => r.kind === "design_intake")} />
+        </Grid>
+      </>
+    );
+  }
+  if (role === "area" || role === "admin") {
+    const a = role === "area" ? D.area : D.admin;
+    const sla = slaSum(a.sla);
+    const behind = a.stores.filter((s) => paceTone(s.pct, monthPct) === "red").length;
+    const items: Urgent[] = [
+      { icon: "storefront", text: "ร้านต่ำกว่าเป้าที่ควรถึง", n: `${behind}/${a.stores.length}`, tone: countTone(behind) },
+      { icon: "timer", text: "งานลูกค้าไม่ตรง SLA", n: sla, tone: countTone(sla) },
+      { icon: "person_search", text: "Lead Online ต้องตามด่วน", n: a.leads.urgent, tone: countTone(a.leads.urgent) },
+      { icon: "fact_check", text: "ร้านที่ Coach ยังไม่ตรวจเดือนนี้", n: a.eval.missing.length, tone: countTone(a.eval.missing.length) },
+      { icon: "forum", text: "ลูกค้าเดือนนี้ยังไม่มีกลุ่ม Line", n: a.line.monthMissing, tone: countTone(a.line.monthMissing) },
+    ];
+    return (
+      <>
+        <Hero items={items} greet={role === "area" ? `สวัสดีค่ะ คุณ${D.area.nickname ?? ""}` : "สวัสดีค่ะ Admin"} />
+        <SectionTitle icon="bolt" title="ด่วนวันนี้" /><UrgentStrip items={items} />
+        <SectionTitle icon="today" title="งานรายวัน" />
+        <Grid>
+          <HelpFirstCard stores={a.stores} /><SlaCard s={a.sla} showStore /><LeadCard l={a.leads} showStore />
+          <OppCard o={a.opps} /><LineCard l={a.line} showStore />{role === "area" ? <FormsCard role="area" /> : <CsatCard c={D.admin.csat} />}
+        </Grid>
+        <SectionTitle icon="calendar_month" title="ความคืบหน้าเดือนนี้" />
+        <Grid>
+          <StoreTargetCard stores={a.stores} /><TargetCard rows={a.targets} title={role === "area" ? "ยอดรวมร้านที่ดูแล เทียบเป้า" : "ยอดรวมทุกร้าน เทียบเป้า"} />
+          <EvalCard e={a.eval} title="การตรวจประเมินร้านของ Coach" showCoach />
+        </Grid>
+      </>
+    );
+  }
+  const c = D.coach;
+  const items: Urgent[] = [
+    { icon: "fact_check", text: "ร้านที่ยังไม่ตรวจเดือนนี้", n: c.eval.missing.length, tone: c.eval.missing.length ? "red" : "green" },
+    { icon: "person_search", text: "Lead Online ต้องตามด่วน", n: c.leads.urgent, tone: countTone(c.leads.urgent) },
+    { icon: "forum", text: "ลูกค้าเดือนนี้ยังไม่มีกลุ่ม Line", n: c.line.monthMissing, tone: countTone(c.line.monthMissing) },
+    { icon: "update", text: `Opp ไม่อัปเดต ${D.rules.oppStale + 1}-60 วัน`, n: c.opps.stale - c.opps.staleOver60, tone: countTone(c.opps.stale - c.opps.staleOver60) },
+  ];
+  return (
+    <>
+      <Hero items={items} greet={`สวัสดีค่ะ คุณ${c.nickname ?? ""}`} />
+      <SectionTitle icon="bolt" title="ด่วนวันนี้" /><UrgentStrip items={items} />
+      <SectionTitle icon="today" title="งานรายวัน" />
+      <Grid><VisitPlanCard e={c.eval} stores={c.stores} /><EvalCard e={c.eval} /><LeadCard l={c.leads} showStore /><LineCard l={c.line} showStore /><OppCard o={c.opps} /></Grid>
+    </>
+  );
+}
+
+/* ---------- แท็บอื่น (โครงหน้า: ย้ายของเดิมมาจัดกลุ่ม) ---------- */
+function Group({ title, icon, items }: { title: string; icon: string; items: { t: string; s: string; i: string; tag?: string }[] }) {
+  return (
+    <>
+      <SectionTitle icon={icon} title={title} />
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+        {items.map((x) => (
+          <div key={x.t} className={cn(glass, "flex items-center gap-3 p-3 transition hover:-translate-y-0.5")}>
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-indigo-50 text-indigo-600"><Icon name={x.i} /></span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 text-[13px] font-bold text-slate-800">{x.t}{x.tag && <span className="rounded-full bg-violet-50 px-1.5 text-[10px] text-violet-700">{x.tag}</span>}</div>
+              <div className="truncate text-[11.5px] text-slate-500">{x.s}</div>
+            </div>
+            <Icon name="chevron_right" className="text-slate-300" />
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+const Note = ({ children }: { children: ReactNode }) => <p className="mb-3 rounded-xl border border-dashed border-indigo-200 bg-indigo-50/60 px-3 py-2 text-[12px] text-indigo-800">{children}</p>;
+
+function PerfTab({ role }: { role: Role }) {
+  if (role === "dealer") return (
+    <>
+      <Note>หน้านี้ = หน้าหลักของร้านปัจจุบัน (ไม่ปรับของเดิม) ยังเป็นหน้าแรกที่เปิดแอปมาเจอ</Note>
+      <Group icon="savings" title="ผลประโยชน์" items={[{ t: "Back Margin", s: "ส่วนลดท้ายบิล", i: "receipt_long" }, { t: "LHS Channel Discount", s: "ส่วนลดงานบริการ", i: "sell" }, { t: "Commission สินค้า", s: "รายเดือน", i: "payments" }, { t: "BA Profit Share", s: "ส่วนแบ่งงาน BA", i: "handshake" }]} />
+      <Group icon="bar_chart" title="ยอดขายและเป้า" items={[{ t: "ยอดขายสินค้า", s: "DI / Odoo · 6 กลุ่ม", i: "inventory_2" }, { t: "ยอดขายงานบริการ", s: "LHS + BA · 3 กลุ่ม", i: "home_repair_service" }, { t: "แบบรับเข้า", s: "Material / Solution", i: "architecture" }]} />
+    </>
+  );
+  if (role === "sales") return (
+    <>
+      <Note>ย้ายจาก /app/home-staff: ยอดขาย ผลตอบแทนจูงใจ และ level ของคุณ</Note>
+      <Group icon="bar_chart" title="ยอดขายของฉัน" items={[{ t: "ยอดขายสินค้า", s: "ที่ผูกชื่อคุณ", i: "inventory_2" }, { t: "ยอดขายงานบริการ", s: "LHS + BA", i: "home_repair_service" }, { t: "แบบรับเข้า", s: `เดือนนี้ ${D.sales.intake} แบบ`, i: "architecture" }]} />
+      <Group icon="redeem" title="ผลตอบแทน" items={[{ t: "BA Incentive", s: "รายเดือน", i: "payments" }, { t: "LHS Commission รายคน", s: "รายเดือน", i: "sell" }, { t: "แต้ม / แลกของรางวัล", s: "", i: "loyalty" }]} />
+    </>
+  );
+  const scope = role === "admin" ? "ทุกร้าน" : "ร้านที่ดูแล";
+  return (
+    <>
+      <Note>{role === "coach" ? "แท็บใหม่ที่เสนอสำหรับ Coach: ผลการตรวจและยอดของร้านที่ดูแล" : `ยอดขายแต่ละร้านเทียบเป้า (${scope})`}</Note>
+      <Grid><StoreTargetCard stores={role === "coach" ? D.coach.stores : role === "area" ? D.area.stores : D.admin.stores} title={`ยอดขายเทียบเป้า ${scope}`} /></Grid>
+      <Group icon="bar_chart" title="รายงาน" items={[{ t: "ยอดขายสินค้า", s: scope, i: "inventory_2" }, { t: "ยอดขายงานบริการ", s: scope, i: "home_repair_service" }, { t: "แบบรับเข้า", s: scope, i: "architecture" }, { t: "สุขภาพร้าน", s: "คะแนน 5 มิติ", i: "health_and_safety", tag: "ใหม่" }, { t: "Timeline ลูกค้า", s: "ทุกงาน", i: "timeline" }, { t: "ร้านค้าและทีมงาน", s: scope, i: "groups" }]} />
+    </>
+  );
+}
+function HealthTab() {
+  return (
+    <>
+      <Note>ใช้เฉพาะมิติที่มีข้อมูลแล้ว (ยอดขาย / หมวดสินค้า / โอกาสขาย / เสียงลูกค้า / ทีมขาย) มิติที่ยังไม่มีข้อมูลถ่วงน้ำหนักใหม่ ไม่หักคะแนน · ตัวอย่างเต็มที่ /mock/health</Note>
+      <Group icon="health_and_safety" title="สุขภาพร้าน" items={[{ t: "คะแนนสุขภาพร้าน", s: "5 มิติ + เกรด", i: "monitor_heart", tag: "ใหม่" }, { t: "ผลตรวจประเมินร้าน", s: `เดือนนี้ ${D.dealer.eval.done ? "ตรวจแล้ว" : "ยังไม่ตรวจ"}`, i: "fact_check" }, { t: "ความพึงพอใจลูกค้า", s: `รีวิวปีนี้ ${num(D.dealer.csat.reviews)}`, i: "sentiment_satisfied" }, { t: "ทีมงานของร้าน", s: `พนักงานขาย ${D.dealer.seCount} คน`, i: "groups" }]} />
+    </>
+  );
+}
+function AssistantTab({ role }: { role: Role }) {
+  return (
+    <>
+      <Note>= หน้าน้องเลขาเดิม (สรุปงานเช้านี้ + FAQ + ส่งคำถาม) {role !== "dealer" ? "และย้ายเครื่องมือช่วยขายมาไว้ที่นี่" : ""}</Note>
+      <Group icon="smart_toy" title="น้องเลขา" items={[{ t: "สรุปงานเช้านี้", s: "ตามบทบาท", i: "wb_sunny" }, { t: "คำถามที่พบบ่อย", s: "FAQ", i: "help" }, { t: "ถามผู้ดูแล", s: "ส่งคำถามที่ตอบไม่ได้", i: "contact_support" }, ...(role !== "dealer" ? [{ t: "เครื่องมือช่วยขาย", s: "ไฟล์ / ลิงก์จาก Google Sheet", i: "construction" }] : [])]} />
+    </>
+  );
+}
+function MeTab({ role }: { role: Role }) {
+  return (
+    <>
+      <Group icon="person" title="ฉัน" items={[{ t: "โปรไฟล์", s: "ข้อมูลส่วนตัว / เปลี่ยนรหัสผ่าน", i: "badge" }, ...(role === "sales" ? [{ t: "ข้อสอบ Competency", s: "เมื่อเปิดรอบ", i: "quiz" }] : []), { t: "การแจ้งเตือน", s: "ตั้งค่า push", i: "notifications" }, { t: "ติดต่อผู้ดูแล", s: "", i: "support_agent" }]} />
+    </>
+  );
+}
+function ManageTab({ onRules }: { onRules: () => void }) {
+  return (
+    <>
+      <Group icon="settings" title="จัดการระบบ" items={[{ t: "ศูนย์ข้อมูล", s: "อัปโหลด / sync", i: "database" }, { t: "ร้านค้าและทีมงาน", s: "", i: "groups" }, { t: "บัญชีผู้ใช้", s: "อนุมัติ / รีเซ็ตรหัส", i: "manage_accounts" }, { t: "อนุมัติแลกของรางวัล", s: "", i: "redeem" }, { t: "ข้อสอบ Competency", s: "เปิด / ปิดรอบ", i: "quiz" }, { t: "คำถามจากน้องเลขา", s: "", i: "forum" }]} />
+      <button onClick={onRules} className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-[13px] font-bold text-white"><Icon name="tune" />ตั้งเกณฑ์วันของงานติดตาม</button>
+    </>
+  );
+}
+
+function RulesModal({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
+      <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
+      <div className="relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-5 sm:rounded-3xl">
+        <div className="mb-3 flex items-center justify-between"><h3 className="text-[16px] font-bold">เกณฑ์วันของงานติดตาม</h3><button onClick={onClose}><Icon name="close" /></button></div>
+        <p className="mb-3 text-[12px] text-slate-500">Admin แก้ได้ที่เดียว ทุกการ์ดและแจ้งเตือนใช้ค่าชุดนี้ (ตัวอย่าง ยังบันทึกไม่ได้)</p>
+        <ul className="space-y-2">
+          {[...D.rules.sla.map((s) => ({ k: s.key, t: s.label, d: s.days, u: s.wd ? "วันทำการ" : "วัน", pending: s.pending })), { k: "opp", t: "Opp ไม่อัปเดต", d: D.rules.oppStale, u: "วัน", pending: false }, { k: "lead", t: "Lead ต้องตามด่วน (ไม่อัปเดต)", d: D.rules.leadStale, u: "วัน", pending: false }, { k: "quiet", t: "งานเงียบ (ไม่นับเป็นงานค้าง)", d: D.rules.quiet, u: "วัน", pending: false }].map((r) => (
+            <li key={r.k} className="flex items-center gap-2 rounded-xl border border-slate-100 px-3 py-2">
+              <span className="min-w-0 flex-1 text-[12.5px] text-slate-700">{r.t}{r.pending && <span className="ml-1 text-[11px] text-slate-400">(รอข้อมูล SCM)</span>}</span>
+              <input defaultValue={r.d} className="w-14 rounded-lg border border-slate-200 px-2 py-1 text-right text-[13px]" />
+              <span className="w-16 text-[11.5px] text-slate-500">{r.u}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
