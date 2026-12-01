@@ -9,6 +9,8 @@ export interface ModelFeatures {
   backMargin: boolean;
   profitShareBa: boolean;
   lhsDiscount: boolean;
+  /* ค่าบริการร้านจากงานบริการ (LHS Commission ฝั่งร้าน) - เฉพาะ SCG Home */
+  lhsStoreFee: boolean;
   /** ผลประโยชน์พนักงานในร้าน */
   productCommission: boolean;
   baCommission: boolean;
@@ -20,15 +22,15 @@ export interface ModelFeatures {
 const ALL_STAFF = { productCommission: true, baCommission: true, lhsCommission: true };
 
 export const MODEL_FEATURES: Record<StoreModel, ModelFeatures> = {
-  "Housing Expert": { backMargin: true, profitShareBa: true, lhsDiscount: true, ...ALL_STAFF, evalRequired: true },
-  "SCG Home": { backMargin: false, profitShareBa: true, lhsDiscount: false, ...ALL_STAFF, evalRequired: true },
+  "Housing Expert": { backMargin: true, profitShareBa: true, lhsDiscount: true, lhsStoreFee: false, ...ALL_STAFF, evalRequired: true },
+  "SCG Home": { backMargin: false, profitShareBa: true, lhsDiscount: false, lhsStoreFee: true, ...ALL_STAFF, evalRequired: true },
   // GT / XP (พ.ย. 69): มีแค่ LHS Channel Discount ; ยังไม่มีการตรวจประเมิน — อนาคตอาจปรับ
-  GT: { backMargin: false, profitShareBa: false, lhsDiscount: true, productCommission: false, baCommission: false, lhsCommission: false, evalRequired: false },
-  XP: { backMargin: false, profitShareBa: false, lhsDiscount: true, productCommission: false, baCommission: false, lhsCommission: false, evalRequired: false },
+  GT: { backMargin: false, profitShareBa: false, lhsDiscount: true, lhsStoreFee: false, productCommission: false, baCommission: false, lhsCommission: false, evalRequired: false },
+  XP: { backMargin: false, profitShareBa: false, lhsDiscount: true, lhsStoreFee: false, productCommission: false, baCommission: false, lhsCommission: false, evalRequired: false },
 };
 
 /** โมเดลที่ไม่รู้จัก (หรือว่าง) -> เหมือนพฤติกรรมเดิมของร้านที่ไม่ใช่ HE */
-const DEFAULT_FEATURES: ModelFeatures = { backMargin: false, profitShareBa: true, lhsDiscount: false, ...ALL_STAFF, evalRequired: true };
+const DEFAULT_FEATURES: ModelFeatures = { backMargin: false, profitShareBa: true, lhsDiscount: false, lhsStoreFee: false, ...ALL_STAFF, evalRequired: true };
 
 export function modelFeatures(model: string | null | undefined): ModelFeatures {
   return (model && MODEL_FEATURES[model as StoreModel]) || DEFAULT_FEATURES;

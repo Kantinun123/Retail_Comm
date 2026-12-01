@@ -139,6 +139,21 @@ const C = KIND === "he" ? {
 const missing = Object.entries(C).filter(([, v]) => v < 0).map(([k]) => k);
 if (missing.length) { console.error(`ไม่พบคอลัมน์ใน ${SRC}:`, missing.join(", ")); process.exit(1); }
 
+/* SCG Home: ค่าบริการร้าน (Dealer Fee) -> lhs_store_fee_lines (ตารางแยกจากของพนักงาน)
+   คอลัมน์เหล่านี้ไม่บังคับ: ถ้าไม่มีให้ข้ามส่วนนี้ (ซิงก์พนักงานทำงานต่อ)
+   ไม่ dedupe: SO เดียวกันหลายแถว = แบ่งจ่ายหลายงวด (ตรวจแล้วรวมเท่ายอดงานเต็ม) */
+const F = KIND === "scghome" ? {
+  orderValue: col("Order_Value"), fee: col("Dealer_Fee"), feeEx: col(/^Dealer_fee\s*Ex\.?\s*Vat$/i),
+  wht: col(/^WHT\s*3%$/i), transfer: col(/^ยอดรวมโอน\s*Dealer$/), docNo: col("Document Number"),
+  soFull: col("SO_Amount_Incl_Vat"),
+} : null;
+const feeMissing = F ? Object.entries(F).filter(([, v]) => v < 0).map(([k]) => k) : [];
+const feeEnabled = !!F && feeMissing.length === 0;
+if (F && !feeEnabled) console.warn(`คำเตือน: ไม่พบคอลัมน์ค่าบริการร้าน (${feeMissing.join(", ")}) -> ข้ามการซิงก์ lhs_store_fee_lines`);
+const feeRows = [];
+const feePerMonth = new Map();
+const soSum = new Map();
+
 const rows = [];
 const perMonth = new Map();
 let skipped = 0, byCode = 0, byAlias = 0, unmapped = 0, withRep = 0, noVendor = 0;
@@ -201,6 +216,25 @@ for (let r = 1; r < d.length; r++) {
     payment: pay,
     source_file: SRC,
   });
+  if (feeEnabled) {
+    const ov = num(row[F.orderValue]) ?? 0;
+    const fe = num(row[F.fee]) ?? 0;
+    const fx = num(row[F.feeEx]) ?? 0;
+    const wh = num(row[F.wht]) ?? 0;
+    const tr = num(row[F.transfer]) ?? 0;
+    feeRows.push({
+      period, dealer_code: code, dealer_name: code ? dealerName.get(code) : null, shop_name: shop,
+      order_number: order, document_number: str(row[F.docNo]), project_tracking: str(row[C.tracking]),
+      customer_name: str(row[C.custName]), project_name: str(row[C.project]), department_name: str(row[C.dept]),
+      sub_solution_name: str(row[C.item]) ?? str(row[C.solution]), so_created_date: toDate(row[C.soDate]),
+      order_value: ov, dealer_fee: fe, dealer_fee_ex_vat: fx, dealer_wht: wh, dealer_transfer: tr,
+      approve_status: str(row[C.approve]), source_file: SRC,
+    });
+    const fm = feePerMonth.get(period) ?? { n: 0, ov: 0, fee: 0, tr: 0 };
+    fm.n++; fm.ov += ov; fm.fee += fe; fm.tr += tr; feePerMonth.set(period, fm);
+    const s = soSum.get(order) ?? { sum: 0, full: num(row[F.soFull]) ?? 0, n: 0 };
+    s.sum += ov; s.n++; soSum.set(order, s);
+  }
   const pm = perMonth.get(period) ?? { n: 0, comm: 0, mapped: 0, paid: 0 };
   pm.n++; pm.comm += comm; if (code) pm.mapped += comm; if (toDate(row[C.transfer])) pm.paid++;
   perMonth.set(period, pm);
@@ -231,6 +265,26 @@ if (!FORCE && (dropRows > 0.3 || dropComm > 0.3)) {
   console.error(`หยุด: ข้อมูลลดผิดปกติ (แถว -${(dropRows * 100).toFixed(0)}%, commission -${(dropComm * 100).toFixed(0)}%) ใช้ --force ถ้าตั้งใจ`);
   process.exit(2);
 }
+/* ---- ค่าบริการร้าน: สรุป + เตือน + guard ---- */
+let feeExisting = [];
+if (feeEnabled) {
+  feeExisting = (await pageAll("lhs_store_fee_lines", "id,dealer_transfer")).filter(Boolean);
+  const oldTr = feeExisting.reduce((s, x) => s + Number(x.dealer_transfer ?? 0), 0);
+  const newTr = feeRows.reduce((s, x) => s + x.dealer_transfer, 0);
+  const newFee = feeRows.reduce((s, x) => s + x.dealer_fee, 0);
+  console.log(`  ค่าบริการร้าน: ${feeRows.length} แถว | Dealer_Fee ${f(newFee)} | ยอดโอนร้าน ${f(newTr)} | เดิมใน DB ${feeExisting.length} แถว ${f(oldTr)}`);
+  for (const p of [...feePerMonth.keys()].sort()) {
+    const m = feePerMonth.get(p);
+    console.log(`    ${p} | ${m.n} แถว | order ${f(m.ov)} | fee ${f(m.fee)} | โอน ${f(m.tr)}`);
+  }
+  console.log(`    ไม่มีรหัสร้าน (ไม่แสดงในร้านใด): ${feeRows.filter((x) => !x.dealer_code).length} แถว`);
+  const over = [...soSum].filter(([, v]) => v.full > 0 && v.sum > v.full + 1);
+  if (over.length) console.warn(`  คำเตือน: ${over.length} SO ที่ Order_Value รวมเกินยอดงานเต็ม (อาจมีข้อมูลซ้ำ): ${over.slice(0, 10).map(([k, v]) => `${k}(${f(v.sum)}>${f(v.full)})`).join(", ")}`);
+  if (!FORCE && feeExisting.length > 0 && (feeRows.length < feeExisting.length * 0.7 || newTr < oldTr * 0.7)) {
+    console.error("หยุด: ค่าบริการร้านลดผิดปกติ (>30%) ใช้ --force ถ้าตั้งใจ");
+    process.exit(2);
+  }
+}
 if (!APPLY) { console.log("\n(DRY RUN) เพิ่ม --apply เพื่อนำเข้าจริง"); process.exit(0); }
 
 /* insert ชุดใหม่ก่อน แล้วลบชุดเดิม (ถ้า insert พัง ชุดเดิมยังอยู่ครบ) */
@@ -248,5 +302,23 @@ const oldIds = existing.map((x) => x.id);
 for (let i = 0; i < oldIds.length; i += 500) {
   const { error } = await sb.from("lhs_commission_lines").delete().in("id", oldIds.slice(i, i + 500));
   if (error) { console.error("ลบชุดเดิมล้มเหลว (ข้อมูลอาจซ้ำ ต้องตรวจ):", error.message); process.exit(1); }
+}
+if (feeEnabled) {
+  const feeNew = [];
+  for (let i = 0; i < feeRows.length; i += 500) {
+    const { data, error } = await sb.from("lhs_store_fee_lines").insert(feeRows.slice(i, i + 500)).select("id");
+    if (error) {
+      console.error("insert ค่าบริการร้านล้มเหลว:", error.message);
+      if (feeNew.length) await sb.from("lhs_store_fee_lines").delete().in("id", feeNew);
+      process.exit(1);
+    }
+    feeNew.push(...data.map((x) => x.id));
+  }
+  const feeOld = feeExisting.map((x) => x.id);
+  for (let i = 0; i < feeOld.length; i += 500) {
+    const { error } = await sb.from("lhs_store_fee_lines").delete().in("id", feeOld.slice(i, i + 500));
+    if (error) { console.error("ลบค่าบริการร้านชุดเดิมล้มเหลว (ต้องตรวจ):", error.message); process.exit(1); }
+  }
+  console.log(`DONE store-fee: ${feeRows.length} แถว (เดิม ${feeExisting.length})`);
 }
 console.log(`DONE ${KIND}: ${rows.length} แถว commission ${f(newComm)} (เดิม ${existing.length} แถว ${f(oldComm)})`);

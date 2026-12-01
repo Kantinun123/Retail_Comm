@@ -23,6 +23,7 @@ import { fetchProfitShareSummary } from "@/lib/commission/ba-profit-share-store"
 import { fetchCommissionSummary } from "@/lib/commission/commission-product-store";
 import { fetchBaSummary } from "@/lib/commission/ba-incentive-store";
 import { fetchLhsSummary } from "@/lib/commission/lhs-commission-store";
+import { fetchStoreFeeSummary } from "@/lib/commission/lhs-store-fee-store";
 import { fetchPdSummary } from "@/lib/commission/lhs-purchase-discount-store";
 import { downloadBenefitRollup, type RollupExportRow } from "@/lib/commission/excel";
 import { DownloadMonthSheet } from "./download-month-sheet";
@@ -81,10 +82,12 @@ export function BenefitRollupScreen({ kind }: { kind: RollupKind }) {
       const out: SourceRow[] = [];
       const feat = modelFeatures(session?.dealer?.model);
       if (kind === "store") {
-        const [bm, ps, pd] = await Promise.all([
+        const wantFee = !!session?.isAdmin || feat.lhsStoreFee;
+        const [bm, ps, pd, fee] = await Promise.all([
           fetchBackMarginSummary(dealerCode),
           fetchProfitShareSummary(dealerCode),
           fetchPdSummary(dealerCode),
+          wantFee ? fetchStoreFeeSummary(dealerCode).catch(() => null) : Promise.resolve(null),
         ]);
         // ผลประโยชน์ตามโมเดลร้าน (store-models.ts) ; admin เห็นทุกอย่าง
         if (session?.isAdmin || feat.backMargin) {
@@ -104,6 +107,13 @@ export function BenefitRollupScreen({ kind }: { kind: RollupKind }) {
             key: "lhs-pd", label: "LHS Channel Discount", icon: "sell", href: "/app/lhs-purchase-discount",
             byPeriod: new Map(pd.months.map((m) => [m.period, m.discount])),
             total: pd.totalDiscount,
+          });
+        }
+        if (fee?.ok && wantFee) {
+          out.push({
+            key: "lhs-store", label: "LHS Commission", icon: "roofing", href: "/app/lhs-commission-store",
+            byPeriod: new Map(fee.months.map((m) => [m.period, m.transfer])),
+            total: fee.totalTransfer,
           });
         }
       } else {
