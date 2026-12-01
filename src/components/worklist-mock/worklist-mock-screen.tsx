@@ -335,7 +335,7 @@ const APPS: { t: string; s: string; i: string; url: string | null }[] = [
   { t: "Q-Chang จองสำรวจ", s: "business.q-chang.com", i: "event_available", url: "https://business.q-chang.com/login" },
   { t: "Q-Chang เช็คสถานะงาน", s: "partner-portal.q-chang.com", i: "home_repair_service", url: "https://partner-portal.q-chang.com/login" },
   { t: "Speedy", s: "ใบเสนอราคา Speedy", i: "request_quote", url: "https://speedyquotation.scg.com/v3/login" },
-  { t: "Roof Smart Design", s: "ออกแบบหลังคา", i: "architecture", url: null },
+  { t: "Roof Estimate", s: "smartdesign-reg.com", i: "architecture", url: "https://smartdesign-reg.com/account/login" },
   { t: "App Script", s: "แจ้งขีดแนวอะเส / สำรวจ / ไฟล์งาน", i: "description", url: "https://script.google.com/a/macros/q-chang.com/s/AKfycbwfaBfAEQEKJ3U-ngeXcLwLcLgj90OoVBvJ92P5e-WFTCiB8CR3PJycRWSSOEjVgShf/exec" },
 ];
 const TOOL_KIND: Record<string, { i: string; s: string }> = {
