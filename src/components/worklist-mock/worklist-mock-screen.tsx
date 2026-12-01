@@ -34,24 +34,57 @@ export function WorklistMockScreen() {
   const role = (ROLES.some((r) => r.k === sp.get("r")) ? sp.get("r") : "area") as Role;
   const tab = (NAV[role].includes(sp.get("t") as Tab) ? sp.get("t") : NAV[role][0]) as Tab;
   const [rules, setRules] = useState(false);
-  const go = (r: Role, t?: Tab) => router.replace(`/mock/worklist?r=${r}${t ? `&t=${t}` : ""}`, { scroll: false });
+  /** v=mobile: แสดงในกรอบโทรศัพท์ (iframe กว้าง 390px ให้ได้ layout มือถือจริง) ; embed=1 = หน้าข้างใน iframe (ซ่อนแถบ Mock) */
+  const view = sp.get("v") === "mobile" ? "mobile" : "web";
+  const embed = sp.get("embed") === "1";
+  const qs = (r: Role, t?: Tab, v = view, e = embed) => `/mock/worklist?r=${r}${t ? `&t=${t}` : ""}${v === "mobile" ? "&v=mobile" : ""}${e ? "&embed=1" : ""}`;
+  const go = (r: Role, t?: Tab) => router.replace(qs(r, t), { scroll: false });
+  const setView = (v: "web" | "mobile") => router.replace(qs(role, tab, v, false), { scroll: false });
+
+  const mockBar = (
+    <div className="sticky top-0 z-30 border-b border-amber-200 bg-amber-50/95 px-3 py-2 backdrop-blur">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 text-[12px]">
+        <span className="font-bold text-amber-800">MOCK · ดูในบทบาท</span>
+        {ROLES.map((r) => (
+          <button key={r.k} onClick={() => go(r.k)} className={cn("rounded-full px-3 py-1 font-semibold", role === r.k ? "bg-amber-500 text-white" : "bg-white text-amber-800 ring-1 ring-amber-200")}>{r.label}</button>
+        ))}
+        <span className="mx-1 h-5 w-px bg-amber-200" />
+        <div className="flex rounded-full bg-white p-0.5 ring-1 ring-amber-200">
+          {([["web", "computer", "เว็บไซต์"], ["mobile", "smartphone", "มือถือ"]] as const).map(([v, icon, label]) => (
+            <button key={v} onClick={() => setView(v)} className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold", view === v ? "bg-indigo-600 text-white" : "text-slate-600")}>
+              <Icon name={icon} style={{ fontSize: 15 }} />{label}
+            </button>
+          ))}
+        </div>
+        <span className="ml-auto text-amber-700">ข้อมูลจริง ณ {D.today} · ชื่อคนเป็นตัวอย่าง</span>
+      </div>
+    </div>
+  );
+
+  if (view === "mobile" && !embed) {
+    return (
+      <div className="min-h-dvh bg-gradient-to-b from-slate-200 to-indigo-100/60">
+        {mockBar}
+        <div className="flex justify-center px-3 py-6">
+          <div className="rounded-[46px] bg-slate-900 p-3 shadow-2xl ring-1 ring-black/20">
+            <div className="relative overflow-hidden rounded-[36px] bg-white" style={{ width: 390, height: "min(844px, calc(100dvh - 140px))" }}>
+              <div className="pointer-events-none absolute left-1/2 top-2 z-10 h-6 w-28 -translate-x-1/2 rounded-full bg-slate-900" />
+              <iframe key={`${role}-${tab}`} src={qs(role, tab, "mobile", true)} title="มือถือ" className="h-full w-full border-0" />
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
   const who = role === "dealer" ? D.dealer.name : role === "sales" ? `${D.sales.name} (${D.sales.nickname ?? ""}) · ${D.sales.dealer}` : role === "area" ? `${D.area.name} (${D.area.nickname}) · ${D.area.storeCount} ร้าน` : role === "coach" ? `${D.coach.name} (${D.coach.nickname}) · ${D.coach.storeCount} ร้าน` : `ผู้ดูแลระบบ · ${D.admin.storeCount} ร้าน`;
   const tabLabel = (t: Tab) => (t === "perf" ? PERF_LABEL[role] ?? TAB_META.perf.label : TAB_META[t].label);
 
   return (
     <div className="min-h-dvh bg-gradient-to-b from-slate-100 to-indigo-50/40 pb-24 md:pb-8">
-      {/* แถบเลือกบทบาท (เฉพาะ Mock) */}
-      <div className="sticky top-0 z-30 border-b border-amber-200 bg-amber-50/95 px-3 py-2 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 text-[12px]">
-          <span className="font-bold text-amber-800">MOCK · ดูในบทบาท</span>
-          {ROLES.map((r) => (
-            <button key={r.k} onClick={() => go(r.k)} className={cn("rounded-full px-3 py-1 font-semibold", role === r.k ? "bg-amber-500 text-white" : "bg-white text-amber-800 ring-1 ring-amber-200")}>{r.label}</button>
-          ))}
-          <span className="ml-auto text-amber-700">ข้อมูลจริง ณ {D.today}</span>
-        </div>
-      </div>
+      {/* แถบเลือกบทบาท (เฉพาะ Mock) ; ใน iframe มือถือไม่แสดง */}
+      {!embed && mockBar}
 
-      <div className="mx-auto flex max-w-6xl gap-5 px-3 pt-3 md:px-5">
+      <div className={cn("mx-auto flex max-w-6xl gap-5 px-3 md:px-5", embed ? "pt-9" : "pt-3")}>
         {/* เมนูข้าง (จอใหญ่) */}
         <aside className="sticky top-14 hidden h-fit w-52 shrink-0 md:block">
           <nav className={cn(glass, "p-2")}>

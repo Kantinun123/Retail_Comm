@@ -205,10 +205,10 @@ if (process.env.MOCK_PUBLIC === "1") {
     if (b.csat) b.csat.top.forEach((x) => { x.text = x.text ? "(ตัวอย่างความเห็นลูกค้า)" : null; });
     if (b.eval) b.eval.missing.forEach((x) => { if (x.coach) x.coach = "Coach B"; });
   }
-  Object.assign(out.sales, { name: "Alice (พนักงานขาย)", nickname: "Alice" });
-  Object.assign(out.area, { name: "John (Area)", nickname: "John" });
-  Object.assign(out.coach, { name: "Bob (Coach)", nickname: "Bob" });
-  out.dealer.team.forEach((t, i) => { t.name = i === 0 ? "Alice" : `พนักงาน ${String.fromCharCode(66 + i)}`; });
+  Object.assign(out.sales, { name: "Alice Brown", nickname: "Alice" });
+  Object.assign(out.area, { name: "John Smith", nickname: "John" });
+  Object.assign(out.coach, { name: "Bob Lee", nickname: "Bob" });
+  out.dealer.team.forEach((t, i) => { t.name = i === 0 ? "Alice" : `พนักงาน ${String.fromCharCode(65 + i)}`; });
 }
 mkdirSync("src/components/worklist-mock", { recursive: true });
 writeFileSync("src/components/worklist-mock/data.json", JSON.stringify(out, null, 1));

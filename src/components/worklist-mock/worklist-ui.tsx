@@ -28,7 +28,7 @@ export const countTone = (n: number | null, red = 1, amber = 1): Tone => (n === 
 
 export function Card({ icon, title, tone, sub, children, action, tag }: { icon: string; title: string; tone: Tone; sub?: string; children: ReactNode; action?: string; tag?: string }) {
   return (
-    <section className={cn(glass, "flex flex-col p-4 transition hover:-translate-y-0.5 hover:shadow-lg")}>
+    <section className={cn(glass, "flex min-w-0 flex-col p-4 transition hover:-translate-y-0.5 hover:shadow-lg")}>
       <header className="mb-3 flex items-start gap-3">
         <span className="relative grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-700">
           <Icon name={icon} style={{ fontSize: 21 }} />
