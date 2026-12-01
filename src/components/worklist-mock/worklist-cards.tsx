@@ -13,6 +13,7 @@ export interface Line { total: number; missing: number; month: number; monthMiss
 export interface Csat { reviews: number; negative: number; recent: number; top: { date: string; store: string | null; text: string | null; low: number }[] }
 export interface Evals { total: number; done: number; missing: { code: string; name: string; streak: number | null; chronic: boolean; coach: string | null }[] }
 export interface StoreRow { code: string; name: string; pct: number | null; target: number; actual: number; leads: number; opps: number; eval: string | null }
+export interface AreaRow { rep: string; name: string; storeCount: number; pct: number | null; actual: number; target: number; behind: number; leads: number; sla: number; evalDone: number; evalTotal: number; lineMissing: number }
 export interface Bundle { leads: Leads; opps: Opps; sla: Sla[]; line: Line }
 export interface Data {
   today: string; period: string; dayOfMonth: number; daysInMonth: number;
@@ -22,6 +23,7 @@ export interface Data {
   area: Bundle & { rep: string; name: string; nickname: string | null; storeCount: number; targets: Target[]; stores: StoreRow[]; eval: Evals };
   coach: Bundle & { rep: string; name: string; nickname: string | null; storeCount: number; eval: Evals; stores: StoreRow[] };
   admin: Bundle & { storeCount: number; targets: Target[]; stores: StoreRow[]; eval: Evals; csat: Csat };
+  areaHead: Bundle & { storeCount: number; areaCount: number; targets: Target[]; stores: StoreRow[]; eval: Evals; csat: Csat; areas: AreaRow[] };
   salesTools?: { title: string; category: string; kind: string; hasUrl: boolean; desc: string | null }[];
 }
 export const D = raw as unknown as Data;
@@ -275,5 +277,42 @@ export function UrgentStrip({ items }: { items: Urgent[] }) {
       ))}
       {shown.length === 0 && <p className="rounded-2xl border border-emerald-100 bg-emerald-50 px-3 py-3 text-[13px] text-emerald-700">ไม่มีเรื่องเร่งด่วนวันนี้</p>}
     </div>
+  );
+}
+
+/** หัวหน้า Area: เทียบ Area ต่อ Area (เรียงจาก % ถึงเป้าต่ำสุด) */
+export function AreaCompareCard({ areas, wide }: { areas: AreaRow[]; wide?: boolean }) {
+  const behind = areas.filter((a) => paceTone(a.pct, monthPct) === "red").length;
+  return (
+    <Card icon="leaderboard" title="เทียบ Area ต่อ Area" tone={countTone(behind, 1, 1)} tag="ใหม่" sub={`ยอดสินค้า + งานบริการเทียบเป้า · ต่ำกว่าที่ควรถึง ${behind}/${areas.length} Area`} action="เปิดรายงานสำหรับประชุม">
+      <div className={cn("overflow-x-auto", wide ? "" : "-mx-1")}>
+        <table className="w-full min-w-[520px] text-[12px]">
+          <thead>
+            <tr className="text-left text-[10.5px] font-semibold text-slate-400">
+              <th className="py-1 pr-2">Area</th><th className="px-1">ร้าน</th><th className="px-1">% เป้า</th><th className="px-1">ร้านต่ำกว่าเป้า</th><th className="px-1">Lead ด่วน</th><th className="px-1">SLA</th><th className="px-1">ตรวจแล้ว</th><th className="px-1">ไม่มีกลุ่ม Line</th>
+            </tr>
+          </thead>
+          <tbody>
+            {areas.map((a) => (
+              <tr key={a.rep} className="border-t border-slate-100">
+                <td className="py-1.5 pr-2 font-semibold text-slate-800">{a.name}</td>
+                <td className="px-1 text-slate-500">{a.storeCount}</td>
+                <td className="px-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className={cn("w-9 font-bold", TONE[paceTone(a.pct, monthPct)].text)}>{a.pct === null ? "–" : `${a.pct}%`}</span>
+                    <div className="hidden w-16 sm:block"><Bar pct={a.pct} monthPct={monthPct} /></div>
+                  </div>
+                </td>
+                <td className={cn("px-1", a.behind ? "text-rose-600" : "text-slate-400")}>{a.behind}/{a.storeCount}</td>
+                <td className={cn("px-1", a.leads ? "text-rose-600" : "text-slate-400")}>{num(a.leads)}</td>
+                <td className={cn("px-1", a.sla ? "text-rose-600" : "text-slate-400")}>{num(a.sla)}</td>
+                <td className={cn("px-1", a.evalDone < a.evalTotal ? "text-amber-600" : "text-emerald-600")}>{a.evalDone}/{a.evalTotal}</td>
+                <td className={cn("px-1", a.lineMissing ? "text-rose-600" : "text-slate-400")}>{num(a.lineMissing)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Card>
   );
 }

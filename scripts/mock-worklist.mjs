@@ -194,20 +194,37 @@ const out = {
   coach: { ...person(coachRep), storeCount: coachStores.length, eval: evalOf(coachStores), stores: storeTable(coachStores), ...bundle(coachStores) },
   admin: { storeCount: codes.length, targets: targetsOf(codes), stores: storeTable(codes), eval: evalOf(codes), csat: csatOf(codes), ...bundle(codes) },
 };
+/* หัวหน้า Area: ทุกร้านที่มี Area ดูแล + เทียบ Area ต่อ Area */
+const managers = [...new Set(assigns.filter((a) => a.role_in_store === "manager").map((a) => a.rep_code))];
+const headStores = [...new Set(managers.flatMap((m) => storesOf(m, "manager")))];
+function areaRow(rep) {
+  const sc = storesOf(rep, "manager");
+  const t = targetsOf(sc);
+  const tgt = t[0].target + t[1].target, act = t[0].actual + t[1].actual;
+  const tbl = storeTable(sc);
+  const ev = evalOf(sc);
+  const b = bundle(sc);
+  return { rep, name: repById.get(rep)?.nickname ?? repById.get(rep)?.name ?? rep, storeCount: sc.length, pct: tgt > 0 ? Math.round((act / tgt) * 100) : null,
+    actual: act, target: tgt, behind: tbl.filter((s) => s.pct !== null && s.pct < Math.round((dayOfMonth / daysInMonth) * 100) * 0.8).length,
+    leads: b.leads.urgent, sla: b.sla.reduce((n, x) => n + (x.n ?? 0), 0), evalDone: ev.done, evalTotal: ev.total, lineMissing: b.line.monthMissing };
+}
+out.areaHead = { storeCount: headStores.length, areaCount: managers.filter((m) => storesOf(m, "manager").length > 0).length, targets: targetsOf(headStores), stores: storeTable(headStores), eval: evalOf(headStores), csat: csatOf(headStores), ...bundle(headStores),
+  areas: managers.filter((m) => storesOf(m, "manager").length > 0).map(areaRow).sort((a, b) => (a.pct ?? 999) - (b.pct ?? 999)) };
 const st = await loadSalesTools().catch(() => ({ items: [] }));
 out.salesTools = st.items.map((t) => ({ title: t.title, category: t.category, kind: t.kind, hasUrl: !!t.url, desc: t.description[0] ?? null }));
 /* MOCK_PUBLIC=1: หน้า Mock เปิดได้โดยไม่ login -> เปลี่ยนชื่อคน (ลูกค้า / พนักงาน / Area / Coach) และข้อความรีวิวเป็นตัวอย่าง */
 if (process.env.MOCK_PUBLIC === "1") {
   let n = 0;
   const cust = () => `ลูกค้าตัวอย่าง ${++n}`;
-  for (const k of ["dealer", "sales", "area", "coach", "admin"]) {
+  for (const k of ["dealer", "sales", "area", "coach", "admin", "areaHead"]) {
     const b = out[k];
     b.leads.top.forEach((x) => { x.name = cust(); });
     b.sla.forEach((s) => s.top.forEach((x) => { x.name = cust(); }));
     b.line.top.forEach((x) => { x.name = cust(); });
     if (b.csat) b.csat.top.forEach((x) => { x.text = x.text ? "(ตัวอย่างความเห็นลูกค้า)" : null; });
-    if (b.eval) b.eval.missing.forEach((x) => { if (x.coach) x.coach = "Coach B"; });
+    if (b.eval) b.eval.missing.forEach((x) => { if (x.coach) x.coach = "Bob"; });
   }
+  out.areaHead.areas.forEach((a, i) => { a.name = a.rep === areaRep ? "John" : `Area ${String.fromCharCode(65 + i)}`; });
   Object.assign(out.sales, { name: "Alice Brown", nickname: "Alice" });
   Object.assign(out.area, { name: "John Smith", nickname: "John" });
   Object.assign(out.coach, { name: "Bob Lee", nickname: "Bob" });

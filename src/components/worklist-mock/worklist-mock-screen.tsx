@@ -4,15 +4,15 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Icon } from "@/components/commission/icon";
 import { cn } from "@/lib/utils";
 import {
-  CsatCard, D, EvalCard, FormsCard, HelpFirstCard, IntakeCard, LeadCard, LineCard, OppCard, SlaCard, StoreTargetCard, TargetCard, TeamCard,
+  AreaCompareCard, CsatCard, D, EvalCard, FormsCard, HelpFirstCard, IntakeCard, LeadCard, LineCard, OppCard, SlaCard, StoreTargetCard, TargetCard, TeamCard,
   UrgentStrip, VisitPlanCard, monthPct, type Urgent,
 } from "./worklist-cards";
 import { SectionTitle, countTone, glass, num, paceTone } from "./worklist-ui";
 
-type Role = "dealer" | "sales" | "area" | "coach" | "admin";
+type Role = "dealer" | "sales" | "area" | "coach" | "head" | "admin";
 type Tab = "work" | "perf" | "health" | "tools" | "assistant" | "me";
 const ROLES: { k: Role; label: string }[] = [
-  { k: "dealer", label: "ร้านค้า" }, { k: "sales", label: "พนักงานขาย" }, { k: "area", label: "Area" }, { k: "coach", label: "Coach" }, { k: "admin", label: "Admin" },
+  { k: "dealer", label: "ร้านค้า" }, { k: "sales", label: "พนักงานขาย" }, { k: "area", label: "Area" }, { k: "coach", label: "Coach" }, { k: "head", label: "หัวหน้า Area" }, { k: "admin", label: "Admin" },
 ];
 const TAB_META: Record<Tab, { label: string; icon: string }> = {
   work: { label: "ติดตามงาน", icon: "checklist" }, perf: { label: "ผลงาน", icon: "monitoring" }, health: { label: "สุขภาพร้าน", icon: "health_and_safety" },
@@ -24,6 +24,7 @@ const NAV: Record<Role, Tab[]> = {
   sales: ["work", "perf", "tools", "assistant", "me"],
   area: ["work", "perf", "tools", "assistant", "me"],
   coach: ["work", "perf", "tools", "assistant", "me"],
+  head: ["work", "perf", "tools", "assistant", "me"],
   admin: ["work", "perf", "tools", "assistant", "me"],
 };
 const PERF_LABEL: Partial<Record<Role, string>> = { dealer: "ผลงานของฉัน", sales: "ผลงานของฉัน" };
@@ -76,7 +77,7 @@ export function WorklistMockScreen() {
       </div>
     );
   }
-  const who = role === "dealer" ? D.dealer.name : role === "sales" ? `${D.sales.name} (${D.sales.nickname ?? ""}) · ${D.sales.dealer}` : role === "area" ? `${D.area.name} (${D.area.nickname}) · ${D.area.storeCount} ร้าน` : role === "coach" ? `${D.coach.name} (${D.coach.nickname}) · ${D.coach.storeCount} ร้าน` : `ผู้ดูแลระบบ · ${D.admin.storeCount} ร้าน`;
+  const who = role === "dealer" ? D.dealer.name : role === "sales" ? `${D.sales.name} (${D.sales.nickname ?? ""}) · ${D.sales.dealer}` : role === "area" ? `${D.area.name} (${D.area.nickname}) · ${D.area.storeCount} ร้าน` : role === "coach" ? `${D.coach.name} (${D.coach.nickname}) · ${D.coach.storeCount} ร้าน` : role === "head" ? `หัวหน้า Area · ${D.areaHead.areaCount} Area · ${D.areaHead.storeCount} ร้าน` : `ผู้ดูแลระบบ · ${D.admin.storeCount} ร้าน`;
   const tabLabel = (t: Tab) => (t === "perf" ? PERF_LABEL[role] ?? TAB_META.perf.label : TAB_META[t].label);
 
   return (
@@ -204,6 +205,38 @@ function WorkTab({ role }: { role: Role }) {
       </>
     );
   }
+  if (role === "head") {
+    const h = D.areaHead;
+    const sla = slaSum(h.sla);
+    const areasBehind = h.areas.filter((x) => paceTone(x.pct, monthPct) === "red").length;
+    const behind = h.stores.filter((s) => paceTone(s.pct, monthPct) === "red").length;
+    const items: Urgent[] = [
+      { icon: "leaderboard", text: "Area ต่ำกว่าเป้าที่ควรถึง", n: `${areasBehind}/${h.areas.length}`, tone: countTone(areasBehind) },
+      { icon: "storefront", text: "ร้านต่ำกว่าเป้าที่ควรถึง", n: `${behind}/${h.stores.length}`, tone: countTone(behind) },
+      { icon: "timer", text: "งานลูกค้าไม่ตรง SLA", n: sla, tone: countTone(sla) },
+      { icon: "person_search", text: "Lead Online ต้องตามด่วน", n: h.leads.urgent, tone: countTone(h.leads.urgent) },
+      { icon: "fact_check", text: "ร้านที่ยังไม่ถูกตรวจเดือนนี้", n: h.eval.missing.length, tone: countTone(h.eval.missing.length) },
+      { icon: "forum", text: "ลูกค้าเดือนนี้ยังไม่มีกลุ่ม Line", n: h.line.monthMissing, tone: countTone(h.line.monthMissing) },
+    ];
+    return (
+      <>
+        <Hero items={items} greet="สวัสดีค่ะ หัวหน้า Area" />
+        <SectionTitle icon="bolt" title="ด่วนวันนี้" /><UrgentStrip items={items} />
+        <SectionTitle icon="groups_3" title="ทีม Area" note={`${h.areaCount} Area · ${h.storeCount} ร้าน`} />
+        <AreaCompareCard areas={h.areas} wide />
+        <SectionTitle icon="today" title="งานรายวัน (ทุกร้าน)" />
+        <Grid>
+          <HelpFirstCard stores={h.stores} /><SlaCard s={h.sla} showStore /><LeadCard l={h.leads} showStore />
+          <OppCard o={h.opps} /><LineCard l={h.line} showStore /><CsatCard c={h.csat} />
+        </Grid>
+        <SectionTitle icon="calendar_month" title="ความคืบหน้าเดือนนี้" />
+        <Grid>
+          <StoreTargetCard stores={h.stores} /><TargetCard rows={h.targets} title="ยอดรวมทุก Area เทียบเป้า" />
+          <EvalCard e={h.eval} title="การตรวจประเมินร้านของ Coach" showCoach />
+        </Grid>
+      </>
+    );
+  }
   if (role === "area" || role === "admin") {
     const a = role === "area" ? D.area : D.admin;
     const sla = slaSum(a.sla);
@@ -296,11 +329,12 @@ function PerfTab({ role }: { role: Role }) {
       <Group icon="redeem" title="ผลตอบแทน" items={[{ t: "BA Incentive", s: "รายเดือน", i: "payments" }, { t: "LHS Commission รายคน", s: "รายเดือน", i: "sell" }, { t: "แต้ม / แลกของรางวัล", s: "", i: "loyalty" }]} />
     </>
   );
-  const scope = role === "admin" ? "ทุกร้าน" : "ร้านที่ดูแล";
+  const scope = role === "admin" || role === "head" ? "ทุกร้าน" : "ร้านที่ดูแล";
   return (
     <>
-      <Note>{role === "coach" ? "แท็บใหม่ที่เสนอสำหรับ Coach: ผลการตรวจและยอดของร้านที่ดูแล" : `ยอดขายแต่ละร้านเทียบเป้า (${scope})`}</Note>
-      <Grid><StoreTargetCard stores={role === "coach" ? D.coach.stores : role === "area" ? D.area.stores : D.admin.stores} title={`ยอดขายเทียบเป้า ${scope}`} /></Grid>
+      <Note>{role === "coach" ? "แท็บใหม่ที่เสนอสำหรับ Coach: ผลการตรวจและยอดของร้านที่ดูแล" : role === "head" ? "สำหรับนำเสนอ / ประชุมทีม Area: เทียบ Area ต่อ Area + ยอดรายร้าน" : `ยอดขายแต่ละร้านเทียบเป้า (${scope})`}</Note>
+      {role === "head" && <div className="mb-3"><AreaCompareCard areas={D.areaHead.areas} wide /></div>}
+      <Grid><StoreTargetCard stores={role === "coach" ? D.coach.stores : role === "area" ? D.area.stores : role === "head" ? D.areaHead.stores : D.admin.stores} title={`ยอดขายเทียบเป้า ${scope}`} /></Grid>
       <Group icon="bar_chart" title="รายงาน" items={[{ t: "ยอดขายสินค้า", s: scope, i: "inventory_2" }, { t: "ยอดขายงานบริการ", s: scope, i: "home_repair_service" }, { t: "แบบรับเข้า", s: scope, i: "architecture" }, { t: "สุขภาพร้าน", s: "คะแนน 5 มิติ", i: "health_and_safety", tag: "ใหม่" }, { t: "Timeline ลูกค้า", s: "ทุกงาน", i: "timeline" }, { t: "ร้านค้าและทีมงาน", s: scope, i: "groups" }]} />
     </>
   );
@@ -340,7 +374,7 @@ function MeTab({ role }: { role: Role }) {
         ] : role === "admin" ? [
           { t: "ทีมผู้ดูแลระบบ", s: "รายชื่อ Admin", i: "admin_panel_settings" },
         ] : [
-          { t: `ร้านที่ดูแล (${role === "area" ? D.area.storeCount : D.coach.storeCount} ร้าน)`, s: "ร้าน + พนักงานในร้าน · ค้นหาได้", i: "storefront" },
+          { t: role === "head" ? `ทีม Area (${D.areaHead.areaCount} Area)` : `ร้านที่ดูแล (${role === "area" ? D.area.storeCount : D.coach.storeCount} ร้าน)`, s: "ร้าน + พนักงานในร้าน · ค้นหาได้", i: "storefront" },
           { t: "ขอเพิ่มพนักงาน", s: "ส่งคำขอให้ Admin", i: "person_add" },
         ]} />
       <Group icon="support_agent" title="ช่วยเหลือ" items={[{ t: "ทีมผู้ดูแลระบบ", s: "ติดต่อ Admin", i: "contact_support" }]} />
@@ -369,6 +403,7 @@ function ToolsTab({ role, onRules }: { role: Role; onRules: () => void }) {
     : role === "area" ? [{ t: "คำขอคืนเงิน", s: "อนุมัติ + ประวัติร้านที่ดูแล", i: "approval" }, { t: "BOQ DECAAR ร้านที่ดูแล", s: "ดูอย่างเดียว", i: "design_services" }]
     : role === "coach" ? [{ t: "BOQ DECAAR ร้านที่ดูแล", s: "ดูอย่างเดียว", i: "design_services" }]
     : role === "dealer" ? [{ t: "BOQ DECAAR ของร้าน", s: "งานที่พนักงานในร้านขอ (ดูอย่างเดียว)", i: "design_services" }]
+    : role === "head" ? [{ t: "คำขอคืนเงิน", s: "ดูอย่างเดียว · ทุก Area", i: "approval" }, { t: "BOQ DECAAR", s: "ภาพรวมทุก Area", i: "design_services" }]
     : [{ t: "คำขอคืนเงิน", s: "ทุกสถานะ", i: "approval" }, { t: "BOQ DECAAR", s: "ภาพรวม", i: "design_services" }];
   return (
     <>
@@ -391,7 +426,7 @@ function ToolsTab({ role, onRules }: { role: Role; onRules: () => void }) {
         ))}
         {tools.length === 0 && <p className="text-[12px] text-slate-400">ไม่พบเครื่องมือ</p>}
       </div>
-      <Group icon="search" title="ค้นหา" items={[{ t: "Timeline ลูกค้า", s: "ค้นชื่อลูกค้า / เลข Rudy / Opp", i: "timeline" }, ...(role !== "sales" && role !== "dealer" ? [{ t: "ร้านค้าและทีมงาน", s: role === "admin" ? "ทุกร้าน" : "ร้านที่ดูแล", i: "groups" }] : [])]} />
+      <Group icon="search" title="ค้นหา" items={[{ t: "Timeline ลูกค้า", s: "ค้นชื่อลูกค้า / เลข Rudy / Opp", i: "timeline" }, ...(role !== "sales" && role !== "dealer" ? [{ t: "ร้านค้าและทีมงาน", s: role === "admin" || role === "head" ? "ทุกร้าน" : "ร้านที่ดูแล", i: "groups" }] : [])]} />
       <SectionTitle icon="open_in_new" title="ระบบที่ใช้ร่วม" note="เปิดแท็บใหม่ · login ด้วยบัญชีของแต่ละระบบ" />
       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
         {APPS.map((a) => {
@@ -410,7 +445,7 @@ function ToolsTab({ role, onRules }: { role: Role; onRules: () => void }) {
             : <div key={a.t} className={cn(glass, "flex items-center gap-3 p-3 opacity-60")}>{body}</div>;
         })}
       </div>
-      <Group icon="school" title="พัฒนาตัวเอง" items={[role === "sales" ? { t: "ข้อสอบ Competency", s: "เมื่อเปิดรอบ", i: "quiz" } : { t: "ความคืบหน้าข้อสอบ SE", s: role === "admin" ? "ทุกร้าน · เปิด / ปิดรอบ" : role === "dealer" ? "พนักงานขายของร้าน · ย้ายจากหน้าแรกเดิม" : "ร้านที่ดูแล", i: "quiz" }]} />
+      <Group icon="school" title="พัฒนาตัวเอง" items={[role === "sales" ? { t: "ข้อสอบ Competency", s: "เมื่อเปิดรอบ", i: "quiz" } : { t: "ความคืบหน้าข้อสอบ SE", s: role === "head" ? "ทุก Area" : role === "admin" ? "ทุกร้าน · เปิด / ปิดรอบ" : role === "dealer" ? "พนักงานขายของร้าน · ย้ายจากหน้าแรกเดิม" : "ร้านที่ดูแล", i: "quiz" }]} />
       {role === "admin" && (
         <>
           <Group icon="settings" title="จัดการระบบ" items={[{ t: "ศูนย์ข้อมูล", s: "อัปโหลด / sync", i: "database" }, { t: "บัญชีผู้ใช้", s: "อนุมัติ / รีเซ็ตรหัส", i: "manage_accounts" }, { t: "อนุมัติแลกของรางวัล", s: "", i: "redeem" }, { t: "คำถามจากน้องเลขา", s: "", i: "forum" }]} />
