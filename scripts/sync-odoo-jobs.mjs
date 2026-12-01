@@ -3,7 +3,7 @@
 
    กติกา (ทีมงานกำหนด):
    - Job = ใบสั่งขาย (sale_order) ที่ยอดขายรวม > 0
-   - ลูกค้าเดียวกัน (customer_code) ที่ซื้อซ้ำในวันเดียวกันหรือช่วงวันที่ใกล้กัน (ห่างกัน <= --window วัน, ค่าเริ่มต้น 3) นับเป็น 1 Job
+   - ลูกค้าเดียวกัน (customer_code) ที่ซื้อซ้ำในวันเดียวกันหรือช่วงวันที่ใกล้กัน (ห่างกัน <= --window วัน, ค่าเริ่มต้น 0 = วันเดียวกัน ทีมงานยืนยัน 2 ธ.ค. 69) นับเป็น 1 Job
    - รหัสลูกค้ากลาง (ลูกค้าทั่วไป/Walk-in ที่มีใบสั่งขายมากผิดปกติ > GENERIC_ORDERS) ไม่รวม -> นับทีละใบสั่งขาย
    - รหัสร้านใน Odoo ที่ไม่ตรงกับแอปใช้ OVERRIDE เดียวกับ sync-product-sales ; ที่ map ไม่ได้ข้าม
    - เดือน = เดือนของ Job แรกในกลุ่ม
@@ -19,7 +19,7 @@ import { streamXlsxRows, excelDate } from "./lib/xlsx-stream.mjs";
 const arg = (k) => { const i = process.argv.indexOf(k); return i > -1 ? process.argv[i + 1] : null; };
 const APPLY = process.argv.includes("--apply");
 const FORCE = process.argv.includes("--force");
-const WINDOW = Number(arg("--window") ?? 3);
+const WINDOW = Number(arg("--window") ?? 0);
 const BASE = "D:/OneDrive - The Siam Cement Public Company Limited/";
 const FILE = arg("--file") ?? BASE + "RSS  System - rawdata_odoo/odoo_hpb_vendor_sales_detail.xlsx";
 const GENERIC_ORDERS = 150;
