@@ -20,7 +20,7 @@ const TAB_META: Record<Tab, { label: string; icon: string }> = {
 };
 /** เมนูล่างตามบทบาท (ตัวแรก = หน้าที่เปิดแอปมาเจอ) */
 const NAV: Record<Role, Tab[]> = {
-  dealer: ["perf", "work", "health", "assistant", "me"],
+  dealer: ["perf", "work", "tools", "assistant", "me"],
   sales: ["work", "perf", "tools", "assistant", "me"],
   area: ["work", "perf", "tools", "assistant", "me"],
   coach: ["work", "perf", "tools", "assistant", "me"],
@@ -116,7 +116,6 @@ export function WorklistMockScreen() {
 
           {tab === "work" && <WorkTab role={role} />}
           {tab === "perf" && <PerfTab role={role} />}
-          {tab === "health" && <HealthTab />}
           {tab === "assistant" && <AssistantTab role={role} />}
           {tab === "me" && <MeTab role={role} />}
           {tab === "tools" && <ToolsTab role={role} onRules={() => setRules(true)} />}
@@ -275,7 +274,7 @@ const Note = ({ children }: { children: ReactNode }) => <p className="mb-3 round
 function PerfTab({ role }: { role: Role }) {
   if (role === "dealer") return (
     <>
-      <Note>ใช้หน้าแรกเดิมของร้านทั้งหมด (ไม่ปรับของเดิม) และยังเป็นหน้าแรกที่เปิดแอปมาเจอ · ย้ายการ์ดท้ายหน้า 4 ใบออก: Lead Online / Timeline ลูกค้า / BOQ DECAAR → ติดตามงาน ; ข้อสอบ Competency → สุขภาพร้าน</Note>
+      <Note>ใช้หน้าแรกเดิมของร้านทั้งหมด (ไม่ปรับของเดิม) + ต่อท้ายด้วยส่วน &quot;สุขภาพร้าน&quot; · ยังเป็นหน้าแรกที่เปิดแอปมาเจอ · ย้ายการ์ดท้ายหน้าเดิมออก: Lead Online / Timeline ลูกค้า / BOQ DECAAR → ติดตามงาน ; ข้อสอบ Competency → เครื่องมือ (พัฒนาตัวเอง)</Note>
       <Group icon="dashboard" title="ส่วนที่คงไว้ (เรียงตามหน้าเดิม)" items={[
         { t: "1. ภาพสรุป + เลือกช่วงเวลา", s: "เดือน / สะสมปี · ใช้กับทุกส่วนด้านล่าง", i: "insights" },
         { t: "2. ผลประโยชน์ร้านค้า", s: "Back Margin · LHS Discount · Commission · BA Profit Share", i: "savings" },
@@ -283,9 +282,10 @@ function PerfTab({ role }: { role: Role }) {
         { t: "4. ยอดขายสินค้า + เป้า", s: "DI / Odoo · 6 กลุ่ม", i: "inventory_2" },
         { t: "5. ยอดขายงานบริการ + เป้า", s: "LHS + BA · 3 กลุ่ม", i: "home_repair_service" },
       ]} />
+      <Group icon="health_and_safety" title="6. สุขภาพร้าน (ย้ายมาจากเมนูสุขภาพร้าน)" items={HEALTH_ITEMS} />
       <Group icon="move_item" title="ย้ายออก" items={[
         { t: "Lead Online", s: "→ ติดตามงาน", i: "person_search" }, { t: "Timeline ลูกค้า", s: "→ ติดตามงาน (งานไม่ตรง SLA)", i: "timeline" },
-        { t: "BOQ DECAAR ของร้าน", s: "→ ติดตามงาน (แบบฟอร์ม / คำขอ)", i: "design_services" }, { t: "ข้อสอบ Competency", s: "→ สุขภาพร้าน", i: "quiz" },
+        { t: "BOQ DECAAR ของร้าน", s: "→ ติดตามงาน (แบบฟอร์ม / คำขอ)", i: "design_services" }, { t: "ข้อสอบ Competency", s: "→ เครื่องมือ (พัฒนาตัวเอง)", i: "quiz" },
       ]} />
     </>
   );
@@ -305,14 +305,13 @@ function PerfTab({ role }: { role: Role }) {
     </>
   );
 }
-function HealthTab() {
-  return (
-    <>
-      <Note>ใช้เฉพาะมิติที่มีข้อมูลแล้ว (ยอดขาย / หมวดสินค้า / โอกาสขาย / เสียงลูกค้า / ทีมขาย) มิติที่ยังไม่มีข้อมูลถ่วงน้ำหนักใหม่ ไม่หักคะแนน · ตัวอย่างเต็มที่ /mock/health</Note>
-      <Group icon="health_and_safety" title="สุขภาพร้าน" items={[{ t: "คะแนนสุขภาพร้าน", s: "5 มิติ + เกรด", i: "monitor_heart", tag: "ใหม่" }, { t: "ผลตรวจประเมินร้าน", s: `เดือนนี้ ${D.dealer.eval.done ? "ตรวจแล้ว" : "ยังไม่ตรวจ"}`, i: "fact_check" }, { t: "ความพึงพอใจลูกค้า", s: `รีวิวปีนี้ ${num(D.dealer.csat.reviews)}`, i: "sentiment_satisfied" }, { t: "ทีมงานของร้าน", s: `พนักงานขาย ${D.dealer.seCount} คน`, i: "groups" }, { t: "ข้อสอบ Competency ของพนักงาน", s: "ย้ายจากหน้าแรกเดิม · แสดงเมื่อเปิดรอบสอบ", i: "quiz" }]} />
-    </>
-  );
-}
+/** สุขภาพร้าน (ร้านค้า): ต่อท้ายหน้าผลงานของฉัน ; ใช้เฉพาะมิติที่มีข้อมูล มิติที่ไม่มีถ่วงน้ำหนักใหม่ ไม่หักคะแนน (ตัวอย่างเต็ม /mock/health) */
+const HEALTH_ITEMS = [
+  { t: "คะแนนสุขภาพร้าน", s: "5 มิติ + เกรด · มิติที่ยังไม่มีข้อมูลไม่หักคะแนน", i: "monitor_heart", tag: "ใหม่" },
+  { t: "ผลตรวจประเมินร้าน", s: `เดือนนี้ ${D.dealer.eval.done ? "ตรวจแล้ว" : "ยังไม่ตรวจ"}`, i: "fact_check" },
+  { t: "ความพึงพอใจลูกค้า", s: `รีวิวปีนี้ ${num(D.dealer.csat.reviews)}`, i: "sentiment_satisfied" },
+  { t: "ทีมงานของร้าน", s: `พนักงานขาย ${D.dealer.seCount} คน`, i: "groups" },
+];
 function AssistantTab({ role }: { role: Role }) {
   return (
     <>
@@ -349,11 +348,13 @@ function ToolsTab({ role, onRules }: { role: Role; onRules: () => void }) {
     ? [{ t: "ขอ BOQ DECAAR", s: "ส่งงานให้ห้องแบบทำ BOQ / 3D", i: "design_services" }, { t: "ขอคืนเงินลูกค้า", s: "WHT / คืนเต็มจำนวน / คืนบางส่วน", i: "currency_exchange" }, { t: "คำขอของฉัน", s: "ประวัติ + สถานะทุกคำขอ", i: "history" }]
     : role === "area" ? [{ t: "คำขอคืนเงิน", s: "อนุมัติ + ประวัติร้านที่ดูแล", i: "approval" }, { t: "BOQ DECAAR ร้านที่ดูแล", s: "ดูอย่างเดียว", i: "design_services" }]
     : role === "coach" ? [{ t: "BOQ DECAAR ร้านที่ดูแล", s: "ดูอย่างเดียว", i: "design_services" }]
+    : role === "dealer" ? [{ t: "BOQ DECAAR ของร้าน", s: "งานที่พนักงานในร้านขอ (ดูอย่างเดียว)", i: "design_services" }]
     : [{ t: "คำขอคืนเงิน", s: "ทุกสถานะ", i: "approval" }, { t: "BOQ DECAAR", s: "ภาพรวม", i: "design_services" }];
   return (
     <>
-      <Note>จุดรวมเครื่องมือทั้งหมด: กด &quot;เริ่ม&quot; ที่นี่ ส่วนงานที่ค้างอยู่ไปแสดงที่ติดตามงาน · ร้านค้าไม่มีเมนูนี้</Note>
+      <Note>จุดรวมเครื่องมือทั้งหมด: กด &quot;เริ่ม&quot; ที่นี่ ส่วนงานที่ค้างอยู่ไปแสดงที่ติดตามงาน{role === "dealer" ? " · ร้านค้า: ซ่อนคู่มือช่วยขายและระบบที่ใช้ร่วมไว้ก่อน (รอยืนยัน)" : ""}</Note>
       <Group icon="assignment" title="แบบฟอร์ม / คำขอ" items={forms} />
+      {role !== "dealer" && (<>
       <SectionTitle icon="menu_book" title="คู่มือช่วยขาย" note={`${D.salesTools?.length ?? 0} รายการ · ทีมแก้ใน Google Sheet ได้เลย`} />
       <div className="mb-2 flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
         <Icon name="search" className="text-slate-400" style={{ fontSize: 18 }} />
@@ -371,7 +372,9 @@ function ToolsTab({ role, onRules }: { role: Role; onRules: () => void }) {
         ))}
         {tools.length === 0 && <p className="text-[12px] text-slate-400">ไม่พบเครื่องมือ</p>}
       </div>
-      <Group icon="search" title="ค้นหา" items={[{ t: "Timeline ลูกค้า", s: "ค้นชื่อลูกค้า / เลข Rudy / Opp", i: "timeline" }, ...(role !== "sales" ? [{ t: "ร้านค้าและทีมงาน", s: role === "admin" ? "ทุกร้าน" : "ร้านที่ดูแล", i: "groups" }] : [])]} />
+      </>)}
+      <Group icon="search" title="ค้นหา" items={[{ t: "Timeline ลูกค้า", s: "ค้นชื่อลูกค้า / เลข Rudy / Opp", i: "timeline" }, ...(role === "dealer" ? [{ t: "ทีมงานของร้าน", s: "รายชื่อ / เบอร์ / Level", i: "groups" }] : role !== "sales" ? [{ t: "ร้านค้าและทีมงาน", s: role === "admin" ? "ทุกร้าน" : "ร้านที่ดูแล", i: "groups" }] : [])]} />
+      {role !== "dealer" && (<>
       <SectionTitle icon="open_in_new" title="ระบบที่ใช้ร่วม" note="เปิดแท็บใหม่ · login ด้วยบัญชีของแต่ละระบบ" />
       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
         {APPS.map((a) => {
@@ -390,7 +393,8 @@ function ToolsTab({ role, onRules }: { role: Role; onRules: () => void }) {
             : <div key={a.t} className={cn(glass, "flex items-center gap-3 p-3 opacity-60")}>{body}</div>;
         })}
       </div>
-      <Group icon="school" title="พัฒนาตัวเอง" items={[role === "sales" ? { t: "ข้อสอบ Competency", s: "เมื่อเปิดรอบ", i: "quiz" } : { t: "ความคืบหน้าข้อสอบ SE", s: role === "admin" ? "ทุกร้าน · เปิด / ปิดรอบ" : "ร้านที่ดูแล", i: "quiz" }]} />
+      </>)}
+      <Group icon="school" title="พัฒนาตัวเอง" items={[role === "sales" ? { t: "ข้อสอบ Competency", s: "เมื่อเปิดรอบ", i: "quiz" } : { t: "ความคืบหน้าข้อสอบ SE", s: role === "admin" ? "ทุกร้าน · เปิด / ปิดรอบ" : role === "dealer" ? "พนักงานขายของร้าน · ย้ายจากหน้าแรกเดิม" : "ร้านที่ดูแล", i: "quiz" }]} />
       {role === "admin" && (
         <>
           <Group icon="settings" title="จัดการระบบ" items={[{ t: "ศูนย์ข้อมูล", s: "อัปโหลด / sync", i: "database" }, { t: "บัญชีผู้ใช้", s: "อนุมัติ / รีเซ็ตรหัส", i: "manage_accounts" }, { t: "อนุมัติแลกของรางวัล", s: "", i: "redeem" }, { t: "คำถามจากน้องเลขา", s: "", i: "forum" }]} />
