@@ -31,12 +31,22 @@ as $$
   he_resp as (
     select c.period, count(*)::int n from cust_sat_lines c join scope s on s.code = c.dealer_code and s.model = 'Housing Expert' group by c.period
   ),
+  -- ตัดลูกค้าซ้ำ: ลูกค้า 1 ราย (Opp = account_id, BA = ชื่อลูกค้า) นับ 1 ครั้งต่อร้านต่อปี ในเดือนแรกที่ปรากฏ
+  -- (ลูกค้าที่อยู่ทั้ง Opp และ BA แยกไม่ได้ เพราะไม่มีรหัสเชื่อมกัน)
   he_opp as (
-    select i.period, count(*)::int n from design_intake_lines i join scope s on s.code = i.dealer_code and s.model = 'Housing Expert' group by i.period
+    select period, count(*)::int n from (
+      select min(i.period) period
+      from design_intake_lines i join scope s on s.code = i.dealer_code and s.model = 'Housing Expert'
+      group by i.dealer_code, coalesce(nullif(i.account_id, ''), i.opp_id), substr(i.period, 1, 4)
+    ) x group by period
   ),
   he_ba as (
-    select b.period, count(distinct b.job_code)::int n from ba_service_sales_lines b join scope s on s.code = b.dealer_code and s.model = 'Housing Expert'
-    where b.type_of_job = 'S' group by b.period
+    select period, count(*)::int n from (
+      select min(b.period) period
+      from ba_service_sales_lines b join scope s on s.code = b.dealer_code and s.model = 'Housing Expert'
+      where b.type_of_job = 'S'
+      group by b.dealer_code, regexp_replace(lower(coalesce(nullif(trim(b.customer_name), ''), b.job_code)), '\s+', '', 'g'), substr(b.period, 1, 4)
+    ) x group by period
   ),
   he_periods as (
     select period from he_resp union select period from he_opp union select period from he_ba

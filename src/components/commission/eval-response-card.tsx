@@ -47,7 +47,7 @@ function ModelBlock({ model, rows, year, range }: { model: Row["model"]; rows: R
             ผู้ประเมิน {n0(resp)} / ลูกค้าที่ใช้บริการ {n0(jobs)}
           </p>
           <p className="text-[10px] text-slate-400">
-            {he ? `Opp CRM ${n0(a)} + BA สำรวจ ${n0(b)}` : `Job Odoo ${n0(a)} (ลูกค้าซ้ำใกล้กันนับ 1)`}
+            {he ? `ลูกค้า Opp CRM ${n0(a)} + ลูกค้า BA สำรวจ ${n0(b)} (ตัดลูกค้าซ้ำแล้ว)` : `Job Odoo ${n0(a)} (ลูกค้าซ้ำใกล้กันนับ 1)`}
           </p>
         </div>
         <p className="tnum text-[26px] font-bold leading-none text-[#a11119] shrink-0">{fmtPct(total)}</p>
