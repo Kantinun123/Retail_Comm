@@ -238,9 +238,10 @@ export function IntakeCard({ n, target }: { n: number; target: Target | undefine
   );
 }
 
-export function FormsCard({ role }: { role: "sales" | "area" | "admin" }) {
+export function FormsCard({ role }: { role: "sales" | "area" | "admin" | "dealer" }) {
   const items = role === "sales"
     ? [{ i: "design_services", t: "ขอ BOQ DECAAR", s: "ไม่มีงานรอคุณ" }, { i: "currency_exchange", t: "ขอคืนเงินลูกค้า", s: "ไม่มีคำขอที่ต้องแก้ / แจ้งลูกค้า" }]
+    : role === "dealer" ? [{ i: "design_services", t: "BOQ DECAAR ของร้าน", s: "งานที่พนักงานในร้านขอ (ดูอย่างเดียว) · ย้ายจากหน้าแรกเดิม" }]
     : role === "area" ? [{ i: "approval", t: "คำขอคืนเงิน รออนุมัติ", s: "0 คำขอ" }, { i: "design_services", t: "BOQ DECAAR ร้านที่ดูแล", s: "ดู funnel" }]
     : [{ i: "approval", t: "คำขอคืนเงิน", s: "ภาพรวมทุกสถานะ" }, { i: "design_services", t: "BOQ DECAAR", s: "ภาพรวม" }];
   return (

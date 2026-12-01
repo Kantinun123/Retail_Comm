@@ -139,7 +139,7 @@ function WorkTab({ role }: { role: Role }) {
         <Hero items={items} greet="สวัสดีค่ะ" />
         <SectionTitle icon="bolt" title="ด่วนวันนี้" /><UrgentStrip items={items} />
         <SectionTitle icon="today" title="งานรายวัน" />
-        <Grid><LeadCard l={d.leads} /><CsatCard c={d.csat} /><TeamCard team={d.team} /></Grid>
+        <Grid><LeadCard l={d.leads} /><SlaCard s={d.sla} keys={SE_SLA} /><FormsCard role="dealer" /><CsatCard c={d.csat} /><TeamCard team={d.team} /></Grid>
         <SectionTitle icon="calendar_month" title="ความคืบหน้าเดือนนี้" />
         <Grid><TargetCard rows={d.targets} /></Grid>
       </>
@@ -242,9 +242,18 @@ const Note = ({ children }: { children: ReactNode }) => <p className="mb-3 round
 function PerfTab({ role }: { role: Role }) {
   if (role === "dealer") return (
     <>
-      <Note>หน้านี้ = หน้าหลักของร้านปัจจุบัน (ไม่ปรับของเดิม) ยังเป็นหน้าแรกที่เปิดแอปมาเจอ</Note>
-      <Group icon="savings" title="ผลประโยชน์" items={[{ t: "Back Margin", s: "ส่วนลดท้ายบิล", i: "receipt_long" }, { t: "LHS Channel Discount", s: "ส่วนลดงานบริการ", i: "sell" }, { t: "Commission สินค้า", s: "รายเดือน", i: "payments" }, { t: "BA Profit Share", s: "ส่วนแบ่งงาน BA", i: "handshake" }]} />
-      <Group icon="bar_chart" title="ยอดขายและเป้า" items={[{ t: "ยอดขายสินค้า", s: "DI / Odoo · 6 กลุ่ม", i: "inventory_2" }, { t: "ยอดขายงานบริการ", s: "LHS + BA · 3 กลุ่ม", i: "home_repair_service" }, { t: "แบบรับเข้า", s: "Material / Solution", i: "architecture" }]} />
+      <Note>ใช้หน้าแรกเดิมของร้านทั้งหมด (ไม่ปรับของเดิม) และยังเป็นหน้าแรกที่เปิดแอปมาเจอ · ย้ายการ์ดท้ายหน้า 4 ใบออก: Lead Online / Timeline ลูกค้า / BOQ DECAAR → ติดตามงาน ; ข้อสอบ Competency → สุขภาพร้าน</Note>
+      <Group icon="dashboard" title="ส่วนที่คงไว้ (เรียงตามหน้าเดิม)" items={[
+        { t: "1. ภาพสรุป + เลือกช่วงเวลา", s: "เดือน / สะสมปี · ใช้กับทุกส่วนด้านล่าง", i: "insights" },
+        { t: "2. ผลประโยชน์ร้านค้า", s: "Back Margin · LHS Discount · Commission · BA Profit Share", i: "savings" },
+        { t: "3. ผลประโยชน์พนักงานของร้าน", s: "BA Incentive · LHS Commission รายคน", i: "groups" },
+        { t: "4. ยอดขายสินค้า + เป้า", s: "DI / Odoo · 6 กลุ่ม", i: "inventory_2" },
+        { t: "5. ยอดขายงานบริการ + เป้า", s: "LHS + BA · 3 กลุ่ม", i: "home_repair_service" },
+      ]} />
+      <Group icon="move_item" title="ย้ายออก" items={[
+        { t: "Lead Online", s: "→ ติดตามงาน", i: "person_search" }, { t: "Timeline ลูกค้า", s: "→ ติดตามงาน (งานไม่ตรง SLA)", i: "timeline" },
+        { t: "BOQ DECAAR ของร้าน", s: "→ ติดตามงาน (แบบฟอร์ม / คำขอ)", i: "design_services" }, { t: "ข้อสอบ Competency", s: "→ สุขภาพร้าน", i: "quiz" },
+      ]} />
     </>
   );
   if (role === "sales") return (
@@ -267,7 +276,7 @@ function HealthTab() {
   return (
     <>
       <Note>ใช้เฉพาะมิติที่มีข้อมูลแล้ว (ยอดขาย / หมวดสินค้า / โอกาสขาย / เสียงลูกค้า / ทีมขาย) มิติที่ยังไม่มีข้อมูลถ่วงน้ำหนักใหม่ ไม่หักคะแนน · ตัวอย่างเต็มที่ /mock/health</Note>
-      <Group icon="health_and_safety" title="สุขภาพร้าน" items={[{ t: "คะแนนสุขภาพร้าน", s: "5 มิติ + เกรด", i: "monitor_heart", tag: "ใหม่" }, { t: "ผลตรวจประเมินร้าน", s: `เดือนนี้ ${D.dealer.eval.done ? "ตรวจแล้ว" : "ยังไม่ตรวจ"}`, i: "fact_check" }, { t: "ความพึงพอใจลูกค้า", s: `รีวิวปีนี้ ${num(D.dealer.csat.reviews)}`, i: "sentiment_satisfied" }, { t: "ทีมงานของร้าน", s: `พนักงานขาย ${D.dealer.seCount} คน`, i: "groups" }]} />
+      <Group icon="health_and_safety" title="สุขภาพร้าน" items={[{ t: "คะแนนสุขภาพร้าน", s: "5 มิติ + เกรด", i: "monitor_heart", tag: "ใหม่" }, { t: "ผลตรวจประเมินร้าน", s: `เดือนนี้ ${D.dealer.eval.done ? "ตรวจแล้ว" : "ยังไม่ตรวจ"}`, i: "fact_check" }, { t: "ความพึงพอใจลูกค้า", s: `รีวิวปีนี้ ${num(D.dealer.csat.reviews)}`, i: "sentiment_satisfied" }, { t: "ทีมงานของร้าน", s: `พนักงานขาย ${D.dealer.seCount} คน`, i: "groups" }, { t: "ข้อสอบ Competency ของพนักงาน", s: "ย้ายจากหน้าแรกเดิม · แสดงเมื่อเปิดรอบสอบ", i: "quiz" }]} />
     </>
   );
 }
