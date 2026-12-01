@@ -193,6 +193,23 @@ const out = {
   coach: { ...person(coachRep), storeCount: coachStores.length, eval: evalOf(coachStores), stores: storeTable(coachStores), ...bundle(coachStores) },
   admin: { storeCount: codes.length, targets: targetsOf(codes), stores: storeTable(codes), eval: evalOf(codes), csat: csatOf(codes), ...bundle(codes) },
 };
+/* MOCK_PUBLIC=1: หน้า Mock เปิดได้โดยไม่ login -> เปลี่ยนชื่อคน (ลูกค้า / พนักงาน / Area / Coach) และข้อความรีวิวเป็นตัวอย่าง */
+if (process.env.MOCK_PUBLIC === "1") {
+  let n = 0;
+  const cust = () => `ลูกค้าตัวอย่าง ${++n}`;
+  for (const k of ["dealer", "sales", "area", "coach", "admin"]) {
+    const b = out[k];
+    b.leads.top.forEach((x) => { x.name = cust(); });
+    b.sla.forEach((s) => s.top.forEach((x) => { x.name = cust(); }));
+    b.line.top.forEach((x) => { x.name = cust(); });
+    if (b.csat) b.csat.top.forEach((x) => { x.text = x.text ? "(ตัวอย่างความเห็นลูกค้า)" : null; });
+    if (b.eval) b.eval.missing.forEach((x) => { if (x.coach) x.coach = "Coach B"; });
+  }
+  Object.assign(out.sales, { name: "Alice (พนักงานขาย)", nickname: "Alice" });
+  Object.assign(out.area, { name: "John (Area)", nickname: "John" });
+  Object.assign(out.coach, { name: "Bob (Coach)", nickname: "Bob" });
+  out.dealer.team.forEach((t, i) => { t.name = i === 0 ? "Alice" : `พนักงาน ${String.fromCharCode(66 + i)}`; });
+}
 mkdirSync("src/components/worklist-mock", { recursive: true });
 writeFileSync("src/components/worklist-mock/data.json", JSON.stringify(out, null, 1));
 const brief = (k) => ({ leads: out[k].leads.urgent, opps: out[k].opps.stale, sla: out[k].sla.map((s) => s.n), line: out[k].line.missing });
