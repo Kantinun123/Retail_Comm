@@ -1237,4 +1237,93 @@ export const dynamic = "force-dynamic";
 - **ปี 2567–2568 ไม่นำเข้า** (ผู้ใช้เลือกนำเข้าเฉพาะ 2569): `back_margin_summary` ใช้ FULL OUTER JOIN lines/payouts -> เดือนที่มีแต่ยอดจ่ายจะโผล่เป็นเดือนที่ไม่มีรายการให้กดดู + ปี 2568 จะโผล่ในตัวเลือกปี + `benefit-rollup-screen` ใช้ `total_payout` (รวมทุกปี) เป็นยอดรวม -> ถ้าจะนำเข้าย้อนหลังต้องแก้ส่วนนี้ก่อน ; สคริปต์มี `--from=YYYY-MM` (ค่าเริ่มต้น 2026-01)
 - เปลี่ยนวิธีเขียน: เดิม "ลบทั้งตารางแล้วใส่ใหม่" (ตารางว่างช่วงสั้น ๆ บนระบบที่ใช้งานอยู่ และพลาดแล้วหายหมด) -> **upsert (period,dealer_code) ก่อน แล้วลบเฉพาะแถว >= --from ที่ไม่อยู่ในไฟล์แล้ว** ; dry-run เทียบกับ DB บอก เหมือนเดิม/แก้/เพิ่ม/จะลบ ; สำรองตาราง `bk_20261125_back_margin_payouts` (RLS เปิด, ปิดสิทธิ์ anon/authenticated) ก่อนเขียน — ตารางสำรองใหม่ต้อง `enable row level security` + `revoke` ทุกครั้ง ไม่งั้น PostgREST เปิดให้ anon อ่านได้
 - ผล: ม.ค.–ก.ย. เหมือนเดิม 393/393 ; เพิ่ม ต.ค. 43 ร้าน 379,675.41 (จ่าย 24 พ.ย. 69) + ม.ค. ร้าน 5100975 7,769.50 (เดิมขาด -> ยอดจ่าย ม.ค. เป็น 524,460.08 ตรงยอดรายการขาย) ; **ทั้ง 10 เดือนยอดจ่าย = ยอดรายการขาย** ; `region`/`dealer_name` ในตารางนี้แอปไม่ได้ใช้ (ความต่างของรูปแบบชื่อภาคไม่มีผล)
-- รอบถัดไป (ต.ค. -> พ.ย.): เพิ่มแถวเดือนใหม่ในชีต `backmargin` แล้วรัน `node scripts/import-backmargin-payouts.mjs` (dry-run) -> `--apply` ; เดือนขายใหม่ใช้ `import-backmargin.mjs --only=<ไฟล์>` ก่อน
+- รอบถัดไป (ต.ค. -> พ.ย.): เพิ่มแถวเดือนใหม่ในชีต `backmargin` แล้วรัน `node scripts/import-backmargin-payouts.mjs` (dry-run) -> `--apply` ; เดือนขายใหม่ใช้ `import-backmargin.mjs --only=<ไฟล์>` ก่อน- ✅ (25 พ.ย. 69) ผู้ใช้ตัดสิน: ยอดอ้างอิง = `Detail Commission.xlsx` ชีต **commission_productbystaff** (ร้าน × Sales Code × เดือน, "วันที่ดึงข้อมูล" = สิ้นเดือนขาย serial, "วันที่ทำจ่าย" serial หรือ "อยู่ระหว่างดำเนินการ") ; ไม่นับสินค้าบริษัท LHS + ร้านที่ไม่มีในชีตเดือนนั้น (ยอดไม่ถึง ฿100 — ผู้ใช้เอาออกเหมือนเดือนอื่น) -> ยอด ม.ค.–ต.ค. ตรงชีตทุกเดือน (ก.ย. 85,066.25 / ต.ค. 65,667.43) ; payouts สร้างจากชีตเดียวกัน (แทน Export) ; สคริปต์หยุด exit 2 ถ้าเดือนไหนไม่ตรง
+- วันที่ทำจ่ายในไฟล์อาจเป็นกำหนดโอนล่วงหน้า (ก.ย. = 2 ธ.ค. 69) -> client `mapMonth` ถือว่า paid เฉพาะ paid_date <= วันนี้ ที่เหลือเป็น `dueDate` แสดง "รอจ่าย · กำหนด …"
+
+---
+
+## CRM mock: Opp ชนิดสำรวจ (Smart Solution / BA)
+
+- เพิ่ม `Work = "survey"` ใช้ StepKey เดิมเพื่อไม่ให้ Board/Home/Chat พัง: `deposit` = เก็บค่าสำรวจ (฿1,500 สมมติ หักจากค่าติดตั้ง), `survey` = ทีมสำรวจ (Party ใหม่ `SURV`), `quote2` = นำเสนอราคา ; ไม่มี `quote1`/ใบเปิดงาน/ถอดแบบ (ซ่อน IntakeCard/TakeoffCard)
+- ❌ seed id `J-2611-0119` ซ้ำกับของเดิม (drawer เปิดผิดงาน) -> ✅ ตรวจ id ทั้งชุดด้วย Select-String + Group-Object ก่อนเพิ่ม seed ; งานใหม่ใช้ `101 + jobs.length` จึงต้องไม่ชนกับ seed สูงสุด
+- ❌ PowerShell ตั้งชื่อฟังก์ชันว่า `R` ชนกับ alias `r` = Invoke-History ทำให้สคริปต์แทนที่ไม่ทำงานแต่ไม่ error ชัด -> ✅ เขียน patch เป็นไฟล์ .mjs ที่ assert match เท่ากับ 1 แล้วรันด้วย node
+- ยอด 0 (ยังไม่มีใบเสนอราคา) ต้องแสดง "รอใบเสนอราคา" ไม่ใช่ `฿-1,500`
+
+---
+
+## CRM mock: Vercel Preview URL ต่อ deployment + หน้าเต็มแทนแผงข้าง
+
+- ❌ เปิด URL ของ deployment เก่า (เช่น retail-comm-h7xpcp4bx-...) แล้วเห็นหน้าเก่า ทั้งที่ push ใหม่หลายรอบ -> ✅ Vercel สร้าง URL ใหม่ทุก deployment (URL เก่าไม่อัปเดต) ให้เปิดจากแถวบนสุดของ branch ใน Deployments หรือใช้ alias ของ branch (หัวข้อ Domains)
+- ทุกหน้า "เปิดดูรายละเอียด" ของ CRM mock ใช้ `Drawer` ตัวเดียว (crm-ui.tsx) เปลี่ยนเป็นหน้าเต็มข้างเมนูซ้ายที่เดียวได้ ; `side` ใช้เฉพาะแชตน้องเลขา
+- ❌ เขียนสคริปต์ node ด้วย PowerShell here-string แบบ double-quote (@"..."@) แล้วมี backtick/$ ในโค้ด TS -> PowerShell ตีความเอง ทำให้ SyntaxError -> ✅ ใช้ str_replace กับไฟล์โดยตรง หรือ here-string แบบ single-quote (@'...'@) ถ้าโค้ดไม่มีตัวแปร PowerShell
+
+---
+
+## PowerShell: ห้องตั้งชื่อฟังก์ชันช่วยแก้ไฟล์เป็น `R` / `Rp` (ชนกับ alias) — CRM mock (พ.ย. 69)
+
+- **อาการ**: สคริปต์แก้ไฟล์ด้วยฟังก์ชันชื่อ `R` และ `Rp` ฟ้อง "A positional parameter cannot be found" (ไปเรียก `Invoke-History` / `Remove-ItemProperty`) แล้วฟังก์ชันที่ครอบเขียนไฟล์ทับด้วยค่า null -> `crm-chat.tsx` และ `crm-overview.tsx` เหลือ 0 ไบต์
+- **สาเหตุ**: `r` = alias ของ Invoke-History, `rp` = alias ของ Remove-ItemProperty ; alias มีลำดับสูงกว่า function ที่ตั้งชื่อเดียวกัน
+- **แก้**: `git checkout -- <ไฟล์>` (ไฟล์ commit แล้วจึงกู้ได้) ; ตั้งชื่อฟังก์ชันเป็นคำเต็ม (`Subst`) ; ในตัวครอบ `Edit` ให้ throw ถ้าผลลัพธ์ว่างก่อนเขียนไฟล์
+- **บทเรียน**: ก่อนเขียนทับไฟล์ ตรวจผลลัพธ์ไม่ว่าง ; ไฟล์ที่ยังไม่ commit ควรสำรองก่อนแก้ด้วยสคริปต์ ; ไฟล์ CRLF ต้อง normalize เป็น LF ในหน่วยความจำก่อนจับคู่ข้อความหลายบรรทัด
+---
+
+## หน้าต่างลอย (fixed) ซ้อนในการ์ดที่มี backdrop-blur ตำแหน่งเพี้ยน — CRM mock (พ.ย. 69)
+
+- **อาการ**: หน้าต่างขอรับชำระและหน้าต่างยืนยันปิดขาย (`fixed inset-0`) ที่เรนเดอร์อยู่ในการ์ด `glass` ไม่เต็มจอ โผล่ผิดตำแหน่งและถูกตัดตามขอบการ์ด
+- **สาเหตุ**: บรรพบุรุษที่ใช้ `backdrop-filter` (`backdrop-blur`) สร้าง containing block ใหม่ให้ลูกที่เป็น `position: fixed` จึงอิงกรอบการ์ดแทนหน้าจอ
+- **แก้**: เรนเดอร์หน้าต่างลอยทั้งหมดผ่าน `createPortal(..., document.body)` (ทำแล้วกับ `crm-payment.tsx` และหน้าต่างยืนยันปิดขายใน `crm-job-drawer.tsx`)
+- **ทดสอบด้วยเบราว์เซอร์อัตโนมัติ**: ข้อความของปุ่มที่มีไอคอน Material จะมีชื่อไอคอนนำหน้า (เช่น `notifications_activeเตือน`) จึงจับคู่ด้วย `=== "เตือน"` ไม่เจอ ให้ใช้ `endsWith` หรือ `includes` ; ข้อมูลตัวอย่างที่ผูกกับคนหนึ่ง (เช่น เตือนถึง "บอส") จะไม่ไปโผล่ในมุมมองของอีกคน (ฝน) ต้องเลือกคนให้ตรงกันก่อนทดสอบ
+---
+
+## git: อย่า cherry-pick แบบช่วง (`A..HEAD`) ในโฟลเดอร์ worktree ที่ HEAD คนละสาย — CRM mock (พ.ย. 69)
+
+- **อาการ**: สั่ง `git cherry-pick 5566394..HEAD` ในโฟลเดอร์ชั่วคราวของ `crm-demo` แล้วเกิด conflict กับ commit เก่า (`52c3aa0`, `crm-drawers.tsx`) เพราะ HEAD ในโฟลเดอร์นั้นคือ `crm-demo` ไม่ใช่ `main` และรหัส commit ของ `main` เปลี่ยนไปหลังมีการรวมงานล่าสุดจาก `origin/main` (rebase) ทำให้รหัสที่เคยแจ้งไว้เดิมใช้ไม่ได้
+- **แก้**: `git cherry-pick --abort` แล้ว `git reset --hard origin/crm-demo` (ในโฟลเดอร์ชั่วคราวเท่านั้น ยังไม่ได้ push อะไร) ; ตรวจด้วย `git show --stat <sha>` ว่า commit ที่จะเลือกแตะเฉพาะไฟล์ CRM ; แล้ว cherry-pick **ด้วยรหัสทีละตัว** `git cherry-pick <sha1> <sha2> <sha3>`
+- **บทเรียน**: ก่อน push `crm-demo` ให้ดูรหัสล่าสุดจาก `git log --oneline` ของ `main` ใหม่ทุกครั้ง (รหัสอาจเปลี่ยนเมื่อมีการ rebase) ; `git cherry -v origin/crm-demo main` จะแสดงงานอื่นของ main ที่ไม่เกี่ยวด้วย (Exam, WHT, Sales tools) ห้ามเลือกทั้งหมด ; ห้ามใช้ช่วง `..` ข้ามสาย
+
+### CRM mock: หน้าเลื่อนไม่ได้หลังปิดหน้าเต็ม (Drawer ล็อก body.overflow)
+- ❌ Drawer เก็บค่า `body.style.overflow` เดิมไว้แล้วคืนตอนปิด → เปิด 2 หน้าเต็มซ้อนกันแล้วปิดสลับลำดับ ค่าที่คืนกลายเป็น `hidden` แถบเลื่อนหาย
+- ✅ ใช้ตัวนับระดับโมดูล (`lockCount`) ปลดล็อกเมื่อไม่มีหน้าเต็มเปิดอยู่เลย
+- ทดสอบ: `git stash` เพื่อเทียบก่อน/หลัง ระวังมี stash เก่าของผู้ใช้อยู่แล้ว ให้ดู `git stash list` ก่อนและ pop เฉพาะของตัวเอง
+
+---
+
+## 📞 ติดตาม Lead Online (CRM crm_trn_lead) — ทำจริง 29 พ.ย. 69
+
+- ตาราง `lead_tracking_lines` (มีชื่อ/เบอร์/Line ลูกค้า → RLS เปิดไม่มี policy + revoke anon/authenticated) ; sync `scripts/sync-lead-tracking.mjs` (job `lead-tracking` กลุ่ม sharepoint, ตรวจ mtime ของ crm_trn_lead.xlsx) ; API `/api/lead-tracking` ต้องมี session จริงเสมอ ; หน้า `/app/leads` + `LeadHomeCard`
+- ❌ Win Contract ใน Mock ต่ำกว่า Power BI (55 Lead ฿11.3M vs ฿12.07M) เพราะใช้ **Opp แรก** ของ Lead อย่างเดียว → ✅ Lead มีได้หลาย Opp (แต่ละ Opp มี rudy_id ของตัวเอง) ต้องรวม **ทุก Opp** → ตรง Power BI 55/55 ทุกบาท
+- ไฟล์ export Power BI (sheet Export) **แถวสุดท้ายคือยอดรวม** (เลข Lead ว่าง) — ต้องกรองออกก่อนเทียบ ไม่งั้นยอดเป็น 2 เท่า
+- ชื่อ/เบอร์ลูกค้าอยู่ `crm_trn_account.xlsx` (first_name/last_name/primary_phone/line_id/city/district) ผูกด้วย `lead.account_id` (ครบ 6,146/6,146)
+- `master_aliases` มีแค่ kind `ba_channel`/`ba_emp` **ไม่มีชื่อร้านทุกคอลัมน์ของ Master_Dealer** → สคริปต์ที่ map ร้านด้วยชื่อยังต้องอ่าน `commission-app/Master_Dealer.csv` ในเครื่อง
+- ทดสอบมุมมอง admin โดยไม่มีบัญชีทดสอบ admin: เปลี่ยน role ของบัญชีทดสอบ (is_test) ชั่วคราว → ทดสอบ/ถ่ายภาพ → คืนค่าทันที (ทำทีละขั้น ไม่ขนาน)
+---
+
+## 🤖 น้องเลขา (29 พ.ย. 69)
+- ESLint React 19 `react-hooks/purity`: ห้ามเรียก `Date.now()` ระหว่าง render (เช่นคำนวณ "วันนี้" ใน component) → ใช้ค่าจาก API (`today`) เก็บใน state ; เรียกใน event handler / async callback ได้
+- อย่าเขียน `ref.current = ...` ระหว่าง render (กฎ refs ของ React 19) → คำนวณเป็นค่าธรรมดาใน render แล้วส่งเป็นพารามิเตอร์ให้ฟังก์ชัน async (เช่น `send(q, ctx)`)
+- ส่งคำถามอัตโนมัติจาก `?q=` โดยไม่ setState ใน effect ตรง ๆ: เรียกใน `.then()` หลังโหลดข้อมูลเสร็จ (async callback ผ่านกฎ set-state-in-effect)
+- cron ที่ต้องรู้สิทธิ์ผู้ใช้โดยไม่มี cookie: แยก `contextFromProfile()` ออกจาก `getAuthContext()` (logic เดียวกัน) ห้ามเขียนขอบเขตสิทธิ์ซ้ำ
+- บัญชีทดสอบ (is_test) ที่ทดสอบ flow "ตอบไม่ได้" จะปนรายการคำถามของ Admin → API ไม่บันทึกคำถามของบัญชีทดสอบ
+- PowerShell: แทนข้อความหลายคู่ด้วย array ซ้อน `@(@(a,b),...)` บางครั้งไม่แทนโดยไม่ error — ตรวจผลด้วย grep/tsc ทุกครั้ง หรือใช้ str_replace ทีละจุด
+---
+
+## 🧭 Timeline ลูกค้า Mock (30 พ.ย. 69)
+- PowerShell: อย่าตั้งชื่อฟังก์ชัน `R` (เป็น alias ของ Invoke-History) → ข้อความไม่ถูกแทนและ error "Invoke-History positional parameter" ; ใช้ str_replace ทีละจุดแทน
+- คำสั่งที่ต่อท้าย `Remove-Item <script>` ในชุดเดียวกับการรันอาจลบไฟล์ก่อนรอบถัดไปใช้ → แยกขั้นลบออกเมื่อจะรันซ้ำ
+- Mock ที่ import JSON ใหญ่ (~6.5 MB) ทำให้ dev server (Turbopack) ตาย (localhost refused) → ตัดค่าว่างด้วย replacer + จำกัดจำนวนแถว (เหลือ 2.8 MB) แล้ว restart dev ; ของจริงต้องเก็บใน DB + API แบ่งหน้า
+- `rudy_project_all.xlsx` (131 MB, 197k แถว) อ่านด้วย `scripts/lib/xlsx-stream.mjs` ~20 วินาที ; วันที่เป็น Excel serial ; ไม่มี H3 (มี H5/H8) → map H5->H3 จาก win_contract_all- Sheet BA (Q-Chang): 1 job_code มีแถว S (สำรวจ) และ I (ติดตั้ง) ; `win` ของแถว S = ชำระค่าสำรวจ — ห้ามใช้เป็น Win ของงาน ไม่งั้นได้ Win ก่อนวันใบเสนอราคา (เจอใน Mock Timeline)
+- Rudy `project_created_name` เป็นชื่อพนักงานภาษาไทย (ไม่ใช่อีเมล) → จับคู่ sale_reps.name (ตัดคำนำหน้า + ร้านเดียวกันก่อน) ได้ ~71%
+- หลังลบโฟลเดอร์ route ขณะ dev server เปิดอยู่ tsc อาจ error ใน `.next/dev/types` ชั่วคราว (routes.d.ts) → รอ dev regenerate แล้วรันใหม่
+---
+
+## 🏪 LHS Commission ฝั่งร้าน (ค่าบริการร้าน SCG Home) — summaryData_SCGHome_2026.xlsx
+
+- ไฟล์เดียวกับของพนักงานมีคอลัมน์ฝั่งร้านด้วย: `Order_Value`, `Dealer_Fee`, `Dealer_fee Ex.Vat` (=fee/1.07), `WHT3%` (=3% ของ ex-VAT), `ยอดรวมโอน Dealer` (=fee−WHT), `ยอด_Accrued_ร้าน&SE` (=ex-VAT + commission พนักงาน) ; อัตราค่าบริการ 6% (119 แถว) / 7% (59) / 4% (1)
+- เก็บในตารางแยก `lhs_store_fee_lines` (RLS เปิดไม่มี policy, RPC `lhs_store_fee_summary/month_lines` revoke จาก public/anon/authenticated) ไม่ปนกับ `lhs_commission_lines` ของพนักงาน ; ซิงก์ผ่าน `sync-lhs-commission.mjs --kind scghome` (คอลัมน์ฝั่งร้านไม่บังคับ ถ้าไม่มีจะข้ามพร้อมคำเตือน ไม่ล้มซิงก์พนักงาน) + guard ลด >30%
+- **SO เดียวกันหลายแถว = แบ่งจ่ายหลายงวด ไม่ใช่ข้อมูลซ้ำ** ห้าม dedupe : ผู้ใช้ยืนยัน และตรวจกับ `win_contract_all.xlsx` (`plan_amount_incl_vat`) แล้วรวมเท่ายอดงานเต็มพอดี (3 SO ที่เคยสงสัย) ; ทั้งไฟล์ 0 SO ที่ Order_Value รวมเกินยอดงานเต็ม -> ใส่คำเตือนไม่บล็อกไว้จับข้อมูลซ้ำจริงในอนาคต ; เกือบตัดสินใจผิด: ตอนแรกจะเก็บแถวล่าสุดต่อ SO
+- 5 แถว (กิจเจริญโฮม อุบลฯ ×2, บุญถาวร เมืองวัสดุ วารินชำราบ ×3) หา dealer_code ไม่เจอ -> ไม่ขึ้นร้านใด (แอปรวม 1,661,513.39 vs ไฟล์ 1,712,300.10)
+- แสดงเฉพาะโมเดล SCG Home (`modelFeatures().lhsStoreFee`) + admin ; API `/api/lhs-store-fee` ตอบ 403 ให้ role sales และ Coach/Area ที่ขอร้านนอกขอบเขต
+- ❌ การ์ดในหน้าหลักใช้ `monthlyValue(months, view, fm[key])` — key ใหม่ไม่มีใน `data_freshness` ทำให้ `sourceLatest` ว่าง -> เดือนที่ไฟล์ยังไม่มาแสดง ฿0 แทน "รอข้อมูล" ; ✅ ใช้เดือนล่าสุดของข้อมูลเองเป็น sourceLatest ถ้ายังไม่มีใน freshness ; เพิ่ม key ใน `MonthlySource`
+- ❌ PowerShell: `Rep 'a'+$nl+'b' 'c'` (ต่อสตริงโดยไม่ใส่วงเล็บ) ถูกแยกเป็นหลาย argument ทำให้ไฟล์ .tsx เสียหลายจุด -> ✅ `git checkout` ไฟล์แล้วแก้ด้วยสคริปต์ node ที่ตรวจว่า "ต้องเจอข้อความเดิมพอดี 1 จุด" ก่อนแทน (ทำงานได้ทั้ง LF/CRLF)
+- ถ่ายภาพ test.* ด้วย Edge: บัญชีทดสอบที่ `must_change_password=true` จะติดหน้าเปลี่ยนรหัสผ่านแทนหน้าที่ต้องการ -> ตั้งเป็น false ก่อนถ่าย ; dev server ที่หยุดอยู่ต้อง start ใหม่ผ่าน `control_pwsh_process` (หลังลบ `.next`)
+- ESLint `set-state-in-effect` ที่ `benefit-rollup-screen.tsx:79` (`setLoading(true)`) เป็นของเดิม ไม่เกี่ยวกับงานนี้

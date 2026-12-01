@@ -19,6 +19,7 @@ import { fetchProfitShareSummary, type ProfitShareSummary } from "@/lib/commissi
 import { fetchCommissionSummary, type CommissionSummary } from "@/lib/commission/commission-product-store";
 import { fetchBaSummary, type BaSummary } from "@/lib/commission/ba-incentive-store";
 import { fetchLhsSummary, type LhsSummary } from "@/lib/commission/lhs-commission-store";
+import { fetchStoreFeeSummary, type StoreFeeSummary } from "@/lib/commission/lhs-store-fee-store";
 import { fetchPdSummary, type PdSummary } from "@/lib/commission/lhs-purchase-discount-store";
 import { fetchEvalSummary, type EvalSummary } from "@/lib/commission/store-eval-store";
 import { fetchCustSatSummary, type CsSummary } from "@/lib/commission/cust-sat-store";
@@ -276,6 +277,7 @@ export function HomeHubScreen() {
   const [cp, setCp] = useState<CommissionSummary | null>(null);
   const [ba, setBa] = useState<BaSummary | null>(null);
   const [lhsSum, setLhsSum] = useState<LhsSummary | null>(null);
+  const [feeSum, setFeeSum] = useState<StoreFeeSummary | null>(null);
   const [evalSum, setEvalSum] = useState<EvalSummary | null>(null);
   const [csSum, setCsSum] = useState<CsSummary | null>(null);
   const [ssSum, setSsSum] = useState<SsSummary | null>(null);
@@ -313,6 +315,7 @@ export function HomeHubScreen() {
       fetchServiceSalesSummary(dealerCode, "ba"),
       fetchDesignIntake({ dealerCode }),
       fetchProductSales({ dealerCode, lite: true }),
+      fetchStoreFeeSummary(dealerCode),
     ]).then((res) => {
       if (cancelled) return;
       if (res[0].status === "fulfilled") setBm(res[0].value);
@@ -328,6 +331,7 @@ export function HomeHubScreen() {
       if (res[10].status === "fulfilled") setSsBa(res[10].value);
       if (res[11].status === "fulfilled") setDi(res[11].value);
       if (res[12].status === "fulfilled") setProdSales(res[12].value);
+      if (res[13].status === "fulfilled" && res[13].value.ok) setFeeSum(res[13].value);
       setLoading(false);
     });
     return () => {
@@ -374,7 +378,7 @@ export function HomeHubScreen() {
   const fm = fresh?.monthly ?? {};
   const years = yearsOf([
     curP,
-    ...(bm?.months ?? []), ...(ps?.months ?? []), ...(cp?.months ?? []), ...(ba?.months ?? []), ...(lhsSum?.months ?? []),
+    ...(bm?.months ?? []), ...(ps?.months ?? []), ...(cp?.months ?? []), ...(ba?.months ?? []), ...(lhsSum?.months ?? []), ...(feeSum?.months ?? []),
     ...(ssSum?.months ?? []), ...(prodSales?.months ?? []),
   ].map((m) => (typeof m === "string" ? m : m.period)));
 
@@ -386,7 +390,9 @@ export function HomeHubScreen() {
   const srcCp: Src = !(adminAllStores || feat.productCommission) ? null : { key: "product-commission", months: (cp?.months ?? []).map((m) => ({ period: m.period, amount: m.net })) };
   const srcBa: Src = !(adminAllStores || feat.baCommission) ? null : { key: "ba-commission", months: (ba?.months ?? []).map((m) => ({ period: m.period, amount: m.incentive })) };
   const srcLhs: Src = !(adminAllStores || feat.lhsCommission) ? null : { key: "lhs-commission", months: (lhsSum?.months ?? []).map((m) => ({ period: m.period, amount: m.payment })) };
-  const valueOf = (s: Src, v: HubView = view): SourceValue | null => (s ? monthlyValue(s.months, v, fm[s.key]) : null);
+  const feeLatest = feeSum?.months?.map((m) => m.period).sort().pop() ?? null;
+  const srcFee: Src = !(adminAllStores || feat.lhsStoreFee) ? null : { key: "lhs-store-fee", months: (feeSum?.months ?? []).map((m) => ({ period: m.period, amount: m.transfer })) };
+  const valueOf = (s: Src, v: HubView = view): SourceValue | null => (s ? monthlyValue(s.months, v, s.key === "lhs-store-fee" ? feeLatest : fm[s.key as MonthlySource]) : null);
   const agg = (vals: (SourceValue | null)[]) => {
     const live = vals.filter((v): v is SourceValue => !!v);
     const waiting = live.filter((v) => v.waiting).length;
@@ -397,9 +403,10 @@ export function HomeHubScreen() {
 
   const vBm = valueOf(srcBm), vPs = valueOf(srcPs), vPd = valueOf(srcPd);
   const vCp = valueOf(srcCp), vBa = valueOf(srcBa), vLhs = valueOf(srcLhs);
-  const storeAgg = agg([vBm, vPs, vPd]);
+  const vFee = valueOf(srcFee);
+  const storeAgg = agg([vBm, vPs, vPd, vFee]);
   const empAgg = agg([vCp, vBa, vLhs]);
-  const storePrev = prevView ? agg([valueOf(srcBm, prevView), valueOf(srcPs, prevView), valueOf(srcPd, prevView)]) : null;
+  const storePrev = prevView ? agg([valueOf(srcBm, prevView), valueOf(srcPs, prevView), valueOf(srcPd, prevView), valueOf(srcFee, prevView)]) : null;
   const storeDelta = storeAgg.waiting === 0 && storePrev && storePrev.waiting === 0 ? pctChange(storeAgg.amount, storePrev.amount) : null;
 
   const pctOf = (v: number | null, base: number | null) =>
@@ -467,7 +474,7 @@ export function HomeHubScreen() {
   const attentionLoading = loading || (!!dealerCode && !!evalSum?.latest && evalFails === null);
 
   // จุดความครบของแต่ละเดือนในตัวเลือกเดือน (นับเฉพาะแหล่งที่ร้านนี้ใช้)
-  const monthlyKeys = [srcBm, srcPs, srcPd, srcCp, srcBa, srcLhs].filter((s): s is NonNullable<Src> => !!s).map((s) => s.key);
+  const monthlyKeys = [...new Set([srcBm, srcPs, srcPd, srcFee, srcCp, srcBa, srcLhs].filter((s): s is NonNullable<Src> => !!s).map((s) => s.key))];
   const completeness = fresh
     ? (p: string) => ({ total: monthlyKeys.length, have: monthlyKeys.filter((k) => !!fm[k] && p <= (fm[k] as string)).length })
     : undefined;
@@ -480,6 +487,7 @@ export function HomeHubScreen() {
     benCard("back-margin", "/app/back-margin", "savings", "Back Margin", "จากการขายสินค้าที่หน้าร้าน", vBm, storeAgg.amount),
     benCard("profit-ba", "/app/ba-profit-share", "storefront", "Profit Share BA", "จากการขายงานบริการคิวช่าง", vPs, storeAgg.amount),
     pdCard,
+    benCard("lhs-store", "/app/lhs-commission-store", "roofing", "LHS Commission", "ค่าบริการร้านจากงานบริการหลังคา (SCG Home)", vFee, storeAgg.amount),
   ].filter((c): c is CardData => !!c);
 
   // กลุ่มพนักงาน

@@ -40,6 +40,8 @@ await probe("store_roster('5100126')  [เบอร์/อีเมล/วัน
 await probe("store_list_with_counts()", () => sb.rpc("store_list_with_counts"));
 await probe("ba_incentive_summary(null,null)  [ทุกร้าน]", () => sb.rpc("ba_incentive_summary", { p_dealer: null, p_rep: null }));
 await probe("lhs_commission_summary(null,null)", () => sb.rpc("lhs_commission_summary", { p_dealer: null, p_rep: null }));
+await probe("lhs_store_fee_summary(null)", () => sb.rpc("lhs_store_fee_summary", { p_dealer: null }));
+await probe("lhs_store_fee_month_lines", () => sb.rpc("lhs_store_fee_month_lines", { p_period: "2026-10", p_dealer: null }));
 await probe("back_margin_summary(null)", () => sb.rpc("back_margin_summary", { p_dealer: null }));
 await probe("service_sales_summary('5100126',null)", () => sb.rpc("service_sales_summary", { p_dealer: "5100126", p_source: null }));
 await probe("store_eval_summary(null)", () => sb.rpc("store_eval_summary", { p_dealer: null }));
