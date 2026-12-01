@@ -328,6 +328,16 @@ function MeTab({ role }: { role: Role }) {
     </>
   );
 }
+/** ระบบที่ใช้ร่วม (ทางเข้าแต่ละแอป) — ระบบจริงย้ายไปเก็บใน Google Sheet ให้ทีมแก้เองได้ */
+const APPS: { t: string; s: string; i: string; url: string | null }[] = [
+  { t: "SCG LHS CRM", s: "Lead / Opportunity", i: "contacts", url: "https://scglhs.outsystemsenterprise.com/SCGLHSCRM/" },
+  { t: "Rudy", s: "โครงการหลังคา / ใบเสนอราคา", i: "roofing", url: "https://roof.merudy.com/" },
+  { t: "Q-Chang จองสำรวจ", s: "business.q-chang.com", i: "event_available", url: "https://business.q-chang.com/login" },
+  { t: "Q-Chang เช็คสถานะงาน", s: "partner-portal.q-chang.com", i: "home_repair_service", url: "https://partner-portal.q-chang.com/login" },
+  { t: "Speedy", s: "ใบเสนอราคา Speedy", i: "request_quote", url: "https://speedyquotation.scg.com/v3/login" },
+  { t: "Roof Smart Design", s: "ออกแบบหลังคา", i: "architecture", url: null },
+  { t: "App Script", s: "แจ้งขีดแนวอะเส / สำรวจ / ไฟล์งาน", i: "description", url: "https://script.google.com/a/macros/q-chang.com/s/AKfycbwfaBfAEQEKJ3U-ngeXcLwLcLgj90OoVBvJ92P5e-WFTCiB8CR3PJycRWSSOEjVgShf/exec" },
+];
 const TOOL_KIND: Record<string, { i: string; s: string }> = {
   web: { i: "language", s: "เว็บ" }, sheet: { i: "table_chart", s: "Google Sheet" }, file: { i: "description", s: "ไฟล์" }, video: { i: "smart_display", s: "วิดีโอ" }, none: { i: "link_off", s: "ยังไม่มีลิงก์" },
 };
@@ -362,7 +372,24 @@ function ToolsTab({ role, onRules }: { role: Role; onRules: () => void }) {
         {tools.length === 0 && <p className="text-[12px] text-slate-400">ไม่พบเครื่องมือ</p>}
       </div>
       <Group icon="search" title="ค้นหา" items={[{ t: "Timeline ลูกค้า", s: "ค้นชื่อลูกค้า / เลข Rudy / Opp", i: "timeline" }, ...(role !== "sales" ? [{ t: "ร้านค้าและทีมงาน", s: role === "admin" ? "ทุกร้าน" : "ร้านที่ดูแล", i: "groups" }] : [])]} />
-      <Group icon="open_in_new" title="ระบบที่ใช้ร่วม" items={[{ t: "SCG LHS CRM", s: "Lead / Opportunity", i: "contacts" }, { t: "Rudy", s: "โครงการหลังคา", i: "roofing" }, { t: "Q-Chang", s: "ติดตามงาน BA", i: "home_repair_service" }]} />
+      <SectionTitle icon="open_in_new" title="ระบบที่ใช้ร่วม" note="เปิดแท็บใหม่ · login ด้วยบัญชีของแต่ละระบบ" />
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+        {APPS.map((a) => {
+          const body = (
+            <>
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-sky-50 text-sky-700"><Icon name={a.i} /></span>
+              <div className="min-w-0 flex-1">
+                <div className="text-[13px] font-bold text-slate-800">{a.t}</div>
+                <div className="truncate text-[11.5px] text-slate-500">{a.url ? a.s : "ยังไม่มีลิงก์ (รอแจ้ง)"}</div>
+              </div>
+              <Icon name={a.url ? "open_in_new" : "link_off"} className="text-slate-300" style={{ fontSize: 18 }} />
+            </>
+          );
+          return a.url
+            ? <a key={a.t} href={a.url} target="_blank" rel="noopener noreferrer" className={cn(glass, "flex items-center gap-3 p-3 transition hover:-translate-y-0.5")}>{body}</a>
+            : <div key={a.t} className={cn(glass, "flex items-center gap-3 p-3 opacity-60")}>{body}</div>;
+        })}
+      </div>
       <Group icon="school" title="พัฒนาตัวเอง" items={[role === "sales" ? { t: "ข้อสอบ Competency", s: "เมื่อเปิดรอบ", i: "quiz" } : { t: "ความคืบหน้าข้อสอบ SE", s: role === "admin" ? "ทุกร้าน · เปิด / ปิดรอบ" : "ร้านที่ดูแล", i: "quiz" }]} />
       {role === "admin" && (
         <>
