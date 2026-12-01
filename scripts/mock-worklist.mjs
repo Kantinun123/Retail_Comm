@@ -4,6 +4,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { buildTracking } from "../src/lib/server/eval-tracking.ts";
+import { loadSalesTools } from "../src/lib/server/sales-tools.ts";
 
 const env = {};
 for (const line of readFileSync(".env", "utf8").split(/\r?\n/)) {
@@ -193,6 +194,8 @@ const out = {
   coach: { ...person(coachRep), storeCount: coachStores.length, eval: evalOf(coachStores), stores: storeTable(coachStores), ...bundle(coachStores) },
   admin: { storeCount: codes.length, targets: targetsOf(codes), stores: storeTable(codes), eval: evalOf(codes), csat: csatOf(codes), ...bundle(codes) },
 };
+const st = await loadSalesTools().catch(() => ({ items: [] }));
+out.salesTools = st.items.map((t) => ({ title: t.title, category: t.category, kind: t.kind, hasUrl: !!t.url, desc: t.description[0] ?? null }));
 /* MOCK_PUBLIC=1: หน้า Mock เปิดได้โดยไม่ login -> เปลี่ยนชื่อคน (ลูกค้า / พนักงาน / Area / Coach) และข้อความรีวิวเป็นตัวอย่าง */
 if (process.env.MOCK_PUBLIC === "1") {
   let n = 0;

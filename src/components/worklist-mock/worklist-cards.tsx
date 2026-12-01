@@ -22,6 +22,7 @@ export interface Data {
   area: Bundle & { rep: string; name: string; nickname: string | null; storeCount: number; targets: Target[]; stores: StoreRow[]; eval: Evals };
   coach: Bundle & { rep: string; name: string; nickname: string | null; storeCount: number; eval: Evals; stores: StoreRow[] };
   admin: Bundle & { storeCount: number; targets: Target[]; stores: StoreRow[]; eval: Evals; csat: Csat };
+  salesTools?: { title: string; category: string; kind: string; hasUrl: boolean; desc: string | null }[];
 }
 export const D = raw as unknown as Data;
 export const monthPct = Math.round((D.dayOfMonth / D.daysInMonth) * 100);

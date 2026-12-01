@@ -10,21 +10,21 @@ import {
 import { SectionTitle, countTone, glass, num, paceTone } from "./worklist-ui";
 
 type Role = "dealer" | "sales" | "area" | "coach" | "admin";
-type Tab = "work" | "perf" | "health" | "assistant" | "me" | "manage";
+type Tab = "work" | "perf" | "health" | "tools" | "assistant" | "me";
 const ROLES: { k: Role; label: string }[] = [
   { k: "dealer", label: "ร้านค้า" }, { k: "sales", label: "พนักงานขาย" }, { k: "area", label: "Area" }, { k: "coach", label: "Coach" }, { k: "admin", label: "Admin" },
 ];
 const TAB_META: Record<Tab, { label: string; icon: string }> = {
   work: { label: "ติดตามงาน", icon: "checklist" }, perf: { label: "ผลงาน", icon: "monitoring" }, health: { label: "สุขภาพร้าน", icon: "health_and_safety" },
-  assistant: { label: "เลขา", icon: "smart_toy" }, me: { label: "ฉัน", icon: "person" }, manage: { label: "จัดการ", icon: "settings" },
+  tools: { label: "เครื่องมือ", icon: "construction" }, assistant: { label: "เลขา", icon: "smart_toy" }, me: { label: "ฉัน", icon: "person" },
 };
 /** เมนูล่างตามบทบาท (ตัวแรก = หน้าที่เปิดแอปมาเจอ) */
 const NAV: Record<Role, Tab[]> = {
   dealer: ["perf", "work", "health", "assistant", "me"],
-  sales: ["work", "perf", "assistant", "me"],
-  area: ["work", "perf", "assistant", "me"],
-  coach: ["work", "perf", "assistant", "me"],
-  admin: ["work", "perf", "manage", "assistant", "me"],
+  sales: ["work", "perf", "tools", "assistant", "me"],
+  area: ["work", "perf", "tools", "assistant", "me"],
+  coach: ["work", "perf", "tools", "assistant", "me"],
+  admin: ["work", "perf", "tools", "assistant", "me"],
 };
 const PERF_LABEL: Partial<Record<Role, string>> = { dealer: "ผลงานของฉัน", sales: "ผลงานของฉัน" };
 
@@ -119,7 +119,7 @@ export function WorklistMockScreen() {
           {tab === "health" && <HealthTab />}
           {tab === "assistant" && <AssistantTab role={role} />}
           {tab === "me" && <MeTab role={role} />}
-          {tab === "manage" && <ManageTab onRules={() => setRules(true)} />}
+          {tab === "tools" && <ToolsTab role={role} onRules={() => setRules(true)} />}
         </main>
       </div>
 
@@ -316,23 +316,60 @@ function HealthTab() {
 function AssistantTab({ role }: { role: Role }) {
   return (
     <>
-      <Note>= หน้าน้องเลขาเดิม (สรุปงานเช้านี้ + FAQ + ส่งคำถาม) {role !== "dealer" ? "และย้ายเครื่องมือช่วยขายมาไว้ที่นี่" : ""}</Note>
-      <Group icon="smart_toy" title="น้องเลขา" items={[{ t: "สรุปงานเช้านี้", s: "ตามบทบาท", i: "wb_sunny" }, { t: "คำถามที่พบบ่อย", s: "FAQ", i: "help" }, { t: "ถามผู้ดูแล", s: "ส่งคำถามที่ตอบไม่ได้", i: "contact_support" }, ...(role !== "dealer" ? [{ t: "เครื่องมือช่วยขาย", s: "ไฟล์ / ลิงก์จาก Google Sheet", i: "construction" }] : [])]} />
+      <Note>= หน้าน้องเลขาเดิม (สรุปงานเช้านี้ + FAQ + ส่งคำถาม){role !== "dealer" ? " · เครื่องมือช่วยขายย้ายไปหน้าเครื่องมือ" : ""}</Note>
+      <Group icon="smart_toy" title="น้องเลขา" items={[{ t: "สรุปงานเช้านี้", s: "ตามบทบาท", i: "wb_sunny" }, { t: "คำถามที่พบบ่อย", s: "FAQ", i: "help" }, { t: "ถามผู้ดูแล", s: "ส่งคำถามที่ตอบไม่ได้", i: "contact_support" }]} />
     </>
   );
 }
 function MeTab({ role }: { role: Role }) {
   return (
     <>
-      <Group icon="person" title="ฉัน" items={[{ t: "โปรไฟล์", s: "ข้อมูลส่วนตัว / เปลี่ยนรหัสผ่าน", i: "badge" }, ...(role === "sales" ? [{ t: "ข้อสอบ Competency", s: "เมื่อเปิดรอบ", i: "quiz" }] : []), { t: "การแจ้งเตือน", s: "ตั้งค่า push", i: "notifications" }, { t: "ติดต่อผู้ดูแล", s: "", i: "support_agent" }]} />
+      <Group icon="person" title="ฉัน" items={[{ t: "โปรไฟล์", s: "ข้อมูลส่วนตัว / เปลี่ยนรหัสผ่าน", i: "badge" }, { t: "การแจ้งเตือน", s: "ตั้งค่า push", i: "notifications" }, { t: "ติดต่อผู้ดูแล", s: "", i: "support_agent" }]} />
     </>
   );
 }
-function ManageTab({ onRules }: { onRules: () => void }) {
+const TOOL_KIND: Record<string, { i: string; s: string }> = {
+  web: { i: "language", s: "เว็บ" }, sheet: { i: "table_chart", s: "Google Sheet" }, file: { i: "description", s: "ไฟล์" }, video: { i: "smart_display", s: "วิดีโอ" }, none: { i: "link_off", s: "ยังไม่มีลิงก์" },
+};
+/** หน้าเครื่องมือ: เริ่มคำขอใหม่ / คู่มือช่วยขาย / ค้นหา / ระบบที่ใช้ร่วม / พัฒนาตัวเอง (+ จัดการระบบของ Admin) ; ของที่ค้างอยู่แสดงในติดตามงาน */
+function ToolsTab({ role, onRules }: { role: Role; onRules: () => void }) {
+  const [q, setQ] = useState("");
+  const tools = (D.salesTools ?? []).filter((t) => !q || `${t.title} ${t.category}`.toLowerCase().includes(q.toLowerCase()));
+  const forms = role === "sales"
+    ? [{ t: "ขอ BOQ DECAAR", s: "ส่งงานให้ห้องแบบทำ BOQ / 3D", i: "design_services" }, { t: "ขอคืนเงินลูกค้า", s: "WHT / คืนเต็มจำนวน / คืนบางส่วน", i: "currency_exchange" }, { t: "คำขอของฉัน", s: "ประวัติ + สถานะทุกคำขอ", i: "history" }]
+    : role === "area" ? [{ t: "คำขอคืนเงิน", s: "อนุมัติ + ประวัติร้านที่ดูแล", i: "approval" }, { t: "BOQ DECAAR ร้านที่ดูแล", s: "ดูอย่างเดียว", i: "design_services" }]
+    : role === "coach" ? [{ t: "BOQ DECAAR ร้านที่ดูแล", s: "ดูอย่างเดียว", i: "design_services" }]
+    : [{ t: "คำขอคืนเงิน", s: "ทุกสถานะ", i: "approval" }, { t: "BOQ DECAAR", s: "ภาพรวม", i: "design_services" }];
   return (
     <>
-      <Group icon="settings" title="จัดการระบบ" items={[{ t: "ศูนย์ข้อมูล", s: "อัปโหลด / sync", i: "database" }, { t: "ร้านค้าและทีมงาน", s: "", i: "groups" }, { t: "บัญชีผู้ใช้", s: "อนุมัติ / รีเซ็ตรหัส", i: "manage_accounts" }, { t: "อนุมัติแลกของรางวัล", s: "", i: "redeem" }, { t: "ข้อสอบ Competency", s: "เปิด / ปิดรอบ", i: "quiz" }, { t: "คำถามจากน้องเลขา", s: "", i: "forum" }]} />
-      <button onClick={onRules} className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-[13px] font-bold text-white"><Icon name="tune" />ตั้งเกณฑ์วันของงานติดตาม</button>
+      <Note>จุดรวมเครื่องมือทั้งหมด: กด &quot;เริ่ม&quot; ที่นี่ ส่วนงานที่ค้างอยู่ไปแสดงที่ติดตามงาน · ร้านค้าไม่มีเมนูนี้</Note>
+      <Group icon="assignment" title="แบบฟอร์ม / คำขอ" items={forms} />
+      <SectionTitle icon="menu_book" title="คู่มือช่วยขาย" note={`${D.salesTools?.length ?? 0} รายการ · ทีมแก้ใน Google Sheet ได้เลย`} />
+      <div className="mb-2 flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
+        <Icon name="search" className="text-slate-400" style={{ fontSize: 18 }} />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหา เช่น Truss, Re-Roof, Decaar" className="w-full bg-transparent text-[13px] outline-none" />
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+        {tools.map((t) => (
+          <div key={t.title} className={cn(glass, "flex items-center gap-3 p-3 transition hover:-translate-y-0.5", !t.hasUrl && "opacity-60")}>
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-50 text-amber-700"><Icon name={TOOL_KIND[t.kind]?.i ?? "link"} /></span>
+            <div className="min-w-0 flex-1">
+              <div className="line-clamp-2 text-[12.5px] font-bold leading-snug text-slate-800">{t.title}</div>
+              <div className="truncate text-[11px] text-slate-500">{t.category} · {TOOL_KIND[t.kind]?.s ?? t.kind}</div>
+            </div>
+          </div>
+        ))}
+        {tools.length === 0 && <p className="text-[12px] text-slate-400">ไม่พบเครื่องมือ</p>}
+      </div>
+      <Group icon="search" title="ค้นหา" items={[{ t: "Timeline ลูกค้า", s: "ค้นชื่อลูกค้า / เลข Rudy / Opp", i: "timeline" }, ...(role !== "sales" ? [{ t: "ร้านค้าและทีมงาน", s: role === "admin" ? "ทุกร้าน" : "ร้านที่ดูแล", i: "groups" }] : [])]} />
+      <Group icon="open_in_new" title="ระบบที่ใช้ร่วม" items={[{ t: "SCG LHS CRM", s: "Lead / Opportunity", i: "contacts" }, { t: "Rudy", s: "โครงการหลังคา", i: "roofing" }, { t: "Q-Chang", s: "ติดตามงาน BA", i: "home_repair_service" }]} />
+      <Group icon="school" title="พัฒนาตัวเอง" items={[role === "sales" ? { t: "ข้อสอบ Competency", s: "เมื่อเปิดรอบ", i: "quiz" } : { t: "ความคืบหน้าข้อสอบ SE", s: role === "admin" ? "ทุกร้าน · เปิด / ปิดรอบ" : "ร้านที่ดูแล", i: "quiz" }]} />
+      {role === "admin" && (
+        <>
+          <Group icon="settings" title="จัดการระบบ" items={[{ t: "ศูนย์ข้อมูล", s: "อัปโหลด / sync", i: "database" }, { t: "บัญชีผู้ใช้", s: "อนุมัติ / รีเซ็ตรหัส", i: "manage_accounts" }, { t: "อนุมัติแลกของรางวัล", s: "", i: "redeem" }, { t: "คำถามจากน้องเลขา", s: "", i: "forum" }]} />
+          <button onClick={onRules} className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-[13px] font-bold text-white"><Icon name="tune" />ตั้งเกณฑ์วันของงานติดตาม</button>
+        </>
+      )}
     </>
   );
 }

@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-01T06:57:19.092Z",
+ "generatedAt": "2026-12-01T07:36:02.076Z",
  "today": "2026-11-30",
  "period": "2026-11",
  "dayOfMonth": 30,
@@ -2328,5 +2328,119 @@
     }
    ]
   }
- }
+ },
+ "salesTools": [
+  {
+   "title": "ตารางแนะนำระยะค้ำยัน Truss",
+   "category": "ROOF-TRUSS",
+   "kind": "web",
+   "hasUrl": true,
+   "desc": "ใช้สำหรับการหาระดับตำแหน่งการติดตั้งคานเอ็นเพื่อชี้แจงกรณีที่ Truss มีค้ำยัน"
+  },
+  {
+   "title": "ตารางเปรียบเทียบน้ำหนักกระเบื้อง",
+   "category": "ROOF",
+   "kind": "web",
+   "hasUrl": true,
+   "desc": "ใช้สำหรับเปรียบเทียบน้ำหนักกระเบื้องในแต่ละชนิด สำหรับพิจารณาการเปลี่ยนกระเบื้อง"
+  },
+  {
+   "title": "ตารางแนะนำราคาเบื้องต้นงาน Re-Roof",
+   "category": "ROOF-REROOF",
+   "kind": "web",
+   "hasUrl": true,
+   "desc": "ใช้สำหรับเปรีียบเทียบราคาแนะนำ งาน Reroof"
+  },
+  {
+   "title": "ตาราง Recheck ระยะเวลาก่อสร้างเพื่อการ Cross Selling",
+   "category": "Lead Time Construction",
+   "kind": "web",
+   "hasUrl": true,
+   "desc": "ใช้สำหรับตรวจสอบระยะเวลาในการก่อสร้างแต่ละขั้นตอน"
+  },
+  {
+   "title": "ตารางเปรียบเทียบราคาต่อตารางเมตรราคานำเสนอ (กระเบื้อง/ครอบ/อุปกรณ์)",
+   "category": "ROOF",
+   "kind": "sheet",
+   "hasUrl": true,
+   "desc": "ใช้สำหรับหาราคาต่อตารางเมตรของสินค้ากระเบื้องหลังคาและอุปกรณ์"
+  },
+  {
+   "title": "ตารางช่วยประมาณการสินค้ากระเบื้องคอนกรีตปูพื้น",
+   "category": "LANDSCAPE",
+   "kind": "file",
+   "hasUrl": true,
+   "desc": "ใช้สำหรับคำนวณปริมาณสินค้าและอุปกรณ์ กลุ่มงาน Pave ( สามารถปรับราคาเป็นราคาขายหน้าร้านและ Print ใบเสนอราคา )"
+  },
+  {
+   "title": "ตารางประมาณการรางน้ำฝน Windsor",
+   "category": "Rain Gutter",
+   "kind": "file",
+   "hasUrl": true,
+   "desc": "ใช้สำหรับคำนวณปริมาณสินค้าและอุปกรณ์ รางน้ำฝน Windsor ( สมาร์ท/เดอลุกซ์/OK) ( สามารถปรับราคาเป็นราคาขายหน้าร้านและ Print ใบเสนอราคา )"
+  },
+  {
+   "title": "Demo เงื่อนไขออกแบบ TRUSS Coffee Talk",
+   "category": "TRUSS",
+   "kind": "web",
+   "hasUrl": true,
+   "desc": "ใช้สำหรับดูเงื่อนไขการพิจารณาระยะยื่นงาน Truss"
+  },
+  {
+   "title": "ตาราง Truss จมูก",
+   "category": "TRUSS",
+   "kind": "web",
+   "hasUrl": true,
+   "desc": "ใช้สำหรับการหาระยะยื่นจมูกและระยะยกจมูกเพื่อชี้แจงกรณีที่ต้องการทำ Truss แบบจมูก"
+  },
+  {
+   "title": "Project Time Line Roof Installation Version 2",
+   "category": "Lead Time Roof Insatallation",
+   "kind": "web",
+   "hasUrl": true,
+   "desc": "ใช้สำหรับดูระยะเวลา และ วันที่ สำหรับช่วง รับแบบ-ส่งมอบงาน และ ปิดการขาย-ส่งมอบงาน"
+  },
+  {
+   "title": "VDO การใช้โปรแกรม Landscape DIY",
+   "category": "LANDSCAPE",
+   "kind": "video",
+   "hasUrl": true,
+   "desc": "ใช้สำหรับศึกษาการใช้งาน Program ( ตั้งแต่การเข้าใช้งาน จนถึงการออกราคา )"
+  },
+  {
+   "title": "ตัวอย่างการคิดค่าแรง Metal Roof",
+   "category": "ROOF",
+   "kind": "none",
+   "hasUrl": false,
+   "desc": "ใช้สำหรับดูตัวอย่าง Item การคิดค่าแรงงาน 760 และ Snap Lock"
+  },
+  {
+   "title": "ตารางคำนวณระยะยก / ดั้ง / Recheck แถวแป / จันทัน / ตะเข้สัน",
+   "category": "ROOF",
+   "kind": "web",
+   "hasUrl": true,
+   "desc": "ใช้สำหรับหาองศาหลังคาจากระยะยก ( จากระยะเสาออกมา 1 เมตรในแนวราบ ) และความสูงของดั้ง"
+  },
+  {
+   "title": "ตารางคำนวณการใช้งานสินค้ายาวแนว ( ซิลิโคน / PU / MS )",
+   "category": "ROOF / BOARD / WOOD",
+   "kind": "web",
+   "hasUrl": true,
+   "desc": "ใช้สำหรับหาปริมาณการใช้งาน ซิลิโคน / PU / MS โดยสามารถปรับเปลี่ยนความกว้างลึกในการ ยาแนว (สำหรับงานครอบหลังคา / งานยาแนวผนัง SmartBoard SmartWood / งานโครงสร้างชนผนัง)"
+  },
+  {
+   "title": "คำนวณราคาต่อตารางเมตรสินค้ากลุ่ม Decaar ( ตาม sale Kits ) ไม่รวม Kmew Version5",
+   "category": "DECAAR",
+   "kind": "web",
+   "hasUrl": true,
+   "desc": "ใช้สำหรับ Check ราคาต่อตารางเมตรสินค้า และอุปกรณ์ SCG/งานเหล็ก กลุ่ม Decaar ( ตาม sale Kits ) ไม่รวม Kmew พร้อมคีย์ตารางเมตรเพื่อตรวจสอบราคาเบื้องต้น และไม่รวมค่าแรง"
+  },
+  {
+   "title": "ระบบประมาณการอิฐมวลเบาด้วย Factor",
+   "category": "Q-CON",
+   "kind": "web",
+   "hasUrl": true,
+   "desc": "สำหรับหางบประมาณเบื้องต้นสำหรับงานอิฐมวลเบา Q-CON (อ้างอิงพื้นที่ใช้สอยของบ้าน x Factor)"
+  }
+ ]
 }
