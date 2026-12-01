@@ -196,6 +196,7 @@ for (const r of raw) {
     actual_close_date: isoTs(r.actual_close_date) ? localDate(r.actual_close_date) : null,
     rudy_id: str(r.rudy_id),
     home_id: str(r.home_id),
+    account_id: str(r.account_id), // รหัสบัญชีลูกค้า (ใช้ตัดลูกค้าซ้ำในสัดส่วนผู้ประเมิน)
     crm_modified_at: isoTs(r.modified_date),
     source_file: FILE.split(/[\\/]/).pop(),
   });
@@ -224,7 +225,7 @@ console.log(`ร้านที่ map ไม่ได้ (${missStore.size} ช
 /* ---- เทียบฐานข้อมูล ---- */
 const FIELDS = ["created_at_crm", "period", "business_unit", "store_group_name", "dealer_code", "design_type", "service_category", "service_solution",
   "service_sub_solution", "product_category", "product_solution", "product_sub_solution", "stage", "reason", "origin", "sub_origin", "creator",
-  "rep_code", "expected_product", "expected_service", "actual_sale", "actual_close_date", "rudy_id", "home_id", "crm_modified_at"];
+  "rep_code", "expected_product", "expected_service", "actual_sale", "actual_close_date", "rudy_id", "home_id", "account_id", "crm_modified_at"];
 const db = [];
 for (let from = 0; ; from += 1000) {
   const { data, error } = await sb.from("design_intake_lines").select(["id", "opp_id", ...FIELDS].join(",")).order("id").range(from, from + 999);
