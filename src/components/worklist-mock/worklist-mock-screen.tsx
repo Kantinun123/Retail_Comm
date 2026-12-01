@@ -310,7 +310,7 @@ const HEALTH_ITEMS = [
   { t: "คะแนนสุขภาพร้าน", s: "5 มิติ + เกรด · มิติที่ยังไม่มีข้อมูลไม่หักคะแนน", i: "monitor_heart", tag: "ใหม่" },
   { t: "ผลตรวจประเมินร้าน", s: `เดือนนี้ ${D.dealer.eval.done ? "ตรวจแล้ว" : "ยังไม่ตรวจ"}`, i: "fact_check" },
   { t: "ความพึงพอใจลูกค้า", s: `รีวิวปีนี้ ${num(D.dealer.csat.reviews)}`, i: "sentiment_satisfied" },
-  { t: "ทีมงานของร้าน", s: `พนักงานขาย ${D.dealer.seCount} คน`, i: "groups" },
+  { t: "ทีมขาย", s: `มิติคะแนน: SE ${D.dealer.seCount} คน + Level B/S/A · รายชื่ออยู่ที่หน้า ฉัน`, i: "military_tech" },
 ];
 function AssistantTab({ role }: { role: Role }) {
   return (
@@ -323,7 +323,27 @@ function AssistantTab({ role }: { role: Role }) {
 function MeTab({ role }: { role: Role }) {
   return (
     <>
-      <Group icon="person" title="ฉัน" items={[{ t: "โปรไฟล์", s: "ข้อมูลส่วนตัว / เปลี่ยนรหัสผ่าน", i: "badge" }, { t: "การแจ้งเตือน", s: "ตั้งค่า push", i: "notifications" }, { t: "ติดต่อผู้ดูแล", s: "", i: "support_agent" }]} />
+      <Note>= หน้า &quot;ฉัน&quot; เดิม (/app/member) ไม่ปรับของเดิม · ผังทีมของฉันเป็นที่เดียวที่แสดงรายชื่อทีมงาน</Note>
+      <Group icon="person" title="ข้อมูลของฉัน" items={[
+        { t: "โปรไฟล์", s: role === "dealer" ? "ข้อมูลร้าน / ผู้ติดต่อ" : "ชื่อ / เบอร์ / อีเมล / Line · แก้ไขได้", i: "badge" },
+        { t: "บัญชีของฉัน", s: "เปลี่ยนรหัสผ่าน / ออกจากระบบ", i: "lock" },
+        { t: "การแจ้งเตือน", s: "ตั้งค่า push", i: "notifications" },
+      ]} />
+      <Group icon="account_tree" title="ผังทีมของฉัน" items={
+        role === "dealer" ? [
+          { t: "Area / Coach ที่ดูแลร้าน", s: "ชื่อ + ปุ่มติดต่อ", i: "supervisor_account" },
+          { t: `พนักงานขายของร้าน (${D.dealer.seCount} คน)`, s: "รูป / ชื่อเล่น / Level / ติดต่อ", i: "groups" },
+          { t: "ขอเพิ่มพนักงาน", s: "ส่งคำขอให้ Admin", i: "person_add" },
+        ] : role === "sales" ? [
+          { t: "Area / Coach ของร้าน", s: "ชื่อ + ปุ่มติดต่อ", i: "supervisor_account" },
+          { t: "เพื่อนร่วมทีมในร้าน", s: "รูป / ชื่อเล่น / ติดต่อ", i: "groups" },
+        ] : role === "admin" ? [
+          { t: "ทีมผู้ดูแลระบบ", s: "รายชื่อ Admin", i: "admin_panel_settings" },
+        ] : [
+          { t: `ร้านที่ดูแล (${role === "area" ? D.area.storeCount : D.coach.storeCount} ร้าน)`, s: "ร้าน + พนักงานในร้าน · ค้นหาได้", i: "storefront" },
+          { t: "ขอเพิ่มพนักงาน", s: "ส่งคำขอให้ Admin", i: "person_add" },
+        ]} />
+      <Group icon="support_agent" title="ช่วยเหลือ" items={[{ t: "ทีมผู้ดูแลระบบ", s: "ติดต่อ Admin", i: "contact_support" }]} />
     </>
   );
 }
@@ -352,9 +372,8 @@ function ToolsTab({ role, onRules }: { role: Role; onRules: () => void }) {
     : [{ t: "คำขอคืนเงิน", s: "ทุกสถานะ", i: "approval" }, { t: "BOQ DECAAR", s: "ภาพรวม", i: "design_services" }];
   return (
     <>
-      <Note>จุดรวมเครื่องมือทั้งหมด: กด &quot;เริ่ม&quot; ที่นี่ ส่วนงานที่ค้างอยู่ไปแสดงที่ติดตามงาน{role === "dealer" ? " · ร้านค้า: ซ่อนคู่มือช่วยขายและระบบที่ใช้ร่วมไว้ก่อน (รอยืนยัน)" : ""}</Note>
+      <Note>จุดรวมเครื่องมือทั้งหมด: กด &quot;เริ่ม&quot; ที่นี่ ส่วนงานที่ค้างอยู่ไปแสดงที่ติดตามงาน</Note>
       <Group icon="assignment" title="แบบฟอร์ม / คำขอ" items={forms} />
-      {role !== "dealer" && (<>
       <SectionTitle icon="menu_book" title="คู่มือช่วยขาย" note={`${D.salesTools?.length ?? 0} รายการ · ทีมแก้ใน Google Sheet ได้เลย`} />
       <div className="mb-2 flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
         <Icon name="search" className="text-slate-400" style={{ fontSize: 18 }} />
@@ -372,9 +391,7 @@ function ToolsTab({ role, onRules }: { role: Role; onRules: () => void }) {
         ))}
         {tools.length === 0 && <p className="text-[12px] text-slate-400">ไม่พบเครื่องมือ</p>}
       </div>
-      </>)}
-      <Group icon="search" title="ค้นหา" items={[{ t: "Timeline ลูกค้า", s: "ค้นชื่อลูกค้า / เลข Rudy / Opp", i: "timeline" }, ...(role === "dealer" ? [{ t: "ทีมงานของร้าน", s: "รายชื่อ / เบอร์ / Level", i: "groups" }] : role !== "sales" ? [{ t: "ร้านค้าและทีมงาน", s: role === "admin" ? "ทุกร้าน" : "ร้านที่ดูแล", i: "groups" }] : [])]} />
-      {role !== "dealer" && (<>
+      <Group icon="search" title="ค้นหา" items={[{ t: "Timeline ลูกค้า", s: "ค้นชื่อลูกค้า / เลข Rudy / Opp", i: "timeline" }, ...(role !== "sales" && role !== "dealer" ? [{ t: "ร้านค้าและทีมงาน", s: role === "admin" ? "ทุกร้าน" : "ร้านที่ดูแล", i: "groups" }] : [])]} />
       <SectionTitle icon="open_in_new" title="ระบบที่ใช้ร่วม" note="เปิดแท็บใหม่ · login ด้วยบัญชีของแต่ละระบบ" />
       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
         {APPS.map((a) => {
@@ -393,7 +410,6 @@ function ToolsTab({ role, onRules }: { role: Role; onRules: () => void }) {
             : <div key={a.t} className={cn(glass, "flex items-center gap-3 p-3 opacity-60")}>{body}</div>;
         })}
       </div>
-      </>)}
       <Group icon="school" title="พัฒนาตัวเอง" items={[role === "sales" ? { t: "ข้อสอบ Competency", s: "เมื่อเปิดรอบ", i: "quiz" } : { t: "ความคืบหน้าข้อสอบ SE", s: role === "admin" ? "ทุกร้าน · เปิด / ปิดรอบ" : role === "dealer" ? "พนักงานขายของร้าน · ย้ายจากหน้าแรกเดิม" : "ร้านที่ดูแล", i: "quiz" }]} />
       {role === "admin" && (
         <>
