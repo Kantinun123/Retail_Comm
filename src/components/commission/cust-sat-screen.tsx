@@ -18,6 +18,7 @@ import { doLogout, useHomeHref, useSession } from "@/lib/commission/session";
 import { ProfileCard } from "./profile-card";
 import { YearFilter, computeYearFilter } from "./year-filter";
 import { ScghomeSatSection } from "./scghome-sat-section";
+import { EvalResponseCard } from "./eval-response-card";
 import {
   fetchCustSatSummary,
   fetchCustSatMonthAgg,
@@ -434,6 +435,8 @@ export function CustSatScreen() {
         )}
 
         <YearFilter years={yf.years} activeYear={yf.activeYear} onSelect={setSelectedYear} />
+
+        <EvalResponseCard dealerCode={dealerCode} year={yf.activeYear} />
 
         <section>
           <h3 className="text-[15px] font-bold text-slate-900 mb-2.5 flex items-center gap-1.5">

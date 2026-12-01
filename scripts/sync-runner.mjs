@@ -49,6 +49,7 @@ const JOBS = [
   { id: "line-groups-gdrive", group: "gsheet", label: "กลุ่ม Line (Google Drive)", args: ["scripts/sync-line-groups-gdrive.mjs", "--apply"] },
   { id: "product-di", group: "sharepoint", label: "ยอดขายสินค้า DI", file: F.di, args: ["scripts/sync-product-sales.mjs", "--apply", "--source", "di"] },
   { id: "product-odoo", group: "sharepoint", label: "ยอดขายสินค้า Odoo", file: F.odoo, args: ["scripts/sync-product-sales.mjs", "--apply", "--source", "odoo"] },
+  { id: "odoo-jobs", group: "sharepoint", label: "จำนวน Job Odoo (ตัวหารสัดส่วนผู้ประเมิน)", file: F.odoo, args: ["--max-old-space-size=8192", "scripts/sync-odoo-jobs.mjs", "--apply"] },
   { id: "lhs", group: "sharepoint", label: "ยอดขาย LHS/Rudy", file: F.lhs, args: ["scripts/import-service-sales.mjs", "--apply", "--file", F.lhs] },
   // ไฟล์เดียวกับ LHS/Rudy (PO ที่ปิดแล้ว) -> ส่วนลดช่องทาง 7% ของร้าน HE
   { id: "lhs-discount", group: "sharepoint", label: "LHS Channel Discount", file: F.lhs, args: ["scripts/import-lhs-purchase-discount.mjs", "--apply", "--file", F.lhs] },
