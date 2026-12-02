@@ -347,6 +347,11 @@ export const TEST_ACCOUNT_KEY = "isTestAccount";
 
 export function doLogout() {
   sessionStorage.removeItem("mustChangePw");
+  // ออกจากโหมด "ดูในฐานะผู้ใช้" ด้วย (ไม่งั้น login admin รอบหน้าจะกลับเข้าโหมดเดิม)
+  if (sessionStorage.getItem("viewAsInfo")) {
+    sessionStorage.removeItem("viewAsInfo");
+    fetch("/api/admin/view-as", { method: "DELETE" }).catch(() => {});
+  }
   sessionStorage.removeItem(TEST_ACCOUNT_KEY);
   sessionStorage.setItem(LOGGED_OUT_KEY, "1");
   // ออกจาก Supabase session จริงด้วย (ไม่แตะ anonymous ของเดโม) กัน API ฝั่ง server ยัง scope ตามผู้ใช้เดิม

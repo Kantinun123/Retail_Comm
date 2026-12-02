@@ -62,7 +62,12 @@ export interface MeInfo {
   dealerCode: string | null;
   storeCodes: string[] | null;
   mustChangePassword?: boolean;
+  email?: string | null;
+  /** admin กำลังดูในฐานะผู้ใช้นี้ */
+  viewAs?: { adminEmail: string | null; startedAt: string } | null;
 }
+/** sessionStorage key ของแถบ "ดูในฐานะผู้ใช้" (อ่านใน view-as.ts) */
+export const VIEW_AS_INFO_KEY = "viewAsInfo";
 
 import { usernameToEmail } from "./username";
 export { LOCAL_ACCOUNT_DOMAIN, usernameToEmail } from "./username";
@@ -82,6 +87,9 @@ export async function loginWithEmail(
     const bad = /invalid login credentials/i.test(authErr?.message ?? "");
     return { ok: false, error: bad ? "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง" : authErr?.message ?? "เข้าสู่ระบบไม่สำเร็จ" };
   }
+  // login ใหม่ = ออกจากโหมด "ดูในฐานะผู้ใช้" ที่อาจค้างอยู่ (cookie ของ admin)
+  await fetch("/api/admin/view-as", { method: "DELETE" }).catch(() => {});
+  sessionStorage.removeItem(VIEW_AS_INFO_KEY);
 
   // อ่าน profile ของผู้ login (RLS: read own profile)
   const { data: profile, error: pErr } = await sb
@@ -187,6 +195,12 @@ export async function restoreSession(next?: string | null): Promise<string | nul
   if (!res.ok || !me) {
     if (res.status === 401 || res.status === 403) await createClient().auth.signOut();
     return null;
+  }
+  // server ยังอยู่ในโหมด "ดูในฐานะผู้ใช้" (เช่น เปิดแอปใหม่แล้ว sessionStorage หาย) -> แสดงแถบเตือนให้ตรงกับ server
+  if (me.viewAs && !sessionStorage.getItem(VIEW_AS_INFO_KEY)) {
+    sessionStorage.setItem(VIEW_AS_INFO_KEY, JSON.stringify({ userId: "", name: me.name, email: me.email ?? null, role: me.role, startedAt: me.viewAs.startedAt }));
+  } else if (!me.viewAs) {
+    sessionStorage.removeItem(VIEW_AS_INFO_KEY);
   }
 
   let role: Role;

@@ -1,5 +1,7 @@
+import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
+import { VIEW_AS_COOKIE, canUseViewAs, decodeViewAs } from "@/lib/server/view-as";
 
 /**
  * ตัวตนผู้ใช้จริงฝั่ง server (จาก cookie session ของ Supabase Auth + profiles)
@@ -19,9 +21,40 @@ export interface AuthContext {
   allowedDealerCodes: "all" | string[];
   /** บัญชีทดสอบ (ผูกกับคนจริงเพื่อเช็คหน้าจอ) — แก้ข้อมูลส่วนตัวไม่ได้ */
   isTest: boolean;
+  /** มีค่าเมื่อ admin กำลัง "ดูในฐานะผู้ใช้" นี้ (อ่านอย่างเดียว) — ตัวตนจริงของผู้ดูอยู่ที่นี่ */
+  viewAs?: { adminId: string; adminEmail: string | null; logId: number | null; startedAt: number };
 }
 
+/**
+ * ตัวตนที่ใช้คำนวณสิทธิ์ของ request นี้
+ * - ปกติ = ผู้ใช้ที่ login
+ * - admin ที่ได้รับอนุญาตและมี cookie "ดูในฐานะผู้ใช้" = ผู้ใช้เป้าหมาย (ทุก API จึงเห็นข้อมูล/สิทธิ์เดียวกับผู้ใช้คนนั้น)
+ *   งานที่ต้องใช้ตัวตนจริง (เริ่ม/ออกจากโหมดดูในฐานะ) ให้ใช้ getRealAuthContext()
+ */
 export async function getAuthContext(): Promise<AuthContext | null> {
+  const real = await getRealAuthContext();
+  if (!real || real.role !== "admin" || !canUseViewAs(real.email)) return real;
+  let raw: string | undefined;
+  try {
+    raw = (await cookies()).get(VIEW_AS_COOKIE)?.value;
+  } catch {
+    return real; // นอก request scope
+  }
+  const p = decodeViewAs(raw);
+  if (!p || p.a !== real.userId) return real;
+  const { data: tp } = await createServiceClient()
+    .from("profiles")
+    .select("role, status, rep_code, dealer_code, must_change_password, is_test, email")
+    .eq("id", p.t)
+    .maybeSingle();
+  const target = await contextFromProfile(p.t, (tp?.email as string | null) ?? null, tp);
+  if (!target) return null; // ผู้ใช้เป้าหมายยังไม่อนุมัติ/ถูกระงับ = เห็นเหมือนเขา (เข้าไม่ได้)
+  // ไม่บังคับเปลี่ยนรหัสผ่านแทนผู้ใช้ (อ่านอย่างเดียว)
+  return { ...target, mustChangePassword: false, viewAs: { adminId: real.userId, adminEmail: real.email, logId: p.l, startedAt: p.s } };
+}
+
+/** ตัวตนจริงของผู้ login (ไม่สนโหมดดูในฐานะ) */
+export async function getRealAuthContext(): Promise<AuthContext | null> {
   const sb = await createClient();
   const { data: auth } = await sb.auth.getUser();
   const user = auth.user;

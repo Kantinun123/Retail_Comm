@@ -24,6 +24,9 @@ export default function AuthBridgePage() {
     let cancelled = false;
     (async () => {
       try {
+        // login ใหม่ = ออกจากโหมด "ดูในฐานะผู้ใช้" ที่อาจค้างอยู่ (cookie) ก่อนอ่านตัวตน
+        await fetch("/api/admin/view-as", { method: "DELETE" }).catch(() => {});
+        sessionStorage.removeItem("viewAsInfo");
         const res = await fetch("/api/me", { cache: "no-store" });
         if (cancelled) return;
         if (res.status === 403) {

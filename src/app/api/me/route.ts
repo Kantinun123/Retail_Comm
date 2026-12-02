@@ -50,6 +50,8 @@ export async function GET() {
       dealerCode: ctx.dealerCode,
       mustChangePassword: ctx.mustChangePassword,
       storeCodes: ctx.allowedDealerCodes === "all" ? null : ctx.allowedDealerCodes,
+      /** admin กำลังดูในฐานะผู้ใช้นี้ (อ่านอย่างเดียว) */
+      viewAs: ctx.viewAs ? { adminEmail: ctx.viewAs.adminEmail, startedAt: new Date(ctx.viewAs.startedAt).toISOString() } : null,
     },
   });
 }
