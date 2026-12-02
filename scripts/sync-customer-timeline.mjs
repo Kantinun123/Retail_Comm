@@ -15,7 +15,7 @@
    sync ด้วย job_id: เพิ่ม / แก้ / ลบ ; กันพังถ้าจำนวนแถวลดเกิน 30% (exit 2)
    DRY RUN: node --max-old-space-size=8192 scripts/sync-customer-timeline.mjs
    APPLY:   node --max-old-space-size=8192 scripts/sync-customer-timeline.mjs --apply [--force] */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { streamXlsxRows } from "./lib/xlsx-stream.mjs";
 
@@ -165,6 +165,8 @@ function attachRudyDocs(rd, steps) {
 if (!env.BA_GSHEET_CSV_URL) { console.error("ไม่พบ BA_GSHEET_CSV_URL ใน .env"); process.exit(1); }
 const gs = (gid) => `https://docs.google.com/spreadsheets/d/${APPSCRIPT}/export?format=csv&gid=${gid}`;
 const [A, S, F, BA] = await Promise.all([fetchCsv(gs(GID.ase), "App Script ASE"), fetchCsv(gs(GID.survey), "App Script Survey"), fetchCsv(gs(GID.filelog), "App Script File log"), fetchCsv(env.BA_GSHEET_CSV_URL, "Sheet BA")]);
+// Google Sheet บางครั้งตอบว่าง (เคยได้ File log 0 แถว) — ถ้าปล่อยผ่าน ขั้นแนวอะเส/ไฟล์ห้องแบบจะหายจากทุกงาน
+for (const [label, list] of [["ASE", A], ["Survey", S], ["File log", F], ["Sheet BA", BA]]) if (!list.length) { console.error(`หยุด: อ่าน ${label} ได้ 0 แถว (Google ตอบว่างชั่วคราว?) — ไม่เขียนข้อมูล ลองใหม่รอบหน้า`); process.exit(2); }
 const aseByRd = new Map();
 for (const a of A) {
   const rd = a["เลขที่งาน"]; if (!/^RD/.test(rd)) continue;
@@ -194,6 +196,57 @@ for (let i = 0; i < rds.length; i += 300) {
 const LINE_ST = { register: "ลงทะเบียนกลุ่มแล้ว", not_register: "มีกลุ่ม ยังไม่ลงทะเบียน", none: "ยังไม่มีกลุ่ม", no_bot: "ยังไม่มีกลุ่ม" };
 const files = (list) => list.map((f) => ({ type: f["File Type"] || "ไฟล์", at: iso(f.t), url: https(f.FileUrl), src: "drive" }));
 
+/* ---- NEO Report (ติดตั้ง / ส่งมอบ) : เชื่อมด้วย Rudy No = job_id ; 1 Rudy No มีได้หลายแถว (ประเภทงานติดตั้งละแถว) ---- */
+const NEO_FILE = SP.replace("PRD_CSD", "rawdata_neo") + "NEO Report.xlsx";
+const neo = new Map();
+if (!existsSync(NEO_FILE)) console.log("  NEO Report: ไม่พบไฟล์ — ข้ามขั้นติดตั้ง/ส่งมอบ");
+else {
+  let hn = null, n = 0;
+  const nd = (v) => (typeof v === "number" ? xd(v) : iso(dm(v)));
+  for await (const row of streamXlsxRows(NEO_FILE)) {
+    if (!hn) {
+      hn = row.map((x) => String(x ?? "").trim());
+      const need = ["Rudy No", "ประเภทงานติดตั้ง", "สถานะงานติดตั้ง", "สถานะการส่งมอบงาน", "วันที่ติดตั้งจริง", "วันที่ติดตั้งจบ", "วันที่ส่งงานลูกค้า"];
+      const miss = need.filter((k) => !hn.includes(k));
+      if (miss.length) { console.error(`NEO Report: ไม่พบคอลัมน์ ${miss.join(", ")} — โครงสร้างเปลี่ยน ยกเลิก`); process.exit(1); }
+      continue;
+    }
+    const g = (c) => row[hn.indexOf(c)];
+    const rd = str(g("Rudy No"));
+    if (!rd || !R.get(rd)) continue;
+    n++;
+    (neo.get(rd) ?? neo.set(rd, []).get(rd)).push({
+      type: str(g("ประเภทงานติดตั้ง")), status: str(g("สถานะงานติดตั้ง")), deliv: str(g("สถานะการส่งมอบงาน")),
+      plan: nd(g("แผนเริ่ม")), start: nd(g("วันที่ติดตั้งจริง")), end: nd(g("วันที่ติดตั้งจบ")), delivAt: nd(g("วันที่ส่งงานลูกค้า")),
+      pct: Number(g("ความคืบหน้างานติดตั้ง")), doc: https(g("Link ใบส่งงาน")), war: https(g("Link ใบรับประกัน")),
+    });
+  }
+  console.log(`  NEO Report: ${n} แถว -> ${neo.size} งาน (Rudy No ตรงกับโครงการ Rudy)`);
+}
+const maxD = (a) => a.filter(Boolean).sort().at(-1) ?? null;
+const minD = (a) => a.filter(Boolean).sort()[0] ?? null;
+/** ขั้น ติดตั้งหน้างาน + ส่งมอบงาน จาก NEO (ไม่มีข้อมูล = 2 ขั้นว่าง รอข้อมูล) */
+function neoSteps(rd) {
+  const all = neo.get(rd) ?? [];
+  const live = all.filter((r) => r.status !== "ยกเลิก");
+  if (!all.length) return [{ key: "install", at: null }, { key: "handover", at: null }];
+  if (!live.length) return [{ key: "install", at: null, note: "NEO: ยกเลิกงานติดตั้ง", skip: true }, { key: "handover", at: null, skip: true }];
+  const types = [...new Set(live.map((r) => r.type).filter(Boolean))];
+  const instDone = live.every((r) => r.end);
+  const start = minD(live.map((r) => r.start)), plan = minD(live.map((r) => r.plan));
+  const pcts = live.map((r) => r.pct).filter((x) => Number.isFinite(x));
+  const pct = pcts.length ? Math.round(pcts.reduce((a, b) => a + b, 0) / pcts.length) : null;
+  const delivN = live.filter((r) => r.deliv === "ส่งงานสำเร็จ").length;
+  const delivDone = delivN === live.length;
+  const files = [];
+  for (const r of live) { if (r.doc && files.length < 6) files.push({ type: `ใบส่งงาน${r.type ? ` · ${r.type}` : ""}`, at: r.delivAt, url: r.doc, src: "neo" }); }
+  for (const r of live) { if (r.war && files.length < 6) files.push({ type: `ใบรับประกัน${r.type ? ` · ${r.type}` : ""}`, at: r.delivAt, url: r.war, src: "neo" }); }
+  const tl = types.slice(0, 3).join(" + ") + (types.length > 3 ? ` +${types.length - 3}` : "");
+  return [
+    { key: "install", at: instDone ? maxD(live.map((r) => r.end)) : null, note: [tl, instDone ? null : start ? `เริ่ม ${start.slice(0, 10)}${pct !== null ? ` · ${pct}%` : ""}` : plan ? `แผนเริ่ม ${plan.slice(0, 10)}` : null].filter(Boolean).join(" · ") || null },
+    { key: "handover", at: delivDone ? maxD(live.map((r) => r.delivAt)) ?? maxD(live.map((r) => r.end)) : null, done: delivDone, note: delivDone ? (live.length > 1 ? `ส่งมอบครบ ${live.length} รายการ` : null) : delivN ? `ส่งมอบแล้ว ${delivN}/${live.length} รายการ` : null, files },
+  ];
+}
 /* ---- Flow ---- */
 function roofSteps(p) {
   const a = aseByRd.get(p.rd);
@@ -233,7 +286,7 @@ function roofSteps(p) {
       { key: "close", at: closeRow ? iso(closeRow.t) : p.close && p.win === "win" ? p.close : null, note: [closeSt, soSt ? `SO ${soSt}` : null].filter(Boolean).join(" · ") || null },
       { key: "win", at: w ? day(w.date) : null, note: w ? baht(w.amount) : null },
       { key: "line", at: day(ln?.group_created), done: ln?.customer_status === "register", note: ln ? LINE_ST[ln.customer_status] ?? null : null },
-      { key: "handover", at: null },
+      ...neoSteps(p.rd),
     ],
   };
 }
@@ -257,7 +310,7 @@ function smartSteps(p) {
       { key: "close", at: p.win === "win" ? p.close : null },
       { key: "pay", at: p.pay1 },
       { key: "win", at: w ? day(w.date) : null, note: w ? baht(w.amount) : null },
-      { key: "handover", at: null },
+      ...neoSteps(p.rd),
     ],
   };
 }
@@ -293,7 +346,7 @@ function baSteps(r) {
 
 /* ---- สถานะปัจจุบัน (ตรงกับหน้าจอ) ---- */
 const SALES = "ทีมขาย";
-const OWNER = { open: SALES, quote0: SALES, ase: SALES, ase_back: "ห้องแบบ", quote1: SALES, survey: SALES, report: "KIM / ทีมสำรวจ", truss: "ห้องแบบ", quote2: SALES, close: SALES, win: "ระบบ Rudy", line: SALES, handover: "KIM / ทีมติดตั้ง", contact: SALES, appt: SALES, checkin: "ทีมสำรวจ", pay: "ลูกค้า", ba_open: "Q-Chang", ba_call: "Q-Chang", ba_survey: "Q-Chang", ba_quote: "Q-Chang", ba_win: "ลูกค้า", ba_install: "ช่าง Q-Chang", ba_done: "Q-Chang" };
+const OWNER = { open: SALES, quote0: SALES, ase: SALES, ase_back: "ห้องแบบ", quote1: SALES, survey: SALES, report: "KIM / ทีมสำรวจ", truss: "ห้องแบบ", quote2: SALES, close: SALES, win: "ระบบ Rudy", line: SALES, install: "KIM / ทีมติดตั้ง", handover: "KIM / ทีมติดตั้ง", contact: SALES, appt: SALES, checkin: "ทีมสำรวจ", pay: "ลูกค้า", ba_open: "Q-Chang", ba_call: "Q-Chang", ba_survey: "Q-Chang", ba_quote: "Q-Chang", ba_win: "ลูกค้า", ba_install: "ช่าง Q-Chang", ba_done: "Q-Chang" };
 const doneOf = (s) => (s.key === "line" ? !!s.done : !!s.at || !!s.done);
 function status(steps, created, cancelled) {
   const live = steps.filter((s) => !s.skip);

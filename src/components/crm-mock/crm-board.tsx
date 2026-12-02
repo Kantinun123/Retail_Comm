@@ -3,17 +3,18 @@ import { useMemo, useState } from "react";
 import { Icon } from "@/components/commission/icon";
 import { cn } from "@/lib/utils";
 import {
-  COLS, MODEL_LABEL, PARTY, SEGMENT_LABEL, WORK_LABEL, baht, colOf, currentStep, dateTh, dtTh, dueLabel, dueOf, lateWd, packetsOf,
+  COLS, baht, dueMoney, heldBy, instNet, isFinished, MODEL_LABEL, PARTY, SEGMENT_LABEL, WORK_LABEL, colOf, missingOf, valueText, currentStep, dateTh, dtTh, dueLabel, dueOf, lateWd, packetsOf,
   type Job, type Packet, type Party,
 } from "./crm-mock-data";
-import { Avatar, PartyBadge, btnPrimary, glass, inputCls } from "./crm-ui";
+import { Avatar, PartyBadge, PresetBanner, btnGhost, btnPrimary, glass, inputCls } from "./crm-ui";
+import { BoardFrame } from "./crm-overview";
 import type { Ctx } from "./crm-views";
 
-type Ball = "all" | "SE" | "KIM" | "SCM" | "ROOM" | "late";
+type Ball = "all" | "others" | "money" | "SE" | "KIM" | "SCM" | "ROOM" | "SURV" | "late";
 const BALL_CHIPS: { k: Ball; label: string }[] = [
-  { k: "all", label: "ทั้งหมด" }, { k: "SE", label: "รอเราทำ" }, { k: "KIM", label: "รอ KIM" }, { k: "SCM", label: "รอ SCM" }, { k: "ROOM", label: "รอห้องแบบ" }, { k: "late", label: "ช้ากว่าแผน" },
+  { k: "all", label: "ทั้งหมด" }, { k: "SE", label: "รอเราทำ" }, { k: "others", label: "รอหน่วยงานอื่น" }, { k: "money", label: "รอเก็บเงิน" }, { k: "KIM", label: "รอ KIM" }, { k: "SCM", label: "รอ SCM" }, { k: "ROOM", label: "รอห้องแบบ" }, { k: "SURV", label: "รอทีมสำรวจ" }, { k: "late", label: "ช้ากว่าแผน" },
 ];
-const WORK_SHORT = { roof: "มุงอย่างเดียว", truss: "ทรัส + มุง", ase: "อะเส + ทรัส + มุง" } as const;
+const WORK_SHORT = { roof: "มุงอย่างเดียว", truss: "ทรัส + มุง", ase: "อะเส + ทรัส + มุง", survey: "สำรวจ" } as const;
 
 function stepInfo(j: Job) {
   const s = currentStep(j);
@@ -22,17 +23,24 @@ function stepInfo(j: Job) {
   return { s, due, late: lateWd(due) };
 }
 
+function ballOk(j: Job, k: Ball) {
+  if (k === "all") return true;
+  if (k === "money") return !j.cancelReason && !isFinished(j) && dueMoney(j) > 0;
+  const i = stepInfo(j);
+  if (!i) return false;
+  if (k === "late") return i.late > 0;
+  if (k === "others") return i.s.owner !== "SE";
+  return i.s.owner === k;
+}
+const PRESET_BALL: Record<string, Ball> = { opp_mine: "SE", opp_others: "others", opp_money: "money" };
+
 export function BoardView({ c }: { c: Ctx }) {
   const [mode, setMode] = useState<"board" | "list">("board");
   const [q, setQ] = useState("");
-  const [ball, setBall] = useState<Ball>("all");
+  const [ball, setBall] = useState<Ball>(() => PRESET_BALL[c.preset?.key ?? ""] ?? "all");
   const jobs = useMemo(() => c.jobs.filter((j) => {
     if (q && !`${j.customer}${j.id}${j.opsId}${j.province}`.includes(q)) return false;
-    const info = stepInfo(j);
-    if (ball === "all") return true;
-    if (!info) return false;
-    if (ball === "late") return info.late > 0;
-    return info.s.owner === ball;
+    return ballOk(j, ball);
   }), [c.jobs, q, ball]);
 
   return (
@@ -54,13 +62,15 @@ export function BoardView({ c }: { c: Ctx }) {
               </button>
             ))}
           </div>
-          <button onClick={c.newJob} className={btnPrimary}><Icon name="add" style={{ fontSize: 18 }} />เปิด Opp ใหม่</button>
+          {!c.readOnly && <button onClick={() => c.newSurvey()} className={btnGhost}><Icon name="pin_drop" style={{ fontSize: 18 }} />เปิด Opp สำรวจ</button>}
+          {!c.readOnly && <button onClick={c.newJob} className={btnPrimary}><Icon name="add" style={{ fontSize: 18 }} />เปิด Opp ใหม่</button>}
         </div>
       </div>
 
+      {c.preset && PRESET_BALL[c.preset.key] && <PresetBanner label={c.preset.label} onClear={() => { c.setPreset(null); setBall("all"); }} />}
       <div className="flex flex-wrap gap-2">
         {BALL_CHIPS.map((ch) => {
-          const n = c.jobs.filter((j) => { const i = stepInfo(j); return ch.k === "all" ? true : !!i && (ch.k === "late" ? i.late > 0 : i.s.owner === ch.k); }).length;
+          const n = c.jobs.filter((j) => ballOk(j, ch.k)).length;
           return (
             <button key={ch.k} onClick={() => setBall(ch.k)} className={cn("rounded-full border px-3 py-1.5 text-[12px] font-semibold transition", ball === ch.k ? "border-indigo-600 bg-indigo-600 text-white shadow" : "border-slate-200 bg-white text-slate-600 hover:border-indigo-300")}>
               {ch.label} <span className={ball === ch.k ? "text-white/70" : "text-slate-400"}>{n}</span>
@@ -70,30 +80,18 @@ export function BoardView({ c }: { c: Ctx }) {
       </div>
 
       {mode === "board" ? (
-        <div className="-mx-4 overflow-x-auto px-4 pb-3 md:-mx-8 md:px-8">
-          <div className="flex min-w-max gap-3">
-            {COLS.map((col) => {
-              const list = jobs.filter((j) => colOf(j) === col.key);
-              return (
-                <div key={col.key} className="w-[272px] shrink-0 rounded-2xl border border-white/70 bg-white/50 p-2.5">
-                  <div className="mb-2 flex items-center gap-2 px-1">
-                    <span className="grid h-7 w-7 place-items-center rounded-lg text-white" style={{ background: col.tone }}><Icon name={col.icon} style={{ fontSize: 16 }} /></span>
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-[12.5px] font-bold text-slate-800">{col.label}</div>
-                      <div className="truncate text-[10.5px] text-slate-400">{col.hint}</div>
-                    </div>
-                    <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-bold text-slate-600 shadow-sm">{list.length}</span>
-                  </div>
-                  <div className="space-y-2">
-                    {list.map((j) => <JobCard key={j.id} j={j} onOpen={() => c.openJob(j.id)} />)}
-                    {list.length === 0 && <div className="rounded-xl border border-dashed border-slate-200 py-6 text-center text-[11px] text-slate-300">ไม่มีงาน</div>}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      ) : (
+        <BoardFrame
+          items={COLS.map((col) => { const list = jobs.filter((j) => colOf(j) === col.key); return { id: col.key, label: col.label, short: col.label, hint: col.hint, icon: col.icon, tone: col.tone, count: list.length, alert: list.some((j) => (stepInfo(j)?.late ?? 0) > 0) }; })}
+          render={(id) => {
+            const list = jobs.filter((j) => colOf(j) === id).sort((a, b) => (stepInfo(b)?.late ?? 0) - (stepInfo(a)?.late ?? 0));
+            return (
+              <>
+                {list.map((j) => <JobCard key={j.id} j={j} onOpen={() => c.openJob(j.id)} />)}
+                {list.length === 0 && <div className="rounded-xl border border-dashed border-slate-200 py-6 text-center text-[11px] text-slate-300">ไม่มีงาน</div>}
+              </>
+            );
+          }}
+        />      ) : (
         <div className={cn(glass, "overflow-hidden")}>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[980px] text-left text-[12.5px]">
@@ -108,7 +106,7 @@ export function BoardView({ c }: { c: Ctx }) {
                       <td className="px-4 py-3 font-semibold text-indigo-700">{j.id}</td>
                       <td className="px-4 py-3 font-medium text-slate-900">{j.customer}<div className="text-[11px] font-normal text-slate-400">{j.province}</div></td>
                       <td className="px-4 py-3 text-slate-600">{SEGMENT_LABEL[j.segment].split(" ")[0]}<div className="text-[11px] text-slate-400">{WORK_LABEL[j.work]}</div></td>
-                      <td className="px-4 py-3 font-semibold">{baht(j.value)}</td>
+                      <td className="px-4 py-3 font-semibold">{valueText(j)}</td>
                       <td className="px-4 py-3 text-slate-700">{i ? i.s.label : j.cancelReason ? <span className="font-semibold text-rose-600">ยกเลิก · {j.cancelReason}</span> : <span className="font-semibold text-emerald-700">จบงาน</span>}</td>
                       <td className="px-4 py-3">{i && <PartyBadge party={i.s.owner} />}</td>
                       <td className={cn("px-4 py-3 text-[12px] font-medium", i && i.late > 0 ? "text-rose-600" : "text-slate-500")}>{i ? `${dateTh(i.due)} · ${dueLabel(i.due)}` : "-"}</td>
@@ -138,7 +136,7 @@ function JobCard({ j, onOpen }: { j: Job; onOpen: () => void }) {
         <span className={cn("rounded-md px-1.5 py-0.5 text-[10px] font-bold", j.segment === "hbd" ? "bg-violet-100 text-violet-700" : "bg-slate-100 text-slate-500")}>{j.segment === "hbd" ? "HBD" : "ทั่วไป"}</span>
       </div>
       <div className="mt-2 text-[11.5px] text-slate-600">{WORK_SHORT[j.work]} · {MODEL_LABEL[j.model]}</div>
-      <div className="mt-1 text-[13px] font-bold text-indigo-700">{baht(j.value)}</div>
+      <div className="mt-1 text-[13px] font-bold text-indigo-700">{valueText(j)}</div>
       {i && (
         <div className={cn("mt-2 rounded-lg px-2 py-1.5", i.late > 0 ? "bg-rose-50" : "bg-slate-50")}>
           <div className="flex items-center justify-between gap-2">
@@ -148,6 +146,7 @@ function JobCard({ j, onOpen }: { j: Job; onOpen: () => void }) {
           <div className={cn("mt-0.5 text-[10.5px] font-medium", i.late > 0 ? "text-rose-600" : "text-slate-500")}>{dueLabel(i.due)} · {dateTh(i.due)}</div>
         </div>
       )}
+      {j.intake && !j.cancelReason && missingOf(j.intake).any && <div className="mt-1.5 flex items-center gap-1 rounded-lg bg-amber-50 px-2 py-1 text-[10.5px] font-semibold text-amber-800"><Icon name="assignment_late" style={{ fontSize: 14 }} />ใบเปิดงานยังไม่ครบ</div>}
       {i?.s.key === "survey" && j.surveyAt && <div className="mt-1.5 flex items-center gap-1 rounded-lg bg-cyan-50 px-2 py-1 text-[10.5px] font-semibold text-cyan-800"><Icon name="event" style={{ fontSize: 14 }} />นัดสำรวจ {dtTh(j.surveyAt)}</div>}
       {scmReady && <div className="mt-1.5 flex items-center gap-1 rounded-lg bg-amber-50 px-2 py-1 text-[10.5px] font-semibold text-amber-800"><Icon name="inventory_2" style={{ fontSize: 14 }} />สินค้าครบคาด {dateTh(j.scm.readyEta)}</div>}
     </article>
@@ -163,7 +162,9 @@ export function ExchangeView({ c }: { c: Ctx }) {
   const rows = all
     .filter((p) => (party === "all" || p.party === party) && (dir === "all" ? true : dir === "waiting" ? p.state === "waiting" : p.dir === dir))
     .sort((a, b) => +new Date(b.at ?? b.due ?? 0) - +new Date(a.at ?? a.due ?? 0));
-  const parties: Party[] = ["KIM", "SCM", "ROOM"];
+  const parties: Party[] = ["KIM", "SCM", "ROOM", "SURV"];
+  /* งานที่ถูกระงับเพราะรอลูกค้าชำระงวด : KIM/SCM ห้ามสั่ง ส่ง หรือติดตั้งจนกว่าจะปลดล็อก */
+  const holds = c.jobs.flatMap((j) => { const s = currentStep(j); const it = s ? heldBy(j, s.key) : null; return s && it ? [{ j, s, it }] : []; });
 
   return (
     <div className="space-y-4">
@@ -190,6 +191,20 @@ export function ExchangeView({ c }: { c: Ctx }) {
           );
         })}
       </div>
+      {holds.length > 0 && (
+        <div className={cn(glass, "space-y-2 border-rose-200 p-4")}>
+          <h3 className="flex items-center gap-1.5 text-[13px] font-bold text-rose-700"><Icon name="lock" className="!text-[18px]" />ระงับ: รอลูกค้าชำระเงิน ({holds.length} งาน)</h3>
+          <p className="text-[11.5px] text-slate-500">KIM และ SCM ได้รับแจ้งแล้ว ยังสั่ง ส่ง หรือติดตั้งไม่ได้จนกว่าลูกค้าจะชำระงวดที่ถึงกำหนด</p>
+          <ul className="space-y-1.5">
+            {holds.map(({ j, s, it }) => (
+              <li key={j.id}><button onClick={() => c.openJob(j.id)} className="flex w-full flex-wrap items-center gap-2 rounded-xl border border-rose-100 bg-rose-50/60 px-3 py-2 text-left text-[12px] hover:border-rose-300">
+                <PartyBadge party={s.owner} /><span className="min-w-0 flex-1"><b className="block truncate text-slate-800">{j.customer} · {s.label}</b><span className="text-[10.5px] text-slate-500">{j.opsId} · รอชำระ {it.label.split(" · ")[0]} · ต้องชำระก่อน: {it.unlocks.join(", ")}</span></span>
+                <b className="text-rose-700">{baht(instNet(j, it.no))}</b>
+              </button></li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div className="flex flex-wrap gap-2">
         {([["all", "ทั้งหมด"], ["out", "ส่งออก"], ["in", "รับเข้า"], ["waiting", "ยังรอ"]] as [Dir, string][]).map(([k, label]) => (
           <button key={k} onClick={() => setDir(k)} className={cn("rounded-full border px-3 py-1.5 text-[12px] font-semibold transition", dir === k ? "border-indigo-600 bg-indigo-600 text-white shadow" : "border-slate-200 bg-white text-slate-600 hover:border-indigo-300")}>{label}</button>

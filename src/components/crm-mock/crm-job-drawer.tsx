@@ -1,28 +1,45 @@
 "use client";
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { Icon } from "@/components/commission/icon";
 import { cn } from "@/lib/utils";
 import {
-  CAT_LABEL, DEPOSIT_PCT, DEPOSIT_SCG, MODEL_LABEL, NOW, OWNERS, PARTY, catsOf, depositLabel, lockedOf, reviseOf, SEGMENT_LABEL, WORK_LABEL, addWd, agoText, baht, currentStep, dateTh, depositOf, dtTh, dueLabel, dueOf, hasDeposit, isFinished, isToday,
-  lateWd, packetsOf, planTotals, stepsOf, template, type Cat, type Job, type Lead, type Model, type Segment, type StepDef, type StepKey, type Task, type Work,
+  CAT_LABEL, MODEL_LABEL, NOW, PARTY, catsOf, depositLabel, lockedOf, reviseOf, SEGMENT_LABEL, WORK_LABEL, addWd, agoText, baht, currentStep, dateTh, depositOf, heldBy, instNet, planOf, usesRoomEstimate, dtTh, dueLabel, dueOf, hasDeposit, isFinished, isToday, lateWd, packetsOf, planTotals, stepsOf, type Cat, type Job, type StepDef, type StepKey, type Task, valueText,
 } from "./crm-mock-data";
-import { Drawer, Field, KV, PartyBadge, btnGhost, btnPrimary, glass, inputCls } from "./crm-ui";
+import { IntakeCard } from "./crm-intake-card";
+import { GtEstimatePanel, StoreLoopPanel } from "./crm-gt";
+import { QuoteBuilder } from "./crm-quote";
+import { RsdButton } from "./crm-rsd";
+import { SurveyReportCard } from "./crm-corners";
+import { JourneyStrip } from "./crm-overview";
+import { GatePanel, PayStepPanel, PaymentsTab, PlanEditor, isPayStep, type SendLine } from "./crm-payment";
+import { CsatCard } from "./crm-customer";
+import { NextBanner, oppGuide, oppScripts, scrollToId, useGuideOn } from "./crm-guide";
+import { Drawer, KV, PartyBadge, btnGhost, btnPrimary, glass, inputCls } from "./crm-ui";
 
 export type ScmEvent = "ordered" | "eta";
 
-export function JobDrawer({ job, tasks, onClose, onComplete, onRevise, onScm, onCancel, toast }: {
+export function JobDrawer({ job, tasks, onClose, onComplete, onRevise, onScm, onCancel, onEditIntake, onPatchJob, onOpenChat, onSendLine, toast }: {
+  onSendLine: SendLine;
+  onOpenChat: (phone: string, job?: string) => void;
+  onPatchJob: (id: string, fn: (j: Job) => Job) => void;
+  onEditIntake: (id: string) => void;
   job: Job | null; tasks: Task[]; onClose: () => void; onComplete: (id: string, key: StepKey, extra?: { surveyAt?: string }) => void;
   onRevise: (id: string, cats: Cat[]) => void;
   onScm: (id: string, ev: ScmEvent) => void; onCancel: (id: string, reason: string) => void; toast: (m: string) => void;
 }) {
   return (
     <Drawer open={!!job} onClose={onClose} wide title={job?.customer ?? ""} subtitle={job ? `${job.id} · ${job.opsId} · ${job.province}` : ""}>
-      {job && <JobBody key={job.id} job={job} task={tasks.find((t) => t.ref.id === job.id)} onComplete={onComplete} onRevise={onRevise} onScm={onScm} onCancel={onCancel} toast={toast} />}
+      {job && <JobBody key={job.id} job={job} task={tasks.find((t) => t.ref.id === job.id)} onComplete={onComplete} onRevise={onRevise} onScm={onScm} onCancel={onCancel} onEditIntake={onEditIntake} onPatchJob={onPatchJob} onOpenChat={onOpenChat} onSendLine={onSendLine} toast={toast} />}
     </Drawer>
   );
 }
 
-function JobBody({ job, task, onComplete, onRevise, onScm, onCancel, toast }: {
+function JobBody({ job, task, onComplete, onRevise, onScm, onCancel, onEditIntake, onPatchJob, onOpenChat, onSendLine, toast }: {
+  onSendLine: SendLine;
+  onOpenChat: (phone: string, job?: string) => void;
+  onPatchJob: (id: string, fn: (j: Job) => Job) => void;
+  onEditIntake: (id: string) => void;
   job: Job; task?: Task; onComplete: (id: string, key: StepKey, extra?: { surveyAt?: string }) => void; onScm: (id: string, ev: ScmEvent) => void;
   onRevise: (id: string, cats: Cat[]) => void;
   onCancel: (id: string, reason: string) => void; toast: (m: string) => void;
@@ -35,8 +52,12 @@ function JobBody({ job, task, onComplete, onRevise, onScm, onCancel, toast }: {
   const [reason, setReason] = useState("");
   const packets = packetsOf(job);
   const dep = depositOf(job);
+  const feeAt = job.work === "survey" ? job.done.survey_fee : job.done.deposit;
   const finished = isFinished(job);
   const closed = !!job.done.close;
+  const [tab, setTab] = useState<"info" | "chat" | "pay" | "account">("info");
+  const guide = useGuideOn();
+  const gb = guide ? oppGuide(job) : null;
 
   return (
     <>
@@ -45,7 +66,9 @@ function JobBody({ job, task, onComplete, onRevise, onScm, onCancel, toast }: {
           <span className={cn("rounded-full px-3 py-1 text-[11.5px] font-bold", job.segment === "hbd" ? "bg-violet-100 text-violet-700" : "bg-slate-100 text-slate-600")}>{SEGMENT_LABEL[job.segment]}</span>
           <span className="rounded-full bg-indigo-50 px-3 py-1 text-[11.5px] font-bold text-indigo-700">{WORK_LABEL[job.work]}</span>
           <span className="rounded-full bg-amber-50 px-3 py-1 text-[11.5px] font-bold text-amber-800">{MODEL_LABEL[job.model]}</span>
-          <span className="ml-auto text-[20px] font-bold tracking-tight text-indigo-700">{baht(job.value)}</span>
+          {usesRoomEstimate(job) && <span className="rounded-full bg-fuchsia-50 px-3 py-1 text-[11.5px] font-bold text-fuchsia-700">ห้องแบบทำประมาณการ</span>}
+          <button onClick={() => onOpenChat(job.phone, job.opsId)} className="ml-auto inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-[12px] font-semibold text-[#06a047] hover:bg-emerald-50"><Icon name="chat" style={{ fontSize: 17 }} />เปิดแชท</button>
+          <span className="text-[20px] font-bold tracking-tight text-indigo-700">{valueText(job)}</span>
         </div>
         <p className="mt-2 text-[12px] text-slate-500">
           แผน PT: รับแบบ → ส่งมอบรวม <b className="text-slate-700">{totals.total} วันทำการ</b> · ปิดขาย → ส่งมอบ <b className="text-slate-700">{totals.afterClose} วันทำการ</b>
@@ -54,6 +77,18 @@ function JobBody({ job, task, onComplete, onRevise, onScm, onCancel, toast }: {
         </p>
       </div>
 
+      <JourneyStrip job={job} />
+      <div className="flex gap-1 rounded-xl border border-slate-200 bg-white p-1 text-[12px] font-bold">
+        {([["info", "ข้อมูลงาน"], ["pay", "การเงิน"], ["chat", "แชท"], ["account", "Account"]] as const).map(([k, lb]) => (
+          <button key={k} onClick={() => setTab(k)} className={cn("flex-1 rounded-lg px-3 py-1.5 transition", tab === k ? "bg-indigo-600 text-white" : "text-slate-500 hover:text-indigo-600")}>{lb}</button>
+        ))}
+      </div>
+      {tab === "info" && (
+        <>
+      {job.model === "gt" && job.estimateBy === "room" && !job.done.estimate_room && <GtEstimatePanel job={job} onPatchJob={onPatchJob} toast={toast} />}
+      {usesRoomEstimate(job) && job.done.estimate_room && <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[12px]"><Icon name="task_alt" className="!text-[17px] text-emerald-600" /><span className="flex-1 text-slate-600">ห้องแบบส่งผลประมาณการแล้ว (แปลน + BOQ + แรงงาน)</span><RsdButton job={job} /></div>}
+      {job.model === "gt" && job.estimateBy === "room" && job.done.estimate_room && !job.cancelReason && <StoreLoopPanel job={job} onPatchJob={onPatchJob} toast={toast} />}
+      {job.work !== "survey" && !job.cancelReason && (job.model !== "gt" || job.estimateBy !== "room" || job.done.estimate_room || job.estimatePo) && <QuoteBuilder job={job} onPatchJob={onPatchJob} toast={toast} />}
       {task && (
         <div className="rounded-2xl border border-violet-200 bg-gradient-to-br from-violet-50 to-indigo-50 p-4">
           <div className="mb-1 flex items-center gap-1.5 text-[12px] font-bold text-violet-700"><Icon name="auto_awesome" style={{ fontSize: 16 }} />น้องเลขาแนะนำ</div>
@@ -71,7 +106,9 @@ function JobBody({ job, task, onComplete, onRevise, onScm, onCancel, toast }: {
         </div>
       )}
 
-      <div className={cn(glass, "p-4")}>
+      {gb && <NextBanner b={gb} scripts={oppScripts(job)} onCta={(t) => t.startsWith("id:") && scrollToId(t.slice(3))} toast={toast} />}
+
+      <div id="job-steps" className={cn(glass, "p-4", gb && "ring-2 ring-indigo-300")}>
         <div className="mb-3 flex items-center justify-between">
           <h3 className="text-[13px] font-bold text-slate-900">ขั้นตอนตาม Project Timeline</h3>
           <span className="text-[11px] text-slate-400">{steps.filter((s) => job.done[s.key]).length}/{steps.length} ขั้น</span>
@@ -79,22 +116,28 @@ function JobBody({ job, task, onComplete, onRevise, onScm, onCancel, toast }: {
         <ol className="space-y-0">
           {steps.map((s, i) => (
             <StepRow key={s.key} s={s} job={job} last={i === steps.length - 1} isCur={cur?.key === s.key}
-              surveyAt={surveyAt} setSurveyAt={setSurveyAt} onComplete={onComplete} onScm={onScm} toast={toast} />
+              surveyAt={surveyAt} setSurveyAt={setSurveyAt} onComplete={onComplete} onScm={onScm} onPatchJob={onPatchJob} onSendLine={onSendLine} toast={toast} />
           ))}
         </ol>
       </div>
 
-      <TakeoffCard job={job} onRevise={onRevise} />
+      {job.done.close && <CsatCard job={job} onPatch={onPatchJob} toast={toast} />}
+
+      {job.work !== "survey" && <IntakeCard job={job} onEdit={() => onEditIntake(job.id)} />}
+      {job.surveyReport && <SurveyReportCard r={job.surveyReport} />}
+
+      {job.work !== "survey" && <TakeoffCard job={job} onRevise={onRevise} />}
 
       <div className="grid gap-4 md:grid-cols-2">
         <div className={cn(glass, "p-4")}>
           <h3 className="mb-1 text-[13px] font-bold text-slate-900">ใบเสนอราคาและการเงิน</h3>
-          <KV k="ใบเสนอราคาจากแบบ" v={job.done.quote1 ? `ส่งแล้ว ${dateTh(job.done.quote1)} · ${baht(job.quote1Value ?? job.value)}` : "ยังไม่ส่ง"} />
-          {hasDeposit(job) && <KV k="ใบเสนอราคาหลังสำรวจ" v={job.done.quote2 ? `ส่งแล้ว ${dateTh(job.done.quote2)} · ${baht(job.value)}` : !job.done.survey ? "รอรายงานสำรวจจาก KIM" : job.work !== "roof" && !job.done.truss_design ? "รอแบบทรัส + Cutting List จากห้องแบบ" : "พร้อมทำใบเสนอราคา"} />}
-          {hasDeposit(job) && <KV k="หักส่วนลดค่าเตรียมการ (มัดจำที่ชำระแล้ว)" v={<span className={job.done.deposit ? "text-rose-600" : "text-slate-400"}>{job.done.deposit ? `−${baht(dep)}` : `จะหักเมื่อรับมัดจำ ${baht(dep)}`} · ยอดส่วนที่เหลือ {baht(job.value - dep)}</span>} />}
-          {hasDeposit(job) && <KV k={depositLabel(job)} v={<span className={job.done.deposit ? "text-emerald-700" : "text-amber-700"}>{baht(dep)} · {job.done.deposit ? `รับแล้ว ${dateTh(job.done.deposit)}` : "ยังไม่ได้รับ"}</span>} />}
-          <KV k="เก็บครบ 100%" v={<span className={closed ? "text-emerald-700" : "text-slate-800"}>{baht(job.value)} · {closed ? `ครบ ${dateTh(job.done.close)}` : `คงเหลือ ${baht(job.value - dep)}`}</span>} />
+          {job.work !== "survey" && <KV k="ใบเสนอราคาจากแบบ" v={job.done.quote1 ? `ส่งแล้ว ${dateTh(job.done.quote1)} · ${baht(job.quote1Value ?? job.value)}` : "ยังไม่ส่ง"} />}
+          {hasDeposit(job) && <KV k="ใบเสนอราคาหลังสำรวจ" v={job.done.quote2 ? `ส่งแล้ว ${dateTh(job.done.quote2)} · ${baht(job.value)}` : !job.done.survey ? (job.work === "survey" ? "รอรายงานสำรวจจากทีมสำรวจ" : "รอรายงานสำรวจจาก KIM") : job.work !== "roof" && job.work !== "survey" && !job.done.truss_design ? "รอแบบทรัส + Cutting List จากห้องแบบ" : "พร้อมทำใบเสนอราคา"} />}
+          {hasDeposit(job) && <KV k={job.work === "survey" ? "หักค่าสำรวจออกจากค่าติดตั้ง" : "หักส่วนลดค่าเตรียมการ (มัดจำที่ชำระแล้ว)"} v={<span className={feeAt ? "text-rose-600" : "text-slate-400"}>{feeAt ? `−${baht(dep)}` : `จะหักเมื่อรับมัดจำ ${baht(dep)}`} {job.value > 0 ? ` · ยอดส่วนที่เหลือ ${baht(job.value - dep)}` : " · รอใบเสนอราคา"}</span>} />}
+          {hasDeposit(job) && <KV k={depositLabel(job)} v={<span className={feeAt ? "text-emerald-700" : "text-amber-700"}>{baht(dep)} · {feeAt ? `รับแล้ว ${dateTh(feeAt)}` : "ยังไม่ได้รับ"}</span>} />}
+          <KV k="ยอดรวม" v={<span className={closed ? "text-emerald-700" : "text-slate-800"}>{baht(job.value)} · {closed ? `ปิดขาย ${dateTh(job.done.close)}` : (job.value > 0 ? `คงเหลือ ${baht(job.value - dep)}` : "รอใบเสนอราคา")}</span>} />
           {job.surveyAt && <KV k="วันนัดสำรวจ" v={<span className={isToday(job.surveyAt) ? "text-cyan-700" : ""}>{dtTh(job.surveyAt)}{isToday(job.surveyAt) ? " (วันนี้)" : ""}</span>} />}
+          {job.scope && <KV k="งาน" v={job.scope} />}
           <KV k="ผู้ดูแล" v={job.owner} />
           <KV k="เบอร์ลูกค้า" v={job.phone} />
         </div>
@@ -103,9 +146,9 @@ function JobBody({ job, task, onComplete, onRevise, onScm, onCancel, toast }: {
             <h3 className="text-[13px] font-bold text-slate-900">สถานะสินค้า (จาก SCM)</h3>
             <PartyBadge party="SCM" />
           </div>
-          {!job.done.deposit && !closed ? <p className="py-3 text-[12px] text-slate-400">SCM จะได้รับรายการจองสินค้าเมื่อรับมัดจำ{job.segment === "hbd" ? " (งาน HBD ส่งใบเสนอราคาให้ SCM ตอนปิดขาย)" : ""}</p> : (
+          {!feeAt && !closed ? <p className="py-3 text-[12px] text-slate-400">SCM จะได้รับรายการจองสินค้าเมื่อรับมัดจำ{job.segment === "hbd" ? " (งาน HBD ส่งใบเสนอราคาให้ SCM ตอนปิดขาย)" : ""}</p> : (
             <>
-              <KV k="รายการจองสินค้า" v={job.done.deposit ? `ส่งแล้ว ${dateTh(job.done.deposit)}` : "ไม่มี (ปิดขายจากแบบ)"} />
+              <KV k="รายการจองสินค้า" v={feeAt ? `ส่งแล้ว ${dateTh(feeAt)}` : "ไม่มี (ปิดขายจากแบบ)"} />
               <KV k="ใบเสนอราคาฉบับแก้ไข" v={closed ? `ส่งแล้ว ${dateTh(job.done.close)}` : "รอปิดขาย"} />
               <KV k="สั่งซื้อโรงงาน" v={job.scm.ordered ? `สั่งแล้ว ${dateTh(job.scm.ordered)}` : closed ? <span className="text-amber-700">รอ SCM Map และสั่งซื้อ</span> : "-"} />
               <KV k="สินค้าครบ (คาด)" v={job.scm.readyEta ? dateTh(job.scm.readyEta) : "-"} />
@@ -156,6 +199,34 @@ function JobBody({ job, task, onComplete, onRevise, onScm, onCancel, toast }: {
             </>
           )}
         </div>
+      )}
+        </>
+      )}
+
+      {tab === "pay" && <PaymentsTab job={job} onPatchJob={onPatchJob} onSendLine={onSendLine} toast={toast} />}
+
+      {tab === "chat" && (
+        <div className={cn(glass, "p-5 text-center")}>
+          <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-emerald-100 text-[#06a047]"><Icon name="chat" style={{ fontSize: 26 }} /></span>
+          <p className="mt-2 text-[13px] font-bold text-slate-900">แชท LINE OA กับ {job.customer}</p>
+          <p className="mx-auto mt-1 max-w-sm text-[12px] text-slate-500">ห้องแชทเป็นของลูกค้าคนเดียวกัน ข้อความถูกติดแท็กด้วยเลขงาน {job.opsId} เปิดแล้วจะกรองเฉพาะงานนี้ให้</p>
+          <button onClick={() => onOpenChat(job.phone, job.opsId)} className={cn(btnPrimary, "mt-3")}><Icon name="chat" style={{ fontSize: 18 }} />เปิดแชทของงานนี้</button>
+        </div>
+      )}
+
+      {tab === "account" && (
+        <>
+          <div className={cn(glass, "p-4")}>
+            <h3 className="mb-1 text-[13px] font-bold text-slate-900">ลูกค้า (Account)</h3>
+            <KV k="ชื่อ" v={job.customer} />
+            <KV k="เบอร์" v={job.phone} />
+            <KV k="จังหวัด" v={job.province} />
+            <KV k="ร้านที่รับงาน" v={job.store ?? "-"} />
+            <KV k="ผู้ดูแล" v={job.owner} />
+            <KV k="มูลค่างานนี้" v={valueText(job)} />
+          </div>
+          {job.done.close ? <CsatCard job={job} onPatch={onPatchJob} toast={toast} /> : <p className="rounded-2xl border border-dashed border-slate-200 p-4 text-center text-[12px] text-slate-400">แบบประเมิน CSAT และสิทธิ์พิเศษของลูกค้าจะขึ้นหลังปิดขาย</p>}
+        </>
       )}
     </>
   );
@@ -229,7 +300,8 @@ function TakeoffCard({ job, onRevise }: { job: Job; onRevise: (id: string, cats:
   );
 }
 
-function StepRow({ s, job, last, isCur, surveyAt, setSurveyAt, onComplete, onScm, toast }: {
+function StepRow({ s, job, last, isCur, surveyAt, setSurveyAt, onComplete, onScm, onPatchJob, onSendLine, toast }: {
+  onPatchJob: (id: string, fn: (j: Job) => Job) => void; onSendLine: SendLine;
   s: StepDef; job: Job; last: boolean; isCur: boolean; surveyAt: string; setSurveyAt: (v: string) => void;
   onComplete: (id: string, key: StepKey, extra?: { surveyAt?: string }) => void; onScm: (id: string, ev: ScmEvent) => void; toast: (m: string) => void;
 }) {
@@ -238,6 +310,18 @@ function StepRow({ s, job, last, isCur, surveyAt, setSurveyAt, onComplete, onScm
   const late = isCur ? lateWd(due) : 0;
   const owner = PARTY[s.owner];
   const outs = s.sends.filter((x) => x.at === "done");
+  const [handoff, setHandoff] = useState(false);
+  const [siteContact, setSiteContact] = useState("");
+  const [startWish, setStartWish] = useState("ภายใน 15 วัน");
+  const [caution, setCaution] = useState("");
+  const [mapOk, setMapOk] = useState(true);
+  const allSteps = stepsOf(job);
+  const stepIdx = allSteps.findIndex((x) => x.key === s.key);
+  const curStep = currentStep(job);
+  const prevIsCur = stepIdx > 0 && allSteps[stepIdx - 1].key === curStep?.key;
+  const gateIt = !done ? heldBy(job, s.key) : null;
+  const held = isCur && !!gateIt;
+  const showPlan = isCur && (s.key === "quote2" || s.key === "close" || (s.key === "quote1" && job.segment === "hbd"));
   return (
     <li className="relative flex gap-3 pb-4 last:pb-0">
       {!last && <span className={cn("absolute left-[15px] top-8 h-[calc(100%-18px)] w-0.5", done ? "bg-emerald-400" : "bg-slate-200")} />}
@@ -254,6 +338,8 @@ function StepRow({ s, job, last, isCur, surveyAt, setSurveyAt, onComplete, onScm
           {done && new Date(done).getTime() > new Date(due).getTime() + 86400e3 ? <span className="ml-1 text-amber-600">(ช้ากว่าแผน)</span> : null}
         </div>
         {isCur && <p className="mt-1 text-[11.5px] leading-relaxed text-slate-500">{s.hint}</p>}
+        {showPlan && <div className="mt-2"><PlanEditor job={job} onPatchJob={onPatchJob} onSendLine={onSendLine} toast={toast} /></div>}
+        {gateIt && (isCur || prevIsCur) && <GatePanel job={job} step={s} it={gateIt} held={held} onComplete={onComplete} onPatchJob={onPatchJob} onSendLine={onSendLine} toast={toast} />}
 
         {isCur && s.owner === "SE" && (
           <div className="mt-2 space-y-2 rounded-xl border border-indigo-100 bg-indigo-50/50 p-3">
@@ -271,106 +357,51 @@ function StepRow({ s, job, last, isCur, surveyAt, setSurveyAt, onComplete, onScm
                 </ul>
               </div>
             )}
-            <button
-              onClick={() => { onComplete(job.id, s.key, s.key === "deposit" ? { surveyAt: new Date(`${surveyAt}:00+07:00`).toISOString() } : undefined); toast(outs.length ? `บันทึกแล้ว และส่งข้อมูลให้ ${outs.map((o) => PARTY[o.party].label).join(" + ")}` : `บันทึก "${s.label}" แล้ว`); }}
-              className={btnPrimary}>
-              <Icon name="task_alt" style={{ fontSize: 18 }} />{s.key === "deposit" ? "รับมัดจำ + ล็อกคิวสำรวจ" : s.key === "close" ? "บันทึกรับเงินครบ 100%" : `ทำเสร็จ: ${s.label}`}
-            </button>
+            {isPayStep(job, s.key) ? (
+              <PayStepPanel job={job} s={s} surveyAt={surveyAt} onComplete={onComplete} onPatchJob={onPatchJob} onSendLine={onSendLine} onConfirmClose={() => setHandoff(true)} toast={toast} />
+            ) : (
+              <button
+                onClick={() => { if (s.key === "close") { setHandoff(true); return; } onComplete(job.id, s.key, s.key === "deposit" ? { surveyAt: new Date(`${surveyAt}:00+07:00`).toISOString() } : undefined); toast(outs.length ? `บันทึกแล้ว และส่งข้อมูลให้ ${outs.map((o) => PARTY[o.party].label).join(" + ")}` : `บันทึก "${s.label}" แล้ว`); }}
+                className={btnPrimary}>
+                <Icon name="task_alt" style={{ fontSize: 18 }} />{s.key === "survey_fee" ? "รับค่าสำรวจ (ปิดสำรวจ)" : s.key === "deposit" ? (job.work === "survey" ? "ล็อกคิว + ส่งงานให้ทีมสำรวจ" : "รับมัดจำ + ล็อกคิวสำรวจ") : s.key === "close" ? "บันทึกรับเงินครบ 100%" : `ทำเสร็จ: ${s.label}`}
+              </button>
+              )}
           </div>
+        )}
+
+        {handoff && createPortal(
+          <div className="fixed inset-0 z-[70] grid place-items-center bg-slate-900/40 p-4 backdrop-blur-sm" onClick={() => setHandoff(false)}>
+            <div className="max-h-[92vh] w-full max-w-lg space-y-3 overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+              <div className="flex items-center gap-2"><span className="grid h-9 w-9 place-items-center rounded-xl bg-emerald-100 text-emerald-600"><Icon name="verified" /></span><div><p className="text-[14px] font-bold text-slate-900">ยืนยันปิดขาย และส่งต่อให้งานหลังขาย</p><p className="text-[11px] text-slate-400">{job.id} · {job.customer}</p></div></div>
+              <p className="text-[12px] text-slate-500">ตรวจข้อมูลที่ KIM และ SCM ต้องใช้ ถ้าขาดจะต้องโทรถามลูกค้าซ้ำ</p>
+              <ul className="space-y-1.5 text-[12px]">
+                <li className="flex gap-2 rounded-xl border border-slate-200 p-2.5"><Icon name="check_circle" className="text-emerald-500" /><span><b>ชำระงวดแรก ({planOf(job).items[0].pct}%)</b><br />{baht(instNet(job, 1))} · ที่เหลือชำระอีก {planOf(job).items.length - 1} งวด ก่อนส่งของและก่อนติดตั้ง</span></li>
+                <li className="flex gap-2 rounded-xl border border-slate-200 p-2.5"><Icon name="check_circle" className="text-emerald-500" /><span><b>ใบเสนอราคาฉบับแก้ไข</b><br />ส่งให้ SCM เพื่อ Map สินค้าและสั่งโรงงาน</span></li>
+                <li className="flex items-center gap-2 rounded-xl border border-slate-200 p-2.5"><Icon name={mapOk ? "check_circle" : "error"} className={mapOk ? "text-emerald-500" : "text-amber-500"} /><span className="flex-1"><b>ที่อยู่และ Location หน้างาน</b><br />{job.province} · แนบ Google Maps แล้ว</span><label className="flex items-center gap-1 text-[11px] text-slate-500"><input type="checkbox" checked={mapOk} onChange={(e) => setMapOk(e.target.checked)} />ครบ</label></li>
+              </ul>
+              <label className={cn("block rounded-xl border p-2.5", siteContact.trim() ? "border-slate-200" : "border-amber-300 bg-amber-50")}><span className="text-[11px] font-semibold text-slate-500">ผู้ติดต่อหน้างาน (ชื่อ + เบอร์)</span><input value={siteContact} onChange={(e) => setSiteContact(e.target.value)} placeholder="เช่น คุณสมชาย 081-234-5678" className={cn(inputCls, "mt-1")} /></label>
+              <label className="block rounded-xl border border-slate-200 p-2.5"><span className="text-[11px] font-semibold text-slate-500">วันที่ลูกค้าอยากให้เริ่มงาน</span><input value={startWish} onChange={(e) => setStartWish(e.target.value)} className={cn(inputCls, "mt-1")} /></label>
+              <label className="block rounded-xl border border-slate-200 p-2.5"><span className="text-[11px] font-semibold text-slate-500">ข้อควรระวังหน้างาน (ไม่บังคับ)</span><input value={caution} onChange={(e) => setCaution(e.target.value)} placeholder="เช่น ทางเข้าแคบ รถบรรทุกใหญ่เข้าไม่ได้" className={cn(inputCls, "mt-1")} /></label>
+              <div className="rounded-xl bg-emerald-50 p-3 text-[11.5px] text-emerald-800">เมื่อกดยืนยัน ระบบจะ:<ul className="mt-1 list-disc space-y-0.5 pl-4"><li>เปลี่ยน Opp เป็น Won และนับยอดขาย</li><li>ส่งข้อมูลให้ KIM และ SCM แล้วสร้างงานในหน้า &ldquo;งานหลังขาย&rdquo;</li><li>ส่งแบบประเมิน CSAT รอบ 1 ให้ลูกค้าทาง LINE OA</li></ul></div>
+              <div className="flex justify-end gap-2">
+                <button onClick={() => setHandoff(false)} className={btnGhost}>ยกเลิก</button>
+                <button onClick={() => { setHandoff(false); onComplete(job.id, s.key); toast(`ปิดขายแล้ว ส่งต่อ KIM + SCM · ดูต่อที่เมนู "งานหลังขาย"${siteContact.trim() ? "" : " (ยังไม่มีผู้ติดต่อหน้างาน)"}`); }} className={btnPrimary}>ยืนยันปิดขาย{siteContact.trim() ? "" : " (ขาดข้อมูล 1 ข้อ)"}</button>
+              </div>
+            </div>
+          </div>,
+          document.body,
         )}
 
         {isCur && s.owner !== "SE" && (
           <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3">
-            <span className="text-[11.5px] text-slate-600">รอ <b>{owner.label}</b> ส่ง &quot;{s.result}&quot; กลับมา</span>
-            <button onClick={() => { onComplete(job.id, s.key); toast(`${owner.label} ส่ง "${s.result}" กลับมาแล้ว (จำลอง)`); }} className={cn(btnGhost, "!px-3 !py-1.5 !text-[11.5px]")}>จำลอง: {owner.label}ส่งข้อมูลกลับ</button>
-            {s.key === "deliver" && job.done.close && !job.scm.ordered && <button onClick={() => { onScm(job.id, "ordered"); toast("SCM แจ้งสั่งซื้อโรงงานแล้ว (จำลอง)"); }} className={cn(btnGhost, "!px-3 !py-1.5 !text-[11.5px]")}>จำลอง: SCM สั่งซื้อแล้ว</button>}
+            {held
+              ? <span className="text-[11.5px] font-semibold text-rose-700"><Icon name="lock" className="!text-[15px] align-middle" /> {owner.label} ถูกระงับ ปุ่มจำลองปิดไว้จนกว่าลูกค้าจะชำระงวดที่ถึงกำหนด</span>
+              : <span className="text-[11.5px] text-slate-600">รอ <b>{owner.label}</b> ส่ง &quot;{s.result}&quot; กลับมา</span>}
+            <button disabled={held} onClick={() => { onComplete(job.id, s.key); toast(`${owner.label} ส่ง "${s.result}" กลับมาแล้ว (จำลอง)`); }} className={cn(btnGhost, "!px-3 !py-1.5 !text-[11.5px] disabled:cursor-not-allowed disabled:opacity-40")}>จำลอง: {owner.label}ส่งข้อมูลกลับ</button>
+            {(s.key === "deliver" || s.key === "deliver_frame") && job.done.close && !job.scm.ordered && <button onClick={() => { onScm(job.id, "ordered"); toast("SCM แจ้งสั่งซื้อโรงงานแล้ว (จำลอง)"); }} className={cn(btnGhost, "!px-3 !py-1.5 !text-[11.5px]")}>จำลอง: SCM สั่งซื้อแล้ว</button>}
           </div>
         )}
       </div>
     </li>
-  );
-}
-
-/* ---------------- เปิด Opp ใหม่ ---------------- */
-export interface NewJobInput { customer: string; phone: string; province: string; segment: Segment; work: Work; model: Model; value: number; owner: string; leadId?: string }
-export function NewJobDrawer({ open, lead, onClose, onCreate }: { open: boolean; lead: Lead | null; onClose: () => void; onCreate: (i: NewJobInput) => void }) {
-  return (
-    <Drawer open={open} onClose={onClose} title="เปิด Opp ใหม่" subtitle={lead ? `จาก Lead ${lead.id}` : "กรอกข้อมูลลูกค้าและประเภทงาน"}>
-      {open && <NewJobBody key={lead?.id ?? "blank"} lead={lead} onCreate={onCreate} onClose={onClose} />}
-    </Drawer>
-  );
-}
-function NewJobBody({ lead, onCreate, onClose }: { lead: Lead | null; onCreate: (i: NewJobInput) => void; onClose: () => void }) {
-  const [f, setF] = useState({ customer: lead?.name ?? "", phone: lead?.phone ?? "", province: lead?.province ?? "", value: "", owner: OWNERS[0] });
-  const [segment, setSegment] = useState<Segment>("general");
-  const [model, setModel] = useState<Model>("he");
-  const [work, setWork] = useState<Work>(/ทรัส|อะเส/.test(lead?.interest ?? "") ? (/อะเส/.test(lead?.interest ?? "") ? "ase" : "truss") : "roof");
-  const set = (k: keyof typeof f, v: string) => setF((s) => ({ ...s, [k]: v }));
-  const value = parseFloat(f.value.replace(/,/g, "")) || 0;
-  const ok = f.customer.trim() && f.phone.trim() && f.province.trim() && value > 0;
-  const tpl = template(segment, work);
-  const t = planTotals(tpl);
-  const needsRoom = tpl.some((s) => s.owner === "ROOM");
-
-  return (
-    <>
-      {lead && <div className="flex items-center gap-2 rounded-2xl bg-emerald-50 px-4 py-3 text-[12.5px] font-medium text-emerald-800"><Icon name="check_circle" style={{ fontSize: 18 }} />ดึงข้อมูลจาก Lead มาให้แล้ว{lead.interest ? ` · "${lead.interest}"` : ""}</div>}
-      {lead && lead.product !== "Roof Install" && <div className="rounded-2xl bg-amber-50 px-4 py-3 text-[12px] text-amber-800">Flow ที่รองรับในตัวอย่างนี้คือ Roof Installation (Project Timeline 01/08/2026) เท่านั้น</div>}
-      <div className={cn(glass, "space-y-3 p-4")}>
-        <h3 className="text-[13px] font-bold text-slate-900">ข้อมูลลูกค้า</h3>
-        <Field label="ชื่อ-สกุล *"><input value={f.customer} onChange={(e) => set("customer", e.target.value)} className={inputCls} /></Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="เบอร์ติดต่อ *"><input value={f.phone} onChange={(e) => set("phone", e.target.value)} className={inputCls} /></Field>
-          <Field label="จังหวัดหน้างาน *"><input value={f.province} onChange={(e) => set("province", e.target.value)} className={inputCls} /></Field>
-        </div>
-      </div>
-      <div className={cn(glass, "space-y-3 p-4")}>
-        <h3 className="text-[13px] font-bold text-slate-900">กลุ่มลูกค้า</h3>
-        <div className="grid grid-cols-2 gap-2">
-          {(["general", "hbd"] as const).map((s) => (
-            <button key={s} onClick={() => setSegment(s)} className={cn("rounded-xl border p-3 text-left transition", segment === s ? "border-indigo-500 bg-indigo-50 ring-2 ring-indigo-100" : "border-slate-200 bg-white hover:border-indigo-300")}>
-              <div className="text-[12.5px] font-bold text-slate-900">{s === "general" ? "ลูกค้าทั่วไป" : "HBD Focus"}</div>
-              <div className="text-[11px] text-slate-500">{s === "general" ? "มัดจำ → สำรวจ → เสนอราคาหลังสำรวจ → ปิดขาย" : "ปิดขายจากแบบ ไม่มีมัดจำ/สำรวจ"}</div>
-            </button>
-          ))}
-        </div>
-        <h3 className="pt-1 text-[13px] font-bold text-slate-900">โมเดล</h3>
-        <div className="grid grid-cols-2 gap-2">
-          {(["he", "scg"] as const).map((m) => (
-            <button key={m} onClick={() => setModel(m)} className={cn("rounded-xl border p-3 text-left transition", model === m ? "border-indigo-500 bg-indigo-50 ring-2 ring-indigo-100" : "border-slate-200 bg-white hover:border-indigo-300")}>
-              <div className="text-[12.5px] font-bold text-slate-900">{MODEL_LABEL[m]}</div>
-              <div className="text-[11px] text-slate-500">{m === "he" ? `มัดจำ ${DEPOSIT_PCT}% ของราคา` : `มัดจำคงที่ ฿${DEPOSIT_SCG.toLocaleString("en-US")}`}</div>
-            </button>
-          ))}
-        </div>
-        <h3 className="pt-1 text-[13px] font-bold text-slate-900">ประเภทงาน</h3>
-        <div className="space-y-2">
-          {(["roof", "truss", "ase"] as const).map((w) => {
-            const tt = planTotals(template(segment, w));
-            return (
-              <button key={w} onClick={() => setWork(w)} className={cn("flex w-full items-center justify-between rounded-xl border p-3 text-left transition", work === w ? "border-indigo-500 bg-indigo-50 ring-2 ring-indigo-100" : "border-slate-200 bg-white hover:border-indigo-300")}>
-                <span className="text-[12.5px] font-bold text-slate-900">{WORK_LABEL[w]}</span>
-                <span className="text-[11px] text-slate-500">รวม {tt.total} วัน · หลังปิดขาย {tt.afterClose} วัน</span>
-              </button>
-            );
-          })}
-        </div>
-        <div className="rounded-xl bg-slate-50 p-3 text-[11.5px] leading-relaxed text-slate-600">
-          <b className="text-slate-700">ลำดับขั้นตอน ({t.total} วันทำการ):</b> {tpl.map((s) => s.label.replace(/ \(.*\)/, "")).join(" → ")}
-          {needsRoom && <div className="mt-1 text-fuchsia-700">งานนี้ต้องส่งข้อมูลให้ห้องแบบ (ขีดแนวอะเส / แบบทรัส) ก่อนเสนอราคา</div>}
-        </div>
-      </div>
-      <div className={cn(glass, "space-y-3 p-4")}>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="มูลค่าประมาณการ (บาท) *"><input inputMode="numeric" value={f.value} onChange={(e) => set("value", e.target.value.replace(/[^\d]/g, "").replace(/\B(?=(\d{3})+(?!\d))/g, ","))} placeholder="เช่น 250,000" className={cn(inputCls, "text-right tabular-nums")} /></Field>
-          <Field label="ผู้ดูแล"><select value={f.owner} onChange={(e) => set("owner", e.target.value)} className={inputCls}>{OWNERS.map((p) => <option key={p}>{p}</option>)}</select></Field>
-        </div>
-        {value > 0 && segment === "general" && <p className="text-[12px] text-slate-500">{model === "scg" ? "มัดจำคงที่ SCG Home" : "มัดจำ 30% (Housing Expert)"} = <b className="text-slate-800">{baht(model === "scg" ? DEPOSIT_SCG : Math.round(value * 0.3))}</b></p>}
-      </div>
-      <div className="flex justify-end gap-2 pb-2">
-        <button onClick={onClose} className={btnGhost}>ยกเลิก</button>
-        <button disabled={!ok} onClick={() => onCreate({ customer: f.customer, phone: f.phone, province: f.province, segment, work, model, value, owner: f.owner, leadId: lead?.id })} className={btnPrimary}><Icon name="rocket_launch" style={{ fontSize: 18 }} />เปิด Opp</button>
-      </div>
-    </>
   );
 }
