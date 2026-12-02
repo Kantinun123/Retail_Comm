@@ -39,7 +39,10 @@ export function CustomerTimelineScreen() {
   // ตัวกรองโมเดล / ภาค / ร้าน / ผู้ดูแล (จำไว้ใน URL เพื่อแชร์ลิงก์มุมมองเดียวกันได้)
   const [sel, setSel] = useState<TlSel>(() => ({ model: sp.get("model") ?? "", region: sp.get("region") ?? "", store: sp.get("store") ?? "", sup: sp.get("sup") ?? "" }));
   const [filterOpts, setFilterOpts] = useState<TlFilters | null>(null);
-  const key = `${group ?? ""}|${q}|${next ?? ""}|${mine}|${late}|${sel.model}|${sel.region}|${sel.store}|${sel.sup}`;
+  // Admin / หัวหน้า Area ที่เปิด "ดูในฐานะ" ร้านค้า/พนักงาน หรือ Area ที่เปิดดูรายร้าน -> ล็อกที่ร้านนั้น ซ่อนตัวกรองร้านอื่น (เหมือนที่ร้านค้านั้นเห็น)
+  const lockedStore = session ? ((session.adminViewMode !== "admin" ? session.adminViewDealer : session.areaViewDealer) ?? null) : null;
+  const selEff: TlSel = lockedStore ? { ...EMPTY_SEL, store: lockedStore } : sel;
+  const key = `${group ?? ""}|${q}|${next ?? ""}|${mine}|${late}|${selEff.model}|${selEff.region}|${selEff.store}|${selEff.sup}`;
   useEffect(() => {
     const u = new URL(window.location.href);
     (Object.keys(EMPTY_SEL) as (keyof TlSel)[]).forEach((k) => (sel[k] ? u.searchParams.set(k, sel[k]) : u.searchParams.delete(k)));
@@ -48,7 +51,7 @@ export function CustomerTimelineScreen() {
   useEffect(() => {
     if (!ready || !session) return;
     let cancelled = false;
-    fetchTimeline({ group, q, next, mine, late, page, ...sel }).then((r) => {
+    fetchTimeline({ group, q, next, mine, late, page, ...selEff }).then((r) => {
       if (cancelled) return;
       if (r.ok && r.filters) setFilterOpts(r.filters);
       if (!r.ok) { setData({ key, t: null, error: r.status === 401 ? "ต้องเข้าสู่ระบบด้วยบัญชีจริงจึงจะใช้งานได้" : r.status === 403 ? "ไม่มีสิทธิ์ดูข้อมูลนี้" : r.error, jobs: [] }); return; }
@@ -81,7 +84,7 @@ export function CustomerTimelineScreen() {
           <input value={input} onChange={(e) => setInput(e.target.value)} onBlur={() => { if (input.trim() !== q) { setQ(input.trim()); reset(); } }} placeholder="ค้นชื่อลูกค้า / เลขงาน (RD… / Q…) / เลข Opp / ร้าน / พนักงาน — ค้นทุกกลุ่ม" className="w-full rounded-xl border border-slate-200 bg-white pl-9 pr-20 py-2.5 text-[13px]" />
           <button type="submit" className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-lg bg-slate-900 px-3 py-1.5 text-[11.5px] font-bold text-white">ค้นหา</button>
         </form>
-        <TimelineFilters filters={filterOpts} sel={sel} onChange={changeSel} />
+        {!lockedStore && <TimelineFilters filters={filterOpts} sel={sel} onChange={changeSel} />}
         {/* แท็บกลุ่ม Solution */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
           {[{ key: null, label: "ทุกกลุ่ม", icon: "apps", desc: "รวมทุก Solution" }, ...TL_GROUPS].map((g) => (
