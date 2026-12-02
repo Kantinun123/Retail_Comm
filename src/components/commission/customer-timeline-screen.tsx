@@ -187,7 +187,7 @@ function TimelineSheet({ j, onClose }: { j: TlJob; onClose: () => void }) {
                   <ul className="mt-1 flex flex-wrap gap-1">
                     {st.files.map((f, k) => {
                       const href = f.src === "rudy" ? (j.rudyProjectId ? rudyProjectUrl(j.rudyProjectId) : null) : f.url ?? null;
-                      const body = <><Icon name="description" style={{ fontSize: 13 }} />{f.type}{f.at ? ` · ${dTh(f.at).split(" ").slice(0, 2).join(" ")}` : ""}<span className={cn("ml-0.5 rounded px-1 text-[9px] font-bold", f.src === "rudy" ? "bg-red-50 text-[#b21e1e]" : "bg-sky-50 text-sky-700")}>{f.src === "rudy" ? "Rudy" : "Drive"}</span></>;
+                      const body = <><Icon name="description" style={{ fontSize: 13 }} />{f.type}{f.at ? ` · ${dTh(f.at).split(" ").slice(0, 2).join(" ")}` : ""}<span className={cn("ml-0.5 rounded px-1 text-[9px] font-bold", f.src === "rudy" ? "bg-red-50 text-[#b21e1e]" : "bg-sky-50 text-sky-700")}>{f.src === "rudy" ? "Rudy" : f.src === "neo" ? "NEO" : "Drive"}</span></>;
                       return <li key={k}>{href ? <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10.5px] text-slate-700 hover:border-sky-300">{body}</a> : <span className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10.5px] text-slate-700">{body}</span>}</li>;
                     })}
                   </ul>

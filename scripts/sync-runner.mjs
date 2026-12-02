@@ -37,6 +37,7 @@ const F = {
   crm: SP + "RSS  System - PRD_CSD/crm_trn_opportunity.xlsx",
   crmLead: SP + "RSS  System - PRD_CSD/crm_trn_lead.xlsx",
   rudyAll: SP + "RSS  System - PRD_CSD/rudy_project_all.xlsx",
+  neo: SP + "RSS  System - rawdata_neo/NEO Report.xlsx",
   lhsCommHe: SP + "RSS  System - commission/summaryData_HousingExpert_2026.xlsx",
   lhsCommScg: SP + "RSS  System - commission/summaryData_SCGHome_2026.xlsx",
 };
@@ -58,6 +59,7 @@ const JOBS = [
   { id: "design-intake", group: "sharepoint", label: "แบบรับเข้า (CRM)", file: F.crm, args: ["scripts/sync-design-intake.mjs", "--apply", "--file", F.crm] },
   // Timeline ลูกค้า: Rudy (rudy_project_all + win_contract_all + rudy_upload_file) + App Script + Sheet BA + DB — ตรวจการเปลี่ยนจากไฟล์ Rudy
   { id: "customer-timeline", group: "sharepoint", label: "Timeline ลูกค้า", file: F.rudyAll, args: ["scripts/sync-customer-timeline.mjs", "--apply"] },
+  { id: "customer-timeline-neo", group: "sharepoint", label: "Timeline ลูกค้า (ติดตั้ง/ส่งมอบจาก NEO)", file: F.neo, args: ["scripts/sync-customer-timeline.mjs", "--apply"] },
   // ติดตาม Lead Online: crm_trn_lead + category + account + opportunity (เขียนทับพร้อมกันราว 09:03) — ตรวจการเปลี่ยนจากไฟล์ Lead
   { id: "lead-tracking", group: "sharepoint", label: "ติดตาม Lead Online (CRM)", file: F.crmLead, args: ["scripts/sync-lead-tracking.mjs", "--apply"] },
   // ผลประโยชน์พนักงานร้าน (Housing Expert / SCG Home) — ไฟล์สะสมทั้งปี แทนที่ทั้งชุดต่อ kind

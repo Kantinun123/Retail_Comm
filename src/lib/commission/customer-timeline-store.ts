@@ -2,7 +2,7 @@
    3 กลุ่ม Solution: ROOF SERVICE / SMART SOLUTION / Qchang ; ข้อมูลจาก customer_timeline_jobs (scripts/sync-customer-timeline.mjs) */
 
 export type TlGroup = "roof" | "smart" | "qchang";
-export interface TlFile { type: string; at?: string; url?: string; src?: "drive" | "rudy" }
+export interface TlFile { type: string; at?: string; url?: string; src?: "drive" | "rudy" | "neo" }
 export interface TlStep { key: string; at?: string; note?: string; ref?: string; files?: TlFile[]; skip?: boolean; done?: boolean }
 export interface TlJob {
   id: string;
@@ -67,7 +67,8 @@ export const TL_META: Record<string, { label: string; owner: string; src: string
   close: { label: "แจ้งปิดขาย / สถานะ SO", owner: TL_SALES, src: "App Script · Rudy", icon: "handshake", wait: "รอปิดขาย" },
   win: { label: "Win (ยอด Rudy)", owner: "ระบบ Rudy", src: "Rudy", icon: "workspace_premium", wait: "รอ Win ใน Rudy" },
   line: { label: "กลุ่ม Line ลูกค้า", owner: TL_SALES, src: "กลุ่ม Line", icon: "forum", wait: "รอลงทะเบียนกลุ่ม Line" },
-  handover: { label: "ติดตั้ง / ส่งมอบงาน", owner: "KIM / ทีมติดตั้ง", src: "Rudy", icon: "construction", wait: "รอติดตั้ง / ส่งมอบ (Rudy)" },
+  install: { label: "ติดตั้งหน้างาน", owner: "KIM / ทีมติดตั้ง", src: "NEO", icon: "construction", wait: "รอติดตั้ง (NEO)" },
+  handover: { label: "ส่งมอบงาน", owner: "KIM / ทีมติดตั้ง", src: "NEO", icon: "task_alt", wait: "รอส่งมอบงาน (NEO)" },
   contact: { label: "โทรติดต่อลูกค้า", owner: TL_SALES, src: "Rudy", icon: "call", wait: "รอติดต่อลูกค้า" },
   appt: { label: "นัดหมายเข้าสำรวจ", owner: TL_SALES, src: "Rudy", icon: "event", wait: "รอนัดสำรวจ" },
   checkin: { label: "เข้าสำรวจหน้างาน (check-in)", owner: "ทีมสำรวจ", src: "Rudy", icon: "location_on", wait: "รอเข้าสำรวจ" },
