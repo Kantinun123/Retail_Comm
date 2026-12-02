@@ -44,7 +44,7 @@ const HOME_ITEM = {
 const CHAT_ITEM = {
   key: "chat" as NavKey,
   href: "/app/chat",
-  icon: "chat",
+  icon: "@assistant",
   label: "น้องเลขา",
 };
 

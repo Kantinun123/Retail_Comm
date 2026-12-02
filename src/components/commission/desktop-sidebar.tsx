@@ -84,7 +84,7 @@ export function DesktopSidebar() {
         ],
       });
     }
-    if (isDealer || session.isSales || session.isAdmin || session.isArea) groups.push({ items: [{ href: "/app/chat", icon: "auto_awesome", label: "น้องเลขา", match: under("/app/chat") }] });
+    if (isDealer || session.isSales || session.isAdmin || session.isArea) groups.push({ items: [{ href: "/app/chat", icon: "@assistant", label: "น้องเลขา", match: under("/app/chat") }] });
   }
   const who = session.repName || session.areaName || session.me?.name || (session.role === "dealer" ? session.dealer?.name : null);
   const link = (it: Item) => {
