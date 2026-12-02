@@ -4,7 +4,6 @@ import { RefundHomeCard } from "./refund/refund-home-card";
 import { SalesToolsCard } from "./sales-tools-screen";
 import { LeadHomeCard } from "./lead-tracking-screen";
 import { TimelineHomeCard } from "./customer-timeline-screen";
-import { ExamHomeCard } from "./exam/exam-home-card";
 
 /* =============================================================
    หน้าหลัก (Hub) พนักงานขาย — เห็นเฉพาะผลประโยชน์/ยอดขายของตัวเอง (scope ด้วย repCode)
@@ -278,7 +277,7 @@ export function HomeStaffHubScreen() {
         {session.isSales && <RefundHomeCard variant="sales" />}
         {session.isSales && <LeadHomeCard />}
         {session.isSales && <TimelineHomeCard />}
-        {session.isSales && <ExamHomeCard variant="sales" />}
+        {/* ข้อสอบ Competency: ซ่อนจากพนักงานขาย (เหลือเฉพาะ Admin) */}
         {session.isSales && <SalesToolsCard />}
       </div>
 
