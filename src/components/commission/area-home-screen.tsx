@@ -17,7 +17,6 @@ import { RefundHomeCard } from "./refund/refund-home-card";
 import { SalesToolsCard } from "./sales-tools-screen";
 import { LeadHomeCard } from "./lead-tracking-screen";
 import { TimelineHomeCard } from "./customer-timeline-screen";
-import { ExamHomeCard } from "./exam/exam-home-card";
 import { SearchableSelect, type ComboOption } from "./searchable-select";
 import { doLogout, setAreaStaff, setAreaStore, useSession } from "@/lib/commission/session";
 import { fetchStores, type StoreInfo } from "@/lib/commission/employee-store";
@@ -376,7 +375,7 @@ export function AreaHomeScreen() {
         </Link>
 
         <RefundHomeCard variant="approver" />
-        <ExamHomeCard variant="viewer" />
+        {/* ข้อสอบ Competency ของ SE: แสดงเฉพาะ Admin (ซ่อนจาก Area / Coach / หัวหน้า Area) */}
         </div>
 
         <p className="text-[13.5px] font-bold text-[#231313] px-1">เลือกเรื่องที่ต้องการดู</p>
