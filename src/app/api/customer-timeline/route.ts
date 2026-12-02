@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthContext } from "@/lib/supabase/auth-context";
 import { createServiceClient } from "@/lib/supabase/service";
 import { bangkokToday } from "@/lib/server/eval-tracking";
-import { TL_LATE, TL_META, TL_QUIET_DAYS, TL_SALES, type TlGroup, type TlJob, type TlStep } from "@/lib/commission/customer-timeline-store";
+import { TL_LATE, TL_META, TL_QUIET_DAYS, TL_SALES, type TlFilters, type TlGroup, type TlJob, type TlStep } from "@/lib/commission/customer-timeline-store";
 /**
  * Timeline ลูกค้า — customer_timeline_jobs (scripts/sync-customer-timeline.mjs)
  * GET ?grp=roof|smart|qchang &q= &next=<step key | done | cancelled> &mine=1 &late=1 &page=0 [&mode=card]
@@ -45,16 +45,57 @@ export async function GET(req: NextRequest) {
   const sb = createServiceClient();
 
   /* ---- แถวย่อ (นับ / กรอง) ---- */
-  const light: Light[] = [];
+  const lightAll: Light[] = [];
   for (let last = ""; ; ) {
     let qq = sb.from("customer_timeline_jobs").select("job_id, grp, dealer_code, next_key, next_owner, last_at, cancelled, created_date, search_text").gt("job_id", last).order("job_id").limit(1000);
     if (rep) qq = qq.eq("rep_code", rep);
     if (dealers) qq = qq.in("dealer_code", dealers.length ? dealers : ["__none__"]);
     const { data, error } = await qq;
     if (error) return json({ ok: false, error: error.message }, 500);
-    light.push(...((data ?? []) as Light[]));
+    lightAll.push(...((data ?? []) as Light[]));
     if (!data || data.length < 1000) break;
     last = (data[data.length - 1] as Light).job_id;
+  }
+  /* ---- ตัวกรอง โมเดล / ภาค / ร้าน / ผู้ดูแล ----
+     ตัวเลือกสร้างจากงานในขอบเขตสิทธิ์ของผู้ใช้เท่านั้น (admin ทุกร้าน, Area/Coach ร้านที่ดูแล) ; พนักงานขายและขอบเขตร้านเดียวไม่มีตัวกรอง
+     ตัวกรองมีผลก่อนนับทุกตัวเลขในหน้า (กลุ่ม / กล่องขั้นตอน / รายการ) เพื่อให้ตัวเลขตรงกับรายการ */
+  const PARAM_OK = /^[A-Za-z0-9_\-ก-๙ ]{1,60}$/;
+  const pv = (k: string) => { const v = sp.get(k); return v && PARAM_OK.test(v) ? v : null; };
+  const fModel = pv("model"), fRegion = pv("region"), fStore = pv("store"), fSup = pv("sup");
+  let filters: TlFilters | null = null;
+  let light = lightAll;
+  if (!card && (kind === "all" || kind === "stores")) {
+    const counts = new Map<string, number>();
+    lightAll.forEach((r) => counts.set(r.dealer_code, (counts.get(r.dealer_code) ?? 0) + 1));
+    const codes = [...counts.keys()];
+    type Dl = { code: string; name: string | null; model: string | null; region: string | null };
+    type Asg = { rep_code: string; dealer_code: string; role_in_store: string };
+    type Rep = { rep_code: string; name: string | null; nickname: string | null; is_active: boolean | null };
+    const { data: dlRows } = codes.length ? await sb.from("dealers").select("code, name, model, region").in("code", codes) : { data: [] as Dl[] };
+    const { data: asgRows } = codes.length ? await sb.from("rep_store_assignments").select("rep_code, dealer_code, role_in_store").in("dealer_code", codes).in("role_in_store", ["manager", "coach"]) : { data: [] as Asg[] };
+    const repCodes = [...new Set(((asgRows ?? []) as Asg[]).map((a) => a.rep_code))];
+    const { data: repRows } = repCodes.length ? await sb.from("sale_reps").select("rep_code, name, nickname, is_active").in("rep_code", repCodes) : { data: [] as Rep[] };
+    const repMap = new Map(((repRows ?? []) as Rep[]).filter((r) => r.is_active !== false).map((r) => [r.rep_code, r]));
+    const asg = ((asgRows ?? []) as Asg[]).filter((a) => repMap.has(a.rep_code));
+    const supsOf = new Map<string, string[]>();
+    asg.forEach((a) => supsOf.set(a.dealer_code, [...(supsOf.get(a.dealer_code) ?? []), a.rep_code]));
+    const stores = ((dlRows ?? []) as Dl[]).map((d) => ({
+      code: d.code, name: d.name ?? d.code, model: d.model ?? "ไม่ระบุ", region: d.region ?? "-", n: counts.get(d.code) ?? 0, sups: supsOf.get(d.code) ?? [],
+    })).sort((a, b) => a.name.localeCompare(b.name, "th"));
+    const supAgg = new Map<string, { code: string; name: string; kind: "area" | "coach"; n: number }>();
+    asg.forEach((a) => {
+      const r = repMap.get(a.rep_code)!;
+      const cur = supAgg.get(a.rep_code) ?? { code: a.rep_code, name: `${r.name ?? a.rep_code}${r.nickname ? ` (${r.nickname})` : ""}`, kind: a.role_in_store === "coach" ? ("coach" as const) : ("area" as const), n: 0 };
+      cur.n += counts.get(a.dealer_code) ?? 0;
+      supAgg.set(a.rep_code, cur);
+    });
+    const sups = [...supAgg.values()].sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name, "th") : a.kind === "area" ? -1 : 1));
+    filters = { stores, sups };
+    if (fModel || fRegion || fStore || fSup) {
+      const supStores = fSup ? new Set(asg.filter((a) => a.rep_code === fSup).map((a) => a.dealer_code)) : null;
+      const allowed = new Set(stores.filter((s) => (!fModel || s.model === fModel) && (!fRegion || s.region === fRegion) && (!fStore || s.code === fStore) && (!supStores || supStores.has(s.code))).map((s) => s.code));
+      light = lightAll.filter((r) => allowed.has(r.dealer_code));
+    }
   }
   // เงียบ = ยังไม่จบแต่ไม่ขยับเกิน TL_QUIET_DAYS วัน — แยกออกจาก "ค้างนาน" / "รอทีมขาย" / รายการหลัก (ยังค้นหาได้)
   const isQuiet = (r: Light) => !r.cancelled && !!r.next_key && (daysSince(r.last_at, today) ?? 0) > TL_QUIET_DAYS;
@@ -76,6 +117,7 @@ export async function GET(req: NextRequest) {
     today,
     scope: { kind, label: kind === "rep" ? "งานของฉัน" : kind === "store" ? "งานของร้าน" : kind === "stores" ? `ร้านที่ดูแล ${dealers?.length ?? 0} ร้าน` : "ทุกร้าน" },
     groups,
+    filters: card ? null : filters,
     total: light.length,
     buckets: [...bucketMap.entries()].map(([key, n]) => ({ key, n })).sort((a, b) => b.n - a.n),
     cancelled: searched.filter((r) => r.cancelled).length,

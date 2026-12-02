@@ -9,10 +9,11 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Icon } from "./icon";
 import { BottomNav } from "./bottom-nav";
+import { TimelineFilters, applySel, EMPTY_SEL, type TlSel } from "./timeline-filters";
 import { useHomeHref, useSession } from "@/lib/commission/session";
 import {
   crmOppUrl, fetchTimeline, rudyProjectUrl, tlDone, TL_GROUPS, TL_LATE, TL_META, TL_QUIET_DAYS, TL_SALES,
-  type TlGroup, type TlJob, type TlResult,
+  type TlFilters, type TlGroup, type TlJob, type TlResult,
 } from "@/lib/commission/customer-timeline-store";
 import { cn } from "@/lib/utils";
 
@@ -35,22 +36,33 @@ export function CustomerTimelineScreen() {
   const [page, setPage] = useState(0);
   const [data, setData] = useState<{ key: string; t: TlResult | null; error: string | null; jobs: TlJob[] } | null>(null);
   const [open, setOpen] = useState<TlJob | null>(null);
-  const key = `${group ?? ""}|${q}|${next ?? ""}|${mine}|${late}`;
+  // ตัวกรองโมเดล / ภาค / ร้าน / ผู้ดูแล (จำไว้ใน URL เพื่อแชร์ลิงก์มุมมองเดียวกันได้)
+  const [sel, setSel] = useState<TlSel>(() => ({ model: sp.get("model") ?? "", region: sp.get("region") ?? "", store: sp.get("store") ?? "", sup: sp.get("sup") ?? "" }));
+  const [filterOpts, setFilterOpts] = useState<TlFilters | null>(null);
+  const key = `${group ?? ""}|${q}|${next ?? ""}|${mine}|${late}|${sel.model}|${sel.region}|${sel.store}|${sel.sup}`;
+  useEffect(() => {
+    const u = new URL(window.location.href);
+    (Object.keys(EMPTY_SEL) as (keyof TlSel)[]).forEach((k) => (sel[k] ? u.searchParams.set(k, sel[k]) : u.searchParams.delete(k)));
+    window.history.replaceState(null, "", u.pathname + (u.search ? u.search : "") + u.hash);
+  }, [sel]);
   useEffect(() => {
     if (!ready || !session) return;
     let cancelled = false;
-    fetchTimeline({ group, q, next, mine, late, page }).then((r) => {
+    fetchTimeline({ group, q, next, mine, late, page, ...sel }).then((r) => {
       if (cancelled) return;
+      if (r.ok && r.filters) setFilterOpts(r.filters);
       if (!r.ok) { setData({ key, t: null, error: r.status === 401 ? "ต้องเข้าสู่ระบบด้วยบัญชีจริงจึงจะใช้งานได้" : r.status === 403 ? "ไม่มีสิทธิ์ดูข้อมูลนี้" : r.error, jobs: [] }); return; }
       setData((d) => ({ key, t: r, error: null, jobs: page > 0 && d?.key === key ? [...d.jobs, ...r.jobs] : r.jobs }));
     });
     return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- sel อยู่ใน key แล้ว
   }, [ready, session, group, q, next, mine, late, page, key]);
   if (!ready || !session) return null;
   const t = data?.key === key ? data.t : null;
   const loading = !data || data.key !== key;
   const jobs = data?.key === key ? data.jobs : [];
   const reset = () => setPage(0);
+  const changeSel = (patch: Partial<TlSel>) => { setSel((cur) => applySel(filterOpts, cur, patch)); setNext(null); reset(); };
   const canMine = session.isSales || (!session.isAdmin && !session.isArea);
   return (
     <>
@@ -69,6 +81,7 @@ export function CustomerTimelineScreen() {
           <input value={input} onChange={(e) => setInput(e.target.value)} onBlur={() => { if (input.trim() !== q) { setQ(input.trim()); reset(); } }} placeholder="ค้นชื่อลูกค้า / เลขงาน (RD… / Q…) / เลข Opp / ร้าน / พนักงาน — ค้นทุกกลุ่ม" className="w-full rounded-xl border border-slate-200 bg-white pl-9 pr-20 py-2.5 text-[13px]" />
           <button type="submit" className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-lg bg-slate-900 px-3 py-1.5 text-[11.5px] font-bold text-white">ค้นหา</button>
         </form>
+        <TimelineFilters filters={filterOpts} sel={sel} onChange={changeSel} />
         {/* แท็บกลุ่ม Solution */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
           {[{ key: null, label: "ทุกกลุ่ม", icon: "apps", desc: "รวมทุก Solution" }, ...TL_GROUPS].map((g) => (

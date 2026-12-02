@@ -31,8 +31,16 @@ export interface TlJob {
   quiet: boolean;
 }
 export interface TlBucket { key: string; n: number }
+/** ตัวเลือกตัวกรอง (ในขอบเขตสิทธิ์ของผู้ใช้เท่านั้น) — client กรองตัวเลือกต่อกัน (cascade) เอง */
+export interface TlFilterStore { code: string; name: string; model: string; region: string; n: number; sups: string[] }
+export interface TlFilterSup { code: string; name: string; kind: "area" | "coach"; n: number }
+export interface TlFilters { stores: TlFilterStore[]; sups: TlFilterSup[] }
+export interface TlFilterParams { model?: string | null; region?: string | null; store?: string | null; sup?: string | null }
+
 export interface TlResult {
   ok: true;
+  /** null = ไม่มีตัวกรอง (พนักงานขาย หรือขอบเขตร้านเดียว) */
+  filters: TlFilters | null;
   today: string;
   syncedAt: string | null;
   scope: { kind: "all" | "stores" | "store" | "rep"; label: string };
@@ -91,8 +99,12 @@ export const crmOppUrl = (op: string) => `https://scglhs.outsystemsenterprise.co
 /** ส่วน detached_house อาจเปลี่ยนตามประเภทอาคาร (รอยืนยัน) */
 export const rudyProjectUrl = (id: string) => `https://roof.merudy.com/#/detached_house/${encodeURIComponent(id)}/detail`;
 
-export async function fetchTimeline(p: { group?: TlGroup | null; q?: string; next?: string | null; mine?: boolean; late?: boolean; page?: number; card?: boolean }): Promise<TlResult | { ok: false; error: string; status?: number }> {
+export async function fetchTimeline(p: { group?: TlGroup | null; q?: string; next?: string | null; mine?: boolean; late?: boolean; page?: number; card?: boolean } & TlFilterParams): Promise<TlResult | { ok: false; error: string; status?: number }> {
   const sp = new URLSearchParams();
+  if (p.model) sp.set("model", p.model);
+  if (p.region) sp.set("region", p.region);
+  if (p.store) sp.set("store", p.store);
+  if (p.sup) sp.set("sup", p.sup);
   if (p.group) sp.set("grp", p.group);
   if (p.q) sp.set("q", p.q);
   if (p.next) sp.set("next", p.next);
