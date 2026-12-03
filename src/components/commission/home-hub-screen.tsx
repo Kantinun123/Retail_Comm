@@ -33,6 +33,7 @@ import { pctLabel, tgTone } from "@/lib/commission/targets-store";
 import { yearsOf } from "./year-filter";
 import { ViewModeBar } from "./view-mode-bar";
 import { BoqSummaryCard } from "./boq/boq-summary-card";
+import { HseHomeCard } from "./hse/hse-home-card";
 import { LeadHomeCard } from "./lead-tracking-screen";
 import { TimelineHomeCard } from "./customer-timeline-screen";
 import { EmployeeRequestCard } from "./employee-request-card";
@@ -743,6 +744,7 @@ export function HomeHubScreen() {
           <BoqSummaryCard dealer={dealerCode} title="BOQ DECAAR ของร้าน" sub="งานที่พนักงานในร้านขอ (ดูอย่างเดียว) · แตะเพื่อดูรายละเอียด" rowsBy="reps" />
         )}
 
+        {session.role === "dealer" && <HseHomeCard />}
         {!adminAllStores && dealerCode && <LeadHomeCard dealer={dealerCode} />}
         {session.role === "dealer" && <TimelineHomeCard />}
         {/* ข้อสอบ Competency ของ SE: แสดงเฉพาะ Admin (การ์ดอยู่ในหน้า admin) — ร้านค้าไม่เห็น */}

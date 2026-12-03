@@ -48,7 +48,11 @@ const JOBS = [
   { id: "store-eval", group: "gsheet", label: "ผลตรวจประเมินร้าน", args: ["scripts/sync-store-eval-gsheet.mjs", "--apply"] },
   // ไฟล์ใน Google Drive (bot sentiment) — สคริปต์เทียบ sha256 เอง ไม่เปลี่ยน = ไม่นำเข้า
   { id: "line-groups-gdrive", group: "gsheet", label: "กลุ่ม Line (Google Drive)", args: ["scripts/sync-line-groups-gdrive.mjs", "--apply"] },
+  // HSE Rewarding: คำนวณรอบที่ยังเป็น ร่าง/ตรวจสอบ ใหม่ทุกชั่วโมง (รอบที่ล็อก/เผยแพร่แล้วไม่แตะ)
+  // ข้อมูล SharePoint (DI/CRM/LHS) ที่ sync รอบ 09:30/12:00/16:00 จะเข้าผลภายในชั่วโมงถัดไป
+  { id: "hse-recompute", group: "gsheet", label: "HSE Rewarding · คำนวณผลใหม่", args: ["scripts/hse-recompute.mjs", "--apply"] },
   { id: "product-di", group: "sharepoint", label: "ยอดขายสินค้า DI", file: F.di, args: ["scripts/sync-product-sales.mjs", "--apply", "--source", "di"] },
+  { id: "hse-product", group: "sharepoint", label: "HSE Rewarding · ยอดสินค้า DI (กลุ่มลูกค้า)", file: F.di, args: ["scripts/sync-hse-product.mjs", "--apply", "--file", F.di] },
   { id: "product-odoo", group: "sharepoint", label: "ยอดขายสินค้า Odoo", file: F.odoo, args: ["scripts/sync-product-sales.mjs", "--apply", "--source", "odoo"] },
   { id: "odoo-jobs", group: "sharepoint", label: "จำนวน Job Odoo (ตัวหารสัดส่วนผู้ประเมิน)", file: F.odoo, args: ["--max-old-space-size=8192", "scripts/sync-odoo-jobs.mjs", "--apply"] },
   { id: "lhs", group: "sharepoint", label: "ยอดขาย LHS/Rudy", file: F.lhs, args: ["scripts/import-service-sales.mjs", "--apply", "--file", F.lhs] },

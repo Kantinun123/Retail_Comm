@@ -24,6 +24,7 @@ import { useAdminPending } from "@/lib/commission/admin-pending";
 import { fetchSaleReps, type SaleRep } from "@/lib/commission/sale-reps-store";
 import { SearchableSelect, type ComboOption } from "./searchable-select";
 import { ViewAsCard } from "./view-as-card";
+import { HseHomeCard } from "./hse/hse-home-card";
 
 type PickerMode = null | "store" | "staff";
 
@@ -268,6 +269,7 @@ export function AdminHomeScreen() {
           <h3 className="text-[12px] font-bold text-[#5b21b6] mb-2 px-1">จัดการระบบ</h3>
           <div className="space-y-2.5">
             <ViewAsCard />
+            <HseHomeCard />
             <RefundHomeCard variant="admin" />
             <ExamHomeCard variant="viewer" />
             <Link href="/app/data-center" className="rounded-2xl border border-violet-100 bg-white shadow-sm p-3.5 flex items-center gap-3 active:scale-[0.99] hover:border-violet-300 hover:-translate-y-0.5 transition-all">

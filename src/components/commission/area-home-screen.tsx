@@ -13,6 +13,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Icon } from "./icon";
 import { BottomNav } from "./bottom-nav";
 import { BoqSummaryCard } from "./boq/boq-summary-card";
+import { HseHomeCard } from "./hse/hse-home-card";
 import { RefundHomeCard } from "./refund/refund-home-card";
 import { SalesToolsCard } from "./sales-tools-screen";
 import { LeadHomeCard } from "./lead-tracking-screen";
@@ -375,6 +376,7 @@ export function AreaHomeScreen() {
         </Link>
 
         <RefundHomeCard variant="approver" />
+        <HseHomeCard />
         {/* ข้อสอบ Competency ของ SE: แสดงเฉพาะ Admin (ซ่อนจาก Area / Coach / หัวหน้า Area) */}
         </div>
 
