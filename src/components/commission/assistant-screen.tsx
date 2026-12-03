@@ -10,6 +10,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./icon";
+import { AssistantAvatar } from "./assistant-avatar";
 import { BottomNav } from "./bottom-nav";
 import { useSession } from "@/lib/commission/session";
 import { cn } from "@/lib/utils";
@@ -309,7 +310,7 @@ export function AssistantScreen() {
   return (
     <>
       <header className="flex items-center gap-2.5 py-3 sticky top-0 bg-[#f7f4f4]/90 backdrop-blur z-20">
-        <div className={cn("w-10 h-10 rounded-2xl text-white flex items-center justify-center shrink-0", grad)}><Icon name="auto_awesome" className="text-xl" /></div>
+        <AssistantAvatar size={44} shape="tile" />
         <div className="min-w-0">
           <p className="font-bold text-[15.5px] text-[#231313] leading-tight">น้องเลขา</p>
           <p className="text-[11px] text-slate-500 truncate">ผู้ช่วยประจำวัน{who ? ` ของ${who}` : ""}</p>
@@ -320,7 +321,7 @@ export function AssistantScreen() {
           <div className="lg:hidden"><BriefCard items={brief} today={today} open={briefOpen} onToggle={() => setBriefOpen(!briefOpen)} /></div>
           {msgs.map((m) => (
             <div key={m.id} className={cn("flex", m.from === "me" ? "justify-end" : "justify-start")}>
-              {m.from === "bot" && <div className={cn("w-7 h-7 rounded-full text-white flex items-center justify-center shrink-0 mr-2 mt-0.5", grad)}><Icon name="auto_awesome" style={{ fontSize: 15 }} /></div>}
+              {m.from === "bot" && <AssistantAvatar size={32} className="mr-2 mt-0.5 border border-rose-200" />}
               <div className={cn("px-3.5 py-2.5 text-[13px] leading-relaxed shadow-sm whitespace-pre-line", m.ans?.node || m.ans?.items || m.ans?.draft ? "w-full max-w-[92%]" : "max-w-[80%]", m.from === "me" ? "bg-gradient-to-br from-[#d32029] to-[#c01f27] text-white rounded-2xl rounded-br-md" : "bg-white text-slate-700 border border-slate-100 rounded-2xl rounded-bl-md")}>
                 {m.loading ? <span className="inline-flex gap-1 py-1">{[0, 1, 2].map((i) => <span key={i} className="w-1.5 h-1.5 rounded-full bg-slate-300 animate-bounce" style={{ animationDelay: `${i * 120}ms` }} />)}</span> : m.text}
                 {m.ans?.items && <ul className="mt-2 space-y-1.5">{m.ans.items.map((it) => <li key={it.key}><BriefRow it={it} /></li>)}</ul>}
