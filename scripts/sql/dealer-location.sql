@@ -25,3 +25,9 @@ do $$ begin
     (lat is null and lng is null) or (lat between 5 and 21 and lng between 97 and 106)
   );
 exception when duplicate_object then null; end $$;
+
+-- (3 ธ.ค. 69) ล็อกที่อยู่แยกจากหมุด: address_source = 'manual' -> sync ไม่ทับที่อยู่ แต่ยังอัปเดตหมุด SAP และคำนวณคำเตือนเทียบกับที่อยู่นี้
+alter table public.dealers add column if not exists address_source text not null default 'sap';
+do $$ begin
+  alter table public.dealers add constraint dealers_address_source_chk check (address_source in ('sap', 'manual'));
+exception when duplicate_object then null; end $$;

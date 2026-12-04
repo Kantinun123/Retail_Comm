@@ -23,6 +23,7 @@ export function StoreLocationCard({ code, admin }: { code: string; admin: boolea
 
   if (!loc) return null;
   const has = loc.lat != null && loc.lng != null;
+  const locked = loc.source === "manual" || loc.addressSource === "manual";
   const search = googleMapsSearch(`${loc.name} ${loc.address ?? ""}`.trim());
 
   const save = async () => {
@@ -51,8 +52,8 @@ export function StoreLocationCard({ code, admin }: { code: string; admin: boolea
           ที่ตั้งร้าน
         </h3>
         {admin && (
-          <span className={cn("rounded-full px-2 py-0.5 text-[10.5px] font-bold", loc.source === "manual" ? "bg-sky-50 text-sky-700" : "bg-slate-100 text-slate-600")}>
-            {loc.source === "manual" ? "หมุดตั้งเอง" : "จาก SAP"}
+          <span className={cn("rounded-full px-2 py-0.5 text-[10.5px] font-bold", locked ? "bg-sky-50 text-sky-700" : "bg-slate-100 text-slate-600")}>
+            {loc.source === "manual" ? "หมุดตั้งเอง" : loc.addressSource === "manual" ? "ที่อยู่ตั้งเอง · หมุด SAP" : "จาก SAP"}
           </span>
         )}
       </div>
@@ -85,7 +86,7 @@ export function StoreLocationCard({ code, admin }: { code: string; admin: boolea
               <button onClick={() => { setEditing(true); setAddr(loc.address ?? ""); setMsg(null); }} className="rounded-full border border-red-100 bg-red-50 px-3 py-1 font-bold text-[#d32029] active:scale-95">
                 แก้หมุด / ที่อยู่
               </button>
-              {loc.source === "manual" && (
+              {locked && (
                 <button onClick={reset} disabled={busy} className="rounded-full border border-slate-200 px-3 py-1 font-bold text-slate-600 active:scale-95 disabled:opacity-50">
                   ใช้ค่าจาก SAP
                 </button>
@@ -111,7 +112,7 @@ export function StoreLocationCard({ code, admin }: { code: string; admin: boolea
             </div>
           )}
           {msg && <p className={cn("mt-2 text-[11.5px] font-semibold", msg.ok ? "text-emerald-700" : "text-rose-700")}>{msg.t}</p>}
-          {loc.source === "manual" && loc.sapAddress && loc.sapAddress !== loc.address && (
+          {locked && loc.sapAddress && loc.sapAddress !== loc.address && (
             <p className="mt-2 text-[10.5px] text-slate-400">ที่อยู่ SAP: {loc.sapAddress}</p>
           )}
         </div>

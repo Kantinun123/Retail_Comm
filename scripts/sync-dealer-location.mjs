@@ -3,6 +3,7 @@
    - คีย์: dealer_code (ตัด 0 นำหน้า) = dealers.code ; 1 ร้านมีหลายแถว (ต่อช่องทาง)
    - ที่อยู่ = sap_address ค่าแรกที่ไม่ว่าง ; พิกัด = คู่ Latitude/Longitude ที่ซ้ำมากที่สุด
    - geo_source = 'manual' (Admin ตั้งหมุดเอง) -> อัปเดตเฉพาะ sap_* ไม่แตะ address/lat/lng
+   - address_source = 'manual' (ที่อยู่จากทีม/Admin) -> ไม่ทับที่อยู่ แต่หมุดยังมาจาก SAP และเตือนถ้าหมุดไม่ตรงที่อยู่นี้
    - geo_warn (ควรตรวจหมุด): หมุดอยู่นอกประเทศ / คนละจังหวัดกับที่อยู่ (จากเส้นเขตจังหวัด src/lib/geo/thailand-map.json)
      / คนละอำเภอกับที่อยู่ (ถาม OpenStreetMap Nominatim เฉพาะพิกัดที่เปลี่ยน, เก็บผลใน geo_osm) / ร้าน active อื่นใช้หมุดเดียวกัน
    - กันพัง: จับคู่ร้านได้ต่ำกว่า 70% ของร้าน active -> exit 2 ไม่เขียน
@@ -86,7 +87,7 @@ const num = (v) => { const n = typeof v === "number" ? v : Number(String(v ?? ""
 
 const { data: dealers, error } = await sb
   .from("dealers")
-  .select("code, name, is_active, geo_source, address, lat, lng, sap_address, sap_lat, sap_lng, geo_warn, geo_osm")
+  .select("code, name, is_active, geo_source, address_source, address, lat, lng, sap_address, sap_lat, sap_lng, geo_warn, geo_osm")
   .order("code");
 if (error) throw error;
 
@@ -130,7 +131,8 @@ const updates = [];
 for (const p of plan) {
   const { d } = p;
   const manual = d.geo_source === "manual";
-  const address = manual ? d.address : p.address;
+  const addrLocked = manual || d.address_source === "manual";
+  const address = addrLocked ? d.address : p.address;
   const warn = [];
   let geoOsm = d.geo_osm ?? null;
   if (!manual) {
@@ -156,11 +158,11 @@ for (const p of plan) {
   }
   const next = {
     sap_address: p.address, sap_lat: p.sapLat, sap_lng: p.sapLng,
-    ...(manual ? {} : { address: p.address, lat: p.sapLat, lng: p.sapLng, geo_warn: warn.length ? warn.join(" ; ") : null }),
+    ...(manual ? {} : { address, lat: p.sapLat, lng: p.sapLng, geo_warn: warn.length ? warn.join(" ; ") : null }),
     geo_osm: geoOsm,
   };
   const changed = Object.entries(next).some(([k, v]) => (d[k] ?? null) !== (v ?? null));
-  if (changed) updates.push({ code: d.code, next, locChanged: !manual && (d.lat !== p.sapLat || d.lng !== p.sapLng || d.address !== p.address) });
+  if (changed) updates.push({ code: d.code, next, locChanged: !manual && (d.lat !== p.sapLat || d.lng !== p.sapLng || d.address !== address) });
   p.warn = manual ? null : next.geo_warn;
 }
 

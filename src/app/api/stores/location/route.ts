@@ -29,7 +29,7 @@ export async function GET(req: NextRequest) {
   if (!/^\d{4,10}$/.test(code) || !canAccessDealer(ctx, code)) return NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 });
   const { data, error } = await createServiceClient()
     .from("dealers")
-    .select("code, name, address, lat, lng, geo_source, geo_warn, sap_address, sap_lat, sap_lng, geo_updated_at, geo_updated_by")
+    .select("code, name, address, lat, lng, geo_source, address_source, geo_warn, sap_address, sap_lat, sap_lng, geo_updated_at, geo_updated_by")
     .eq("code", code)
     .maybeSingle();
   if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
@@ -45,7 +45,7 @@ export async function GET(req: NextRequest) {
       lng: data.lng,
       source: data.geo_source,
       ...(admin
-        ? { warn: data.geo_warn, sapAddress: data.sap_address, sapLat: data.sap_lat, sapLng: data.sap_lng, updatedAt: data.geo_updated_at, updatedBy: data.geo_updated_by }
+        ? { addressSource: data.address_source, warn: data.geo_warn, sapAddress: data.sap_address, sapLat: data.sap_lat, sapLng: data.sap_lng, updatedAt: data.geo_updated_at, updatedBy: data.geo_updated_by }
         : {}),
     },
   });
@@ -74,7 +74,7 @@ export async function PATCH(req: NextRequest) {
   if (body.reset) {
     // warn จะถูกคำนวณใหม่ในรอบ sync ถัดไป
     const { error } = await sb.from("dealers").update({
-      geo_source: "sap", address: cur.sap_address, lat: cur.sap_lat, lng: cur.sap_lng, geo_warn: null, geo_osm: null, geo_updated_at: now, geo_updated_by: by,
+      geo_source: "sap", address_source: "sap", address: cur.sap_address, lat: cur.sap_lat, lng: cur.sap_lng, geo_warn: null, geo_osm: null, geo_updated_at: now, geo_updated_by: by,
     }).eq("code", code);
     if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
     return NextResponse.json({ ok: true });
@@ -93,7 +93,7 @@ export async function PATCH(req: NextRequest) {
     }, { status: 400 });
   const address = body.address === undefined ? undefined : String(body.address ?? "").replace(/\s+/g, " ").trim().slice(0, 500) || null;
   const { error } = await sb.from("dealers").update({
-    geo_source: "manual", lat: pos.lat, lng: pos.lng, ...(address !== undefined ? { address } : {}), geo_warn: null, geo_updated_at: now, geo_updated_by: by,
+    geo_source: "manual", lat: pos.lat, lng: pos.lng, ...(address !== undefined ? { address, address_source: "manual" } : {}), geo_warn: null, geo_updated_at: now, geo_updated_by: by,
   }).eq("code", code);
   if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
   return NextResponse.json({ ok: true, lat: pos.lat, lng: pos.lng });

@@ -8,6 +8,7 @@ export interface StoreLocation {
   lng: number | null;
   source: "sap" | "manual";
   /** เฉพาะ admin */
+  addressSource?: "sap" | "manual";
   warn?: string | null;
   sapAddress?: string | null;
   sapLat?: number | null;
