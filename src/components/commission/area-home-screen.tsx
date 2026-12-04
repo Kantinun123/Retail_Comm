@@ -255,6 +255,7 @@ export function AreaHomeScreen() {
         </div>
 
         <LinkCard href="/app/stores" icon="groups" tone="red" title="ร้านที่ดูแลและทีมงาน" sub={`รายชื่อร้าน ${storeCount} ร้าน · พนักงาน · Area/Coach`} />
+        <LinkCard href="/app/map" icon="map" tone="red" title="แผนที่ร้าน" sub="จุดร้านที่ดูแล · สีตาม % เป้า · นำทาง Google Maps" />
       </div>
     </section>
   );

@@ -118,6 +118,7 @@ export const DAILY_JOBS: { job: string; label: string; group: "gsheet" | "sharep
   { job: "line-groups", label: "กลุ่ม Line ลูกค้า", group: "sharepoint", unit: "ลูกค้า", href: "/app/line-groups" },
   { job: "lhs-commission-he", label: "LHS Commission (HE)", group: "sharepoint", unit: "แถว", href: "/app/lhs-commission" },
   { job: "lhs-commission-scghome", label: "LHS Commission (SCG Home)", group: "sharepoint", unit: "แถว", href: "/app/lhs-commission" },
+  { job: "dealer-location", label: "ที่อยู่ + พิกัดร้าน (SAP)", group: "sharepoint", unit: "ร้าน", href: "/app/map" },
 ];
 
 /** แหล่งข้อมูลรายเดือน (อัปโหลดเอง) */

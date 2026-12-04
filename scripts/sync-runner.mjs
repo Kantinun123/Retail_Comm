@@ -40,6 +40,7 @@ const F = {
   neo: SP + "RSS  System - rawdata_neo/NEO Report.xlsx",
   lhsCommHe: SP + "RSS  System - commission/summaryData_HousingExpert_2026.xlsx",
   lhsCommScg: SP + "RSS  System - commission/summaryData_SCGHome_2026.xlsx",
+  channelModel: SP + "RSS  System - master_import/rept_gp_channelmodel.xlsx",
 };
 const JOBS = [
   { id: "ba", group: "gsheet", label: "ยอดขาย BA", args: ["scripts/sync-ba-service-sales-gsheet.mjs", "--apply"] },
@@ -69,6 +70,8 @@ const JOBS = [
   // ผลประโยชน์พนักงานร้าน (Housing Expert / SCG Home) — ไฟล์สะสมทั้งปี แทนที่ทั้งชุดต่อ kind
   { id: "lhs-commission-he", group: "sharepoint", label: "LHS Commission (HE)", file: F.lhsCommHe, args: ["scripts/sync-lhs-commission.mjs", "--kind", "he", "--apply", "--file", F.lhsCommHe] },
   { id: "lhs-commission-scghome", group: "sharepoint", label: "LHS Commission (SCG Home)", file: F.lhsCommScg, args: ["scripts/sync-lhs-commission.mjs", "--kind", "scghome", "--apply", "--file", F.lhsCommScg] },
+  // ที่อยู่ + พิกัดร้าน (SAP) — หมุดที่ Admin ตั้งเองไม่ถูกเขียนทับ
+  { id: "dealer-location", group: "sharepoint", label: "ที่อยู่ + พิกัดร้าน (SAP)", file: F.channelModel, args: ["scripts/sync-dealer-location.mjs", "--apply", "--file", F.channelModel] },
 ];
 
 /* ---------- log ---------- */

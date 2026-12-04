@@ -8,7 +8,7 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { DesktopSidebar } from "./desktop-sidebar";
 /** หน้าที่จัด layout จอกว้างแล้ว (เพิ่มทีละหน้าเมื่อปรับ layout แล้ว) */
-export const WIDE_PREFIXES = [ "/app/hse",
+export const WIDE_PREFIXES = [ "/app/hse", "/app/map",
   "/app/boq", "/app/refund", "/app/tools",
   "/app/home", "/app/home-staff", "/app/area-home", "/app/product-sales", "/app/service-sales",
   // หน้าผลประโยชน์รายเดือน (การ์ดเดือน 2–3 คอลัมน์) + รายการร้าน

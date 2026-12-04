@@ -1894,3 +1894,18 @@ console.log(JSON.stringify({ dealer: out.dealer.name, se: out.sales.name, area: 
 - ไฟล์ Excel ชุดตรวจสอบ HSE ทุกร้าน (9 sheet มีรายการแบบรับเข้า/งานบริการ) ~4.0 MB แม้บีบอัดแล้ว -> ใกล้ลิมิต response ของ Vercel Function (~4.5 MB)
 - ✅ สร้างไฟล์ฝั่ง server ด้วย `XLSX.write(..., { compression: true })` ; ถ้าเกิน 3 MB อัปโหลดลง bucket private `data-uploads` (`hse/<รอบ>/...`) แล้ว 302 ไป signed URL อายุ 5 นาที ; ไม่ถึงก็ส่งตรง
 - ผลคำนวณ HSE ไม่ได้คำนวณตอนเปิดหน้า (ใช้ ~4 วินาที) -> เก็บใน `hse_results` + job `hse-recompute` ใน sync-runner ทุกชั่วโมง (เฉพาะรอบ draft/review ; รอบที่ล็อกแล้วไม่ถูกเขียนทับ)
+---
+
+## 💥 junction node_modules เข้า worktree ชั่วคราว แล้ว pnpm install = node_modules ของ repo หลักพัง
+
+- ❌ ทำ `mklink /J node_modules <repo หลัก>\node_modules` ใน worktree เพื่อรัน tsc -> Turbopack build ไม่ยอม (symlink ออกนอก root) -> สั่ง `rmdir` แล้ว `pnpm install` แต่ junction ยังไม่หลุดทัน pnpm เลยเขียนลิงก์ลง node_modules ของ repo หลักให้ชี้ไป `.pnpm` ใน worktree -> ลบ worktree แล้ว repo หลักหา `xlsx`/`next` ไม่เจอ
+- ✅ กู้: หยุด dev server (ไฟล์ถูกล็อก Access denied) แล้ว `corepack pnpm install --frozen-lockfile --prefer-offline` ใน repo หลัก (5 วินาที)
+- ✅ ป้องกัน: ตรวจ tsc ใน worktree ใช้ junction ได้ แต่ห้าม pnpm install ขณะมี junction ; ถ้าจะ build ใน worktree ให้ `pnpm install --prefer-offline` ใน worktree ตั้งแต่แรก (ไม่ทำ junction) ; ระหว่างที่ node_modules พัง sync อัตโนมัติรอบนั้นอาจล้ม (รอบถัดไปปกติ)
+---
+
+## 🗺️ แผนที่ร้าน: ลดจุดเส้นเขตจังหวัดด้วย Douglas-Peucker บนวงปิด = วงหายหมด
+
+- ❌ วงปิด (จุดแรก = จุดสุดท้าย) ระยะเส้นฐานเป็น 0 -> ทุกจุดได้ระยะ 0 -> เหลือ 2 จุด -> ทุกจังหวัดถูกทิ้ง (ผล "0 จุด, 5 KB")
+- ✅ ตัดจุดสุดท้ายแล้วแบ่งวงเป็น 2 ท่อนก่อนลดจุด (`scripts/build-thailand-map.mjs`) ได้ 77 จังหวัด 8,123 จุด 93 KB
+- ✅ eslint `react-hooks/static-components`: ห้ามประกาศ component ย่อย (`const Metric = () => ...`) ภายใน component อื่น ให้ย้ายออกไประดับไฟล์
+- ข้อมูลไฟล์ SAP: `rept_gp_channelmodel.xlsx` มี Latitude/Longitude อยู่แล้ว (ไม่ต้อง geocode) แต่ 7 ร้าน active หมุดผิดจังหวัด/อำเภอ -> sync ตั้ง `geo_warn` ให้ Admin ตั้งหมุดเอง (`geo_source='manual'` sync ไม่ทับ)
