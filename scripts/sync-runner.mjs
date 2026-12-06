@@ -71,6 +71,8 @@ const JOBS = [
   { id: "lhs-commission-he", group: "sharepoint", label: "LHS Commission (HE)", file: F.lhsCommHe, args: ["scripts/sync-lhs-commission.mjs", "--kind", "he", "--apply", "--file", F.lhsCommHe] },
   { id: "lhs-commission-scghome", group: "sharepoint", label: "LHS Commission (SCG Home)", file: F.lhsCommScg, args: ["scripts/sync-lhs-commission.mjs", "--kind", "scghome", "--apply", "--file", F.lhsCommScg] },
   // ที่อยู่ + พิกัดร้าน (SAP) — หมุดที่ Admin ตั้งเองไม่ถูกเขียนทับ
+  // วางแผนการผลิต: คำนวณใหม่เมื่อ Rudy เปลี่ยน (zip Speedy วางมือในเครื่อง) — Win/CRM/NEO อัปเดตตาม
+  { id: "production-plan", group: "sharepoint", label: "วางแผนการผลิต (Speedy + Rudy + CRM + NEO)", file: F.rudyAll, args: ["--max-old-space-size=8192", "scripts/sync-production-plan.mjs", "--apply"] },
   { id: "dealer-location", group: "sharepoint", label: "ที่อยู่ + พิกัดร้าน (SAP)", file: F.channelModel, args: ["scripts/sync-dealer-location.mjs", "--apply", "--file", F.channelModel] },
 ];
 

@@ -58,6 +58,7 @@ export function DesktopSidebar() {
     if (session.isAdmin) {
       work.push({ href: "/app/stores", icon: "groups", label: "ร้านค้าและทีมงาน", match: (p) => under("/app/stores")(p) || under("/app/store")(p) });
       work.push({ href: "/app/map", icon: "map", label: "แผนที่ร้าน", match: under("/app/map") });
+      work.push({ href: "/app/production", icon: "factory", label: "วางแผนการผลิต", match: under("/app/production") });
       work.push({ href: "/app/eval-tracking", icon: "fact_check", label: "ติดตามการตรวจร้าน", match: under("/app/eval-tracking") });
       work.push({ href: "/app/line-groups", icon: "forum", label: "ติดตามกลุ่ม Line", match: under("/app/line-groups") });
       work.push({ href: "/app/leads", icon: "contact_phone", label: "ติดตาม Lead Online", match: under("/app/leads") }); work.push({ href: "/app/timeline", icon: "timeline", label: "Timeline ลูกค้า", match: under("/app/timeline") });
