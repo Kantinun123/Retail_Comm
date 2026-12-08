@@ -20,7 +20,7 @@ interface Data {
   today: string; source: string;
   rules: { OPEN_DAYS: number; QUIET_DAYS: number; BIG_QTY: number; lagWin: number; lagLo: number; lagHi: number; lagNeed: number; quietFactor: number };
   regions: string[]; link: Link; lostWhy: Record<string, number>;
-  stats: { altQuotes: number; altProjects: number; files: number; quotes: number; avgVersions: number; won: number; open: number; quiet: number; stale: number; lost: number; cancel: number; rate: { approved: number; selfApproval: number; all: number }; mature: number; lpCodes: number; lpMto: number; productsInLp: number; products: number; mtoProducts: number };
+  stats: { altQuotes: number; altProjects: number; customers?: number; partBoost?: number; parts?: Record<string, number>; files: number; quotes: number; avgVersions: number; won: number; open: number; quiet: number; stale: number; lost: number; cancel: number; rate: { approved: number; selfApproval: number; all: number }; mature: number; lpCodes: number; lpMto: number; productsInLp: number; products: number; mtoProducts: number };
   delivery: { onTime: number; late: number; medianLate: number | null };
   products: Prod[]; alerts: Alert[];
   switches: { from: string; to: string; n: number; won: number }[];
@@ -247,12 +247,12 @@ function Calendar() {
           <input type="checkbox" checked={weighted} onChange={(e) => setWeighted(e.target.checked)} className="accent-[#d32029]" />
           คูณโอกาสปิด (ปิด = นับเต็มทุกใบที่ยังเปิด)
         </label>
-        <button onClick={() => setOnePerProject((v) => !v)} title={`โครงการ Rudy ที่มีหลายใบเสนอราคา (ใบทางเลือก) ${D.stats.altProjects} โครงการ ${D.stats.altQuotes} ใบ`}
+        <button onClick={() => setOnePerProject((v) => !v)} title={`ลูกค้า (ร้าน + ชื่อลูกค้า) ที่ทำใบเปรียบเทียบหลายแพ็กเกจ ${D.stats.altProjects} ราย · ใบทางเลือก ${D.stats.altQuotes} ใบ · รอบบน / รอบล่าง / Truss เป็นงานคู่ นับทุกส่วน · ลูกค้าที่ Win ส่วนหนึ่งแล้ว ส่วนที่เหลือใช้โอกาสปิด ${D.stats.partBoost ?? "–"}%`}
           className={cn("ml-2 flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-bold transition", onePerProject ? "border-emerald-300 bg-emerald-50 text-emerald-800" : "border-slate-200 bg-white text-slate-600")}>
           <span className={cn("relative inline-block h-4 w-7 rounded-full transition", onePerProject ? "bg-emerald-500" : "bg-slate-300")}>
             <span className={cn("absolute top-0.5 h-3 w-3 rounded-full bg-white shadow transition-all", onePerProject ? "left-3.5" : "left-0.5")} />
           </span>
-          1 โครงการ = 1 งาน {onePerProject ? `(ไม่นับใบทางเลือก ${D.stats.altQuotes} ใบ)` : "(นับทุกใบ อาจซ้ำ)"}
+          1 ลูกค้า = 1 งานต่อส่วน (รอบบน / รอบล่าง / Truss) {onePerProject ? `(ไม่นับใบทางเลือก ${D.stats.altQuotes} ใบ)` : "(นับทุกใบ อาจซ้ำ)"}
         </button>
       </div>
 
@@ -347,7 +347,7 @@ function Calendar() {
 interface DetailQ {
   q: string; ver: string; nVer: number; created: string | null; exact: boolean; state: string; status: string; layer: Exclude<Layer, "o">; prob: number;
   dates: string[]; opp: string | null; oppStage: string | null; rd: string | null; neo: string[]; neoPhase: string[]; cust: string | null; store: string | null; region: string; items: Record<string, number>;
-  neoJobs?: NeoJob[]; alt?: boolean; altOf?: string | null; projQuotes?: number;
+  neoJobs?: NeoJob[]; alt?: boolean; altOf?: string | null; projQuotes?: number; part?: string; custWon?: boolean;
 }
 interface NeoJob { job: string | null; type: string | null; status: string | null; ship: string | null; hoStatus: string | null; team: string | null; need: string | null; deliv: string | null; plan: string | null; planEnd: string | null; cPlan: string | null; start: string | null; end: string | null; due: string | null; handover: string | null }
 const firstOf = (js: NeoJob[], k: keyof NeoJob) => js.map((j) => j[k]).filter(Boolean).sort()[0] ?? null;
@@ -428,7 +428,7 @@ function CellDetail({ cell, keyOf, layers, weighted, onePerProject, region, onCl
                 {rows.map((r) => { const js = live(r); const jsAll = r.neoJobs ?? []; return (
                   <Fragment key={r.ver}>
                   <tr className={cn("align-top", openRow === r.ver && "bg-sky-50/50", r.skip && "bg-slate-50 text-slate-400")}>
-                    <td className="py-1.5"><div className={cn("font-semibold", r.skip ? "text-slate-400" : "text-slate-800")}>{r.q}</div>{r.alt && <div className={cn("mt-0.5 inline-block rounded px-1 text-[9.5px] font-bold", r.skip ? "bg-slate-200 text-slate-600" : "bg-amber-100 text-amber-800")}>ใบทางเลือก{r.altOf ? ` ของ ${r.altOf}` : ""}{r.skip ? " · ไม่นับ" : ""}</div>}<div className="text-[10px] text-slate-400">{r.ver}{r.nVer > 1 ? ` · ${r.nVer} เวอร์ชัน` : ""}</div></td>
+                    <td className="py-1.5"><div className={cn("font-semibold", r.skip ? "text-slate-400" : "text-slate-800")}>{r.q}</div>{r.part && r.part !== "roof" && <div className="mt-0.5 mr-1 inline-block rounded bg-sky-100 px-1 text-[9.5px] font-bold text-sky-800">{({ upper: "รอบบน", lower: "รอบล่าง", truss: "Truss" } as Record<string, string>)[r.part]}</div>}{r.custWon && r.state !== "won" && <div className="mt-0.5 mr-1 inline-block rounded bg-emerald-100 px-1 text-[9.5px] font-bold text-emerald-800">ลูกค้า Win ส่วนอื่นแล้ว</div>}{r.alt && <div className={cn("mt-0.5 inline-block rounded px-1 text-[9.5px] font-bold", r.skip ? "bg-slate-200 text-slate-600" : "bg-amber-100 text-amber-800")}>ใบทางเลือก{r.altOf ? ` ของ ${r.altOf}` : ""}{r.skip ? " · ไม่นับ" : ""}</div>}<div className="text-[10px] text-slate-400">{r.ver}{r.nVer > 1 ? ` · ${r.nVer} เวอร์ชัน` : ""}</div></td>
                     <td>{r.created ? thDate(r.created) : "–"}{r.created && !r.exact && <div className="text-[9.5px] text-slate-400">ประมาณจากเลขใบ</div>}</td>
                     <td className="max-w-[220px] break-words text-slate-700">{r.cust ?? "–"}</td>
                     <td><div className="max-w-[180px] truncate">{r.store ?? "ไม่ทราบร้าน"}</div><div className="text-[10px] text-slate-400">{r.region}</div></td>

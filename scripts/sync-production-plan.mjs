@@ -62,6 +62,7 @@ for (const d of zipDirs) for (const s of csv(join(d, "summary.csv"))) {
   if (s.result !== "ok" || dirOf.has(s.quotation_number)) continue;
   dirOf.set(s.quotation_number, d); summary.push(s);
 }
+const summaryCust = new Map(summary.map((s) => [s.quotation_number, s.customer]));
 /* ---------- หัวใบจากหน้าเว็บ ---------- */
 const mdy = (v) => { const m = String(v ?? "").match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/); if (!m) return null; const y = +m[3] < 100 ? 2000 + +m[3] : +m[3]; return new Date(y, +m[1] - 1, +m[2]); };
 const web = new Map();
@@ -72,7 +73,7 @@ if (existsSync(WEB_DIR)) for (const f of readdirSync(WEB_DIR).filter((f) => /\.x
     web.set(q, {
       created: mdy(r["Created Date"]), modified: mdy(r["Modified Date"]), rd: String(r["Rudy ID"] ?? "").trim() || null, agent: String(r["Agent Name"] ?? "").trim() || null,
       prov: r.Province ?? null, district: r.District ?? null, pkg: r.Package ?? null, tile: r["กระเบื้อง"] ?? null, model: r["รุ่น"] ?? null, color: r["สี"] ?? null,
-      area: Number(r["พื้นที่หลังคา"]) || null, sales: r["Sales Status"] ?? null, qStatus: r["Quote Status"] ?? null, amount: Number(r.Amount) || null, cust: r["Customer Name"] ?? null,
+      area: Number(r["พื้นที่หลังคา"]) || null, house: r["แบบบ้าน"] ?? null, sales: r["Sales Status"] ?? null, qStatus: r["Quote Status"] ?? null, amount: Number(r.Amount) || null, cust: r["Customer Name"] ?? null,
     });
   }
 }
@@ -229,25 +230,48 @@ const Q = [...quotes.values()].map((e) => {
     : age <= OPEN_DAYS ? "open" : age <= QUIET_DAYS ? "quiet" : "stale";
   const why = opp?.stage === "Lost" ? "CRM: Lost" : opp?.stage === "Canceled" ? "CRM: Canceled" : rudyCancel ? "Rudy: ยกเลิกการขาย" : neoCancel ? "NEO: ยกเลิกงานติดตั้ง" : null;
   return {
-    base: e.base, nVer: e.versions.length, first, latest, status: latest.status, w, live, state, why, age, pkg: readLines(latest.q).pkg ?? "–",
+    base: e.base, nVer: e.versions.length, first, latest, status: latest.status, w, live, state, why, age, pkg: readLines(latest.q).pkg ?? "–", wh,
     rd, opp: opp?.id ?? null, oppStage: opp?.stage ?? null, oppVia, inRudy: r.length > 0, exact: !!latest.exact,
     dealer, store: di?.name ?? null, region: di?.region ?? (dealer ? "ไม่ระบุภาค" : "ไม่ทราบร้าน"),
   };
 });
-/* ---------- ใบทางเลือก: หลายใบในโครงการ Rudy เดียวกัน = ลูกค้าเลือกได้แบบเดียว ----------
-   ใบหลักของโครงการ = ใบที่ Win (ถ้ามี) ไม่งั้นใบที่ยังเปิดและสร้างล่าสุด ; ใบอื่น = ใบทางเลือก (alt) — หน้าจอเลือกได้ว่าจะนับหรือไม่ */
-{
-  const byRd = new Map();
-  for (const q of Q) if (q.rd) (byRd.get(q.rd) ?? byRd.set(q.rd, []).get(q.rd)).push(q);
-  for (const list of byRd.values()) {
-    if (list.length < 2) continue;
-    const won = list.filter((q) => q.state === "won");
-    const live = list.filter((q) => q.state === "open" || q.state === "quiet").sort((a, b) => (b.latest.date ?? 0) - (a.latest.date ?? 0));
-    const primary = new Set(won.length ? won : live.slice(0, 1));
-    for (const q of list) { q.alt = !primary.has(q); q.altOf = q.alt ? [...primary][0]?.base ?? null : null; q.projQuotes = list.length; }
-  }
+/* ---------- ใบทางเลือก / งานคู่ (ผู้ใช้ยืนยัน 8 ธ.ค. 69) ----------
+   ลูกค้า 1 ราย (ร้าน + ชื่อลูกค้า) ทำใบเปรียบเทียบหลายแพ็กเกจแต่ซื้อ 1 ใบ "ต่อส่วนงาน"
+   ส่วนงาน = รอบบน / รอบล่าง (ช่อง "แบบบ้าน") / Truss — ซื้อคู่กันได้ นับทุกส่วน
+   ในแต่ละ (ลูกค้า, ส่วนงาน): ใบหลัก = ใบที่ Win ไม่งั้นใบที่ยังเปิดและสร้างล่าสุด ; ใบอื่น = ทางเลือก (alt)
+   ลูกค้าที่ Win ส่วนงานหนึ่งแล้ว -> ส่วนงานที่เหลือใช้โอกาสปิด PART_BOOST (คำนวณจากข้อมูล) */
+const custName = (s) => String(s ?? "").replace(/คุณ|นาย|นางสาว|นาง|บจก\.?|บริษัท|จำกัด|\s|\.|\(.*?\)/g, "").slice(0, 30);
+const partOf = (q) => {
+  const wh = q.wh, pk = `${wh?.pkg ?? ""} ${q.pkg ?? ""}`;
+  if (/truss/i.test(pk) && !/complete|top hat|value|มุง/i.test(String(wh?.pkg ?? ""))) return "truss";
+  const h = String(wh?.house ?? ""); const up = /บน/.test(h), lo = /ล่าง/.test(h);
+  return up && !lo ? "upper" : lo && !up ? "lower" : "roof";
+};
+for (const q of Q) {
+  const name = custName(q.wh?.cust ?? summaryCust.get(q.latest.q));
+  q.custKey = name ? `${q.dealer ?? q.wh?.agent ?? "?"}|${name}` : q.rd ? `rd|${q.rd}` : `q|${q.base}`;
+  q.part = partOf(q);
 }
-const lagWins = Q.filter((q) => q.w?.close && q.first.date).map((q) => Math.round((q.w.close - q.first.date) / DAY)).sort((a, b) => a - b);
+let PART_BOOST = 0.6;
+{
+  const byCust = new Map();
+  for (const q of Q) (byCust.get(q.custKey) ?? byCust.set(q.custKey, []).get(q.custKey)).push(q);
+  let hit = 0, tot = 0;
+  for (const list of byCust.values()) {
+    const parts = new Map();
+    for (const q of list) (parts.get(q.part) ?? parts.set(q.part, []).get(q.part)).push(q);
+    const wonParts = [...parts.entries()].filter(([, l]) => l.some((q) => q.state === "won")).map(([k]) => k);
+    for (const [part, l] of parts) {
+      const won = l.filter((q) => q.state === "won");
+      const live = l.filter((q) => q.state === "open" || q.state === "quiet").sort((a, b) => (b.latest.date ?? 0) - (a.latest.date ?? 0));
+      const primary = new Set(won.length ? won : live.slice(0, 1));
+      for (const q of l) { q.alt = l.length > 1 && !primary.has(q); q.altOf = q.alt ? [...primary][0]?.base ?? null : null; q.projQuotes = l.length; q.custWon = wonParts.some((p) => p !== part); }
+      if (parts.size > 1 && wonParts.some((p) => p !== part) && l.some((q) => q.first.date && TODAY - q.first.date > 60 * DAY)) { tot++; if (won.length) hit++; }
+    }
+  }
+  if (tot >= 20) PART_BOOST = hit / tot;
+  console.log(`ลูกค้า ${byCust.size} ราย · ส่วนงาน ${Q.length - Q.filter((q) => q.alt).length} · ใบทางเลือก ${Q.filter((q) => q.alt).length} · โอกาสส่วนงานคู่หลัง Win ${Math.round(PART_BOOST * 100)}% (n=${tot})`);
+}const lagWins = Q.filter((q) => q.w?.close && q.first.date).map((q) => Math.round((q.w.close - q.first.date) / DAY)).sort((a, b) => a - b);
 const lagWin = median(lagWins);
 const pct = (a, x) => a.length ? a[Math.min(a.length - 1, Math.floor(a.length * x))] : null;
 const lagLo = Math.max(0, pct(lagWins, 0.25) ?? 7), lagHi = Math.max(lagLo + 7, pct(lagWins, 0.75) ?? 45);
@@ -257,7 +281,7 @@ const lagNeed = median(Q.filter((q) => q.w?.close).map((q) => { const n = minD(q
 const mature = Q.filter((q) => q.first.date && TODAY - q.first.date > 60 * DAY);
 const rate = (f) => { const a = mature.filter(f); return a.length ? a.filter((q) => q.w).length / a.length : 0; };
 const P = { approved: rate((q) => q.status === "approved"), selfApproval: rate((q) => q.status === "selfApproval"), all: rate(() => true) };
-const probOf = (q) => (q.state === "open" ? (P[q.status] ?? P.all) : q.state === "quiet" ? (P[q.status] ?? P.all) * 0.4 : 0);
+const probOf = (q) => { const base = q.state === "open" ? (P[q.status] ?? P.all) : q.state === "quiet" ? (P[q.status] ?? P.all) * 0.4 : 0; return base && q.custWon ? Math.max(base, PART_BOOST) : base; };
 
 /* ---------- เหตุการณ์ความต้องการ: [วันที่, ชั้น, จำนวน] ต่อสินค้า ---------- */
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -315,7 +339,7 @@ for (const q of Q) {
     for (const l of lines) items[l.mat] = (items[l.mat] ?? 0) + l.qty;
     detailQ.push({
       q: q.base, ver: q.latest.q, nVer: q.nVer, created: q.latest.date ? iso(q.latest.date) : null, exact: q.exact, state: q.state, status: q.status, layer, prob: Math.round(prob * 1000) / 1000,
-      alt: !!q.alt, altOf: q.altOf ?? null, projQuotes: q.projQuotes ?? 1,
+      alt: !!q.alt, altOf: q.altOf ?? null, projQuotes: q.projQuotes ?? 1, part: q.part, custWon: !!q.custWon,
       dates: spread ? spread.map(iso) : [iso(need)], opp: q.opp, oppStage: q.oppStage, rd: q.rd,
       neo: [...new Set(q.live.map((r) => r.job).filter(Boolean))], neoPhase: [...new Set(q.live.map((r) => r.phase).filter(Boolean))],
       neoJobs: (q.w ? neo.get(q.rd) ?? [] : []).map((r) => ({
@@ -391,7 +415,7 @@ const lostWhy = {}; for (const q of Q) if (q.why) lostWhy[q.why] = (lostWhy[q.wh
 const out = {
   today: iso(TODAY), source: ZIP.split("/").at(-1),
   rules: { OPEN_DAYS, QUIET_DAYS, BIG_QTY, lagWin, lagLo, lagHi, lagNeed, quietFactor: 0.4 },
-  stats: { altQuotes: Q.filter((q) => q.alt).length, altProjects: new Set(Q.filter((q) => q.alt).map((q) => q.rd)).size, files: summary.length, quotes: Q.length, avgVersions: +(summary.length / Q.length).toFixed(2), ...states, rate: { approved: Math.round(P.approved * 100), selfApproval: Math.round(P.selfApproval * 100), all: Math.round(P.all * 100) }, mature: mature.length, lpCodes: lpCodes.size, lpMto: lpMto.size, productsInLp: products.filter((p) => p.lp).length, products: products.length, mtoProducts: products.filter((p) => p.mto).length, wonLines },
+  stats: { altQuotes: Q.filter((q) => q.alt).length, altProjects: new Set(Q.filter((q) => q.alt).map((q) => q.custKey)).size, customers: new Set(Q.map((q) => q.custKey)).size, partBoost: Math.round(PART_BOOST * 100), parts: Object.fromEntries(["upper", "lower", "truss", "roof"].map((k) => [k, Q.filter((q) => q.part === k && !q.alt).length])), files: summary.length, quotes: Q.length, avgVersions: +(summary.length / Q.length).toFixed(2), ...states, rate: { approved: Math.round(P.approved * 100), selfApproval: Math.round(P.selfApproval * 100), all: Math.round(P.all * 100) }, mature: mature.length, lpCodes: lpCodes.size, lpMto: lpMto.size, productsInLp: products.filter((p) => p.lp).length, products: products.length, mtoProducts: products.filter((p) => p.mto).length, wonLines },
   delivery: { onTime, late, medianLate: median(lateDays) },
   regions: REGIONS, link, lostWhy,
   products, alerts: alerts.sort((a, b) => (a.need ?? "9").localeCompare(b.need ?? "9")), switches: [...sw.values()].sort((a, b) => b.n - a.n).slice(0, 12), acc, trends, trendMonths: { now: lastM, prev: prevMs }, lowWin,
