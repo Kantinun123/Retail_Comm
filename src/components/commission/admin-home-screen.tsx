@@ -25,6 +25,7 @@ import { fetchSaleReps, type SaleRep } from "@/lib/commission/sale-reps-store";
 import { SearchableSelect, type ComboOption } from "./searchable-select";
 import { ViewAsCard } from "./view-as-card";
 import { HseHomeCard } from "./hse/hse-home-card";
+import { SalesOverviewCard } from "./sales-overview/sales-overview-screen";
 
 type PickerMode = null | "store" | "staff";
 
@@ -128,6 +129,7 @@ export function AdminHomeScreen() {
         <section>
           <h3 className="text-[12px] font-bold text-[#8f1114] mb-2 px-1">ดูข้อมูล</h3>
           <div className="space-y-2.5">
+            <SalesOverviewCard />
             {/* การ์ด มุมมองร้านค้า */}
             <div className="rounded-2xl border border-red-100 bg-white shadow-sm">
               <button type="button" onClick={() => openPicker(picker === "store" ? null as never : "store")} className="w-full p-3.5 flex items-center gap-3 active:scale-[0.99] transition">

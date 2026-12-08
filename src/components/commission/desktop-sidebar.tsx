@@ -48,6 +48,7 @@ export function DesktopSidebar() {
     // ทางลัดตามบทบาท (เหมือนการ์ดในหน้าหลัก)
     const work: Item[] = [];
     if (session.isArea) {
+      work.push({ href: "/app/sales-overview", icon: "flag", label: "ยอดขายและเป้า", match: under("/app/sales-overview") });
       work.push({ href: "/app/stores", icon: "groups", label: "ร้านที่ดูแลและทีมงาน", match: (p) => under("/app/stores")(p) || under("/app/store")(p) });
       work.push({ href: "/app/map", icon: "map", label: "แผนที่ร้าน", match: under("/app/map") });
       work.push({ href: "/app/eval-tracking", icon: "fact_check", label: "ติดตามการตรวจร้าน", match: under("/app/eval-tracking") });
@@ -56,6 +57,7 @@ export function DesktopSidebar() {
       work.push({ href: "/app/employee-requests", icon: "person_add", label: "แจ้งเพิ่มพนักงานใหม่", match: under("/app/employee-requests") });
     }
     if (session.isAdmin) {
+      work.push({ href: "/app/sales-overview", icon: "flag", label: "ยอดขายและเป้า", match: under("/app/sales-overview") });
       work.push({ href: "/app/stores", icon: "groups", label: "ร้านค้าและทีมงาน", match: (p) => under("/app/stores")(p) || under("/app/store")(p) });
       work.push({ href: "/app/map", icon: "map", label: "แผนที่ร้าน", match: under("/app/map") });
       work.push({ href: "/app/production", icon: "factory", label: "วางแผนการผลิต", match: under("/app/production") });
@@ -87,7 +89,7 @@ export function DesktopSidebar() {
         ],
       });
     }
-    if (isDealer || session.isSales || session.isAdmin || session.isArea) groups.push({ items: [{ href: "/app/chat", icon: "@assistant", label: "น้องเลขา", match: under("/app/chat") }] });
+    if (isDealer || session.isSales || session.isAdmin || session.isArea) groups.push({ items: [{ href: "/app/chat", icon: "auto_awesome", label: "น้องเลขา", match: under("/app/chat") }] });
   }
   const who = session.repName || session.areaName || session.me?.name || (session.role === "dealer" ? session.dealer?.name : null);
   const link = (it: Item) => {

@@ -14,6 +14,7 @@ import { Icon } from "./icon";
 import { BottomNav } from "./bottom-nav";
 import { BoqSummaryCard } from "./boq/boq-summary-card";
 import { HseHomeCard } from "./hse/hse-home-card";
+import { SalesOverviewCard } from "./sales-overview/sales-overview-screen";
 import { RefundHomeCard } from "./refund/refund-home-card";
 import { SalesToolsCard } from "./sales-tools-screen";
 import { LeadHomeCard } from "./lead-tracking-screen";
@@ -381,6 +382,7 @@ export function AreaHomeScreen() {
         {/* ข้อสอบ Competency ของ SE: แสดงเฉพาะ Admin (ซ่อนจาก Area / Coach / หัวหน้า Area) */}
         </div>
 
+        <SalesOverviewCard />
         <p className="text-[13.5px] font-bold text-[#231313] px-1">เลือกเรื่องที่ต้องการดู</p>
 
         {/* โน้ตบุ๊ก: "ดูข้อมูล" กับ "งานของฉัน" คู่กัน */}

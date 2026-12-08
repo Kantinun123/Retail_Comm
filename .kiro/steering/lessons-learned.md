@@ -1909,3 +1909,10 @@ console.log(JSON.stringify({ dealer: out.dealer.name, se: out.sales.name, area: 
 - ✅ ตัดจุดสุดท้ายแล้วแบ่งวงเป็น 2 ท่อนก่อนลดจุด (`scripts/build-thailand-map.mjs`) ได้ 77 จังหวัด 8,123 จุด 93 KB
 - ✅ eslint `react-hooks/static-components`: ห้ามประกาศ component ย่อย (`const Metric = () => ...`) ภายใน component อื่น ให้ย้ายออกไประดับไฟล์
 - ข้อมูลไฟล์ SAP: `rept_gp_channelmodel.xlsx` มี Latitude/Longitude อยู่แล้ว (ไม่ต้อง geocode) แต่ 7 ร้าน active หมุดผิดจังหวัด/อำเภอ -> sync ตั้ง `geo_warn` ให้ Admin ตั้งหมุดเอง (`geo_source='manual'` sync ไม่ทับ)
+
+---
+
+## 📊 ยอดขายและเป้า (/app/sales-overview) — ตัวแปรระดับโมดูลใน component
+- ❌ คัดลอก Mock ที่อ่าน const D ระดับโมดูลแล้วเขียน `D = data` ระหว่าง render -> ESLint `react-hooks/globals` (Cannot reassign variables declared outside of the component)
+- ✅ กำหนดค่าใน callback ของ promise ที่โหลดข้อมูล (`pending.then((d) => { if (d.ok) D = d; })`) ก่อน `setState` -> render ครั้งถัดไปเห็นค่าแล้ว ไม่ผิดกฎ
+- ทดสอบ API ด้วย cookie จาก magic link (ไม่ต้องรู้รหัสผ่าน): ไม่ login 401 / sales+ร้าน 403 / Area เห็นเฉพาะร้านที่ดูแล + เจาะร้านนอกขอบเขต 403 / ยอดรายงานตรงการ์ด 18/18 (3 ร้าน × 3 KPI × 2 ปี)
