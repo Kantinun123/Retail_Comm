@@ -139,7 +139,7 @@ function JobBody({ job, task, onComplete, onRevise, onScm, onCancel, onEditIntak
           <KV k="ยอดรวม" v={<span className={closed ? "text-emerald-700" : "text-slate-800"}>{baht(job.value)} · {closed ? `ปิดขาย ${dateTh(job.done.close)}` : (job.value > 0 ? `คงเหลือ ${baht(job.value - dep)}` : "รอใบเสนอราคา")}</span>} />
           {job.surveyAt && <KV k="วันนัดสำรวจ" v={<span className={isToday(job.surveyAt) ? "text-cyan-700" : ""}>{dtTh(job.surveyAt)}{isToday(job.surveyAt) ? " (วันนี้)" : ""}</span>} />}
           {job.scope && <KV k="งาน" v={job.scope} />}
-            {job.solutionInfo && SOLUTION_FIELDS[job.solutionInfo.kind].fields.filter((x) => job.solutionInfo!.values[x.k]).map((x) => <KV key={x.k} k={x.label} v={job.solutionInfo!.values[x.k]} />)}
+            {job.solutionInfo && Object.entries(job.solutionInfo.values).map(([k, val]) => <KV key={k} k={SOLUTION_FIELDS[job.solutionInfo!.kind].fields.find((x) => x.k === k)?.label ?? k} v={val} />)}
           <KV k="ผู้ดูแล" v={job.owner} />
           <KV k="เบอร์ลูกค้า" v={job.phone} />
         </div>
