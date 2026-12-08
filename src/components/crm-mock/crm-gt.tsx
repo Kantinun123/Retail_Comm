@@ -101,9 +101,9 @@ export function StoreLoopPanel({ job, onPatchJob, toast }: { job: Job; onPatchJo
   const stat = sl?.status;
   return (
     <div className="space-y-2 rounded-2xl border border-teal-200 bg-teal-50/60 p-4 text-[12px]">
-      <p className="flex items-center gap-1.5 font-bold text-teal-900"><Icon name="swap_horiz" className="!text-[18px]" />GT : ร้านเสนอราคาลูกค้าเอง (ส่งเฉพาะรายการสินค้า)</p>
+      <p className="flex items-center gap-1.5 font-bold text-teal-900"><Icon name="swap_horiz" className="!text-[18px]" />{job.purpose === "product" ? "ขายสินค้าอย่างเดียว : ส่งประมาณการสินค้าให้ร้านเสนอราคา" : "GT : ร้านเสนอราคาลูกค้าเอง (ส่งเฉพาะรายการสินค้า)"}</p>
       {!sl && (<>
-        <p className="text-slate-600">ถ้าร้านต้องการแค่รายการสินค้า ส่งให้ร้านไปเปิดใบเสนอราคาในระบบของร้านได้ ถ้าลูกค้าซื้อบริการติดตั้งให้ใช้ใบเสนอราคาด้านล่างแทน</p>
+        <p className="text-slate-600">ถ้าร้านต้องการแค่รายการสินค้า ส่งให้ร้านไปเปิดใบเสนอราคาในระบบของร้านได้ {job.purpose === "product" ? "ทำประมาณการสินค้าแล้วส่งให้ร้าน ร้านเปิดใบเสนอราคาและส่งยอด รายการที่ขาย และผล Win / Loss กลับมา" : "ถ้าลูกค้าซื้อบริการติดตั้งให้ใช้ใบเสนอราคาด้านล่างแทน"}</p>
         <button onClick={send} className={btnPrimary}><Icon name="inventory_2" style={{ fontSize: 18 }} />ส่งรายการสินค้าให้ร้านค้า</button>
       </>)}
       {sl && (

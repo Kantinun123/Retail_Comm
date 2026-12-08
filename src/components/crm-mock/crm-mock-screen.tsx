@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Icon } from "@/components/commission/icon";
 import { cn } from "@/lib/utils";
-import { addDays, chatRooms, seedChat, totalUnread, type ChatMsg, type ChatState, type Nudge, DEFAULT_COVERAGE, ROLE_STORES, assignStore, ownerForProv, ownerOfLead, slaHoursOf, NOW, PARTY, addWd, buildTasks, missingOf, seedJobs, seedLeads, stepsOf, type Job, type Lead, type StepKey, type Task } from "./crm-mock-data";
+import { applyItem, addDays, chatRooms, seedChat, totalUnread, type ChatMsg, type ChatState, type Nudge, DEFAULT_COVERAGE, ROLE_STORES, assignStore, ownerForProv, ownerOfLead, slaHoursOf, NOW, PARTY, addWd, buildTasks, missingOf, seedJobs, seedLeads, stepsOf, type Job, type Lead, type StepKey, type Task } from "./crm-mock-data";
 import { LeadDrawer } from "./crm-drawers";
 import { AddLeadDrawer } from "./crm-add-lead";
 import { AreasView } from "./crm-areas";
@@ -221,8 +221,10 @@ export function CrmMockScreen() {
       model: i.model, owner: i.owner, startedAt: now, done: { plan_in: now }, scm: {}, lastTouchAt: now, scope: i.scope,
       log: [{ at: now, text: i.leadId ? `เปิด Opp ชนิดสำรวจจาก Lead ${i.leadId}` : "เปิด Opp ชนิดสำรวจ" }],
     };
+    const sp = survey?.lead?.pick;
+    if (sp && i.info) created.solutionInfo = { kind: sp.solution ?? "other", values: i.info };
     setJobs((all) => [created, ...all]);
-    if (i.leadId) setLeads((all) => all.map((l) => (l.id === i.leadId ? { ...l, status: "converted" } : l)));
+    if (i.leadId) setLeads((all) => all.map((l) => (l.id !== i.leadId ? l : sp ? applyItem(l, { key: sp.key, item: sp.item, state: "opp", purpose: "solution", ref: id, at: now }) : { ...l, status: "converted" })));
     else setLeads((all) => [{ id: lid, name: i.customer, phone: i.phone, product: "Smart Solution", channel: "ลูกค้าเดิม", province: i.province, createdAt: now, firstContactAt: now, status: "converted", note: "สร้างอัตโนมัติจากการเปิด Opp โดยตรง" }, ...all]);
     if (survey?.right) {
       const { jobId: rj, rightId } = survey.right;
@@ -251,8 +253,10 @@ export function CrmMockScreen() {
       value: i.value, model: i.model, owner: i.owner, startedAt: now, done: { plan_in: now }, scm: {}, intake: i.intake, estimateBy: i.estimateBy, lastTouchAt: now,
       log: [{ at: now, text: (i.leadId ? `เปิด Opp จาก Lead ${i.leadId} และรับแบบจากลูกค้า` : "เปิด Opp และรับแบบจากลูกค้า") + (draft ? " (บันทึกร่าง)" : "") }],
     };
+    const pk = opp?.lead?.pick;
+    if (pk) { created.purpose = pk.purpose; created.log[0].text += pk.purpose === "product" ? ` · ประมาณการสินค้า (ขายสินค้าอย่างเดียว): ${pk.item}` : ` · ใบเสนอราคา Solution: ${pk.item}`; }
     setJobs((all) => [created, ...all]);
-    if (i.leadId) setLeads((all) => all.map((l) => (l.id === i.leadId ? { ...l, status: "converted" } : l)));
+    if (i.leadId) setLeads((all) => all.map((l) => (l.id !== i.leadId ? l : pk ? applyItem(l, { key: pk.key, item: pk.item, state: "opp", purpose: pk.purpose, ref: id, at: now }) : { ...l, status: "converted" })));
     else {
       /* เปิด Opp ตรงโดยไม่ผ่าน Lead: สร้าง Lead ให้อัตโนมัติ เพื่อให้ทุก Opp มีต้นทาง */
       const lid = nextLeadId();
@@ -371,7 +375,7 @@ export function CrmMockScreen() {
       )}
       <LeadDrawer onOpenChat={openChat} me={seNick} isDealerView={role === "dealer"} lead={lead} tasks={tasks} onClose={() => setLeadId(null)} toast={setToastMsg}
         onPatch={(id, p) => setLeads((all) => all.map((l) => (l.id === id ? { ...l, ...p } : l)))}
-        onConvert={(l) => { setLeadId(null); setOpp({ lead: l, editId: null, step: 1 }); }} onConvertSurvey={(l) => ctx.newSurvey(l)} />
+        onConvert={(l) => { setLeadId(null); setOpp({ lead: l, editId: null, step: 1 }); }} onConvertSurvey={(l) => ctx.newSurvey(l)} onOpenJob={(id) => { setLeadId(null); setJobId(id); }} />
       <JobDrawer onOpenChat={openChat} onSendLine={pushChat} job={job} onPatchJob={patchJob} tasks={tasks} onClose={() => setJobId(null)} toast={setToastMsg}
         onEditIntake={(id) => { setJobId(null); setOpp({ lead: null, editId: id, step: 1 }); }}
         onComplete={(id, key, extra) => patchJob(id, (j) => completeStep(j, key, extra))}

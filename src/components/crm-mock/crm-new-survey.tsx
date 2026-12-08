@@ -3,11 +3,11 @@
 import { useState } from "react";
 import { Icon } from "@/components/commission/icon";
 import { cn } from "@/lib/utils";
-import { MODEL_LABEL, OWNERS, SURVEY_FEE, type Lead, type Model } from "./crm-mock-data";
+import { MODEL_LABEL, OWNERS, SOLUTION_FIELDS, SURVEY_FEE, type Lead, type Model } from "./crm-mock-data";
 import { Drawer, Field, btnPrimary, inputCls } from "./crm-ui";
 import { TH_PROVINCES } from "./th-geo";
 
-export interface SurveyInput { customer: string; phone: string; province: string; model: Model; owner: string; scope: string; leadId?: string }
+export interface SurveyInput { customer: string; phone: string; province: string; model: Model; owner: string; scope: string; leadId?: string; info?: Record<string, string> }
 
 export type SurveyPrefill = { customer: string; phone: string; province: string; scope: string };
 export function NewSurveyDrawer({ open, lead, prefill, onClose, onCreate }: { open: boolean; lead: Lead | null; prefill?: SurveyPrefill; onClose: () => void; onCreate: (i: SurveyInput) => void }) {
@@ -20,6 +20,8 @@ export function NewSurveyDrawer({ open, lead, prefill, onClose, onCreate }: { op
 
 function Body({ lead, prefill, onCreate }: { lead: Lead | null; prefill?: SurveyPrefill; onCreate: (i: SurveyInput) => void }) {
   const [f, setF] = useState({ customer: prefill?.customer ?? lead?.name ?? "", phone: prefill?.phone ?? lead?.phone ?? "", province: prefill?.province ?? lead?.province ?? "", model: "he" as Model, owner: OWNERS[0], scope: prefill?.scope ?? lead?.interest ?? "" });
+  const sol = lead?.pick?.solution ? SOLUTION_FIELDS[lead.pick.solution] : null;
+  const [info, setInfo] = useState<Record<string, string>>({});
   const ok = f.customer.trim() && f.phone.trim() && f.province.trim() && f.scope.trim();
   return (
     <>
@@ -35,11 +37,26 @@ function Body({ lead, prefill, onCreate }: { lead: Lead | null; prefill?: Survey
         </Field>
         <Field label="งานที่ต้องการ *"><input value={f.scope} onChange={(e) => setF({ ...f, scope: e.target.value })} className={inputCls} placeholder="เช่น ติดตั้งแอร์ 3 ห้อง" /></Field>
       </div>
+      {sol && (
+        <div className="rounded-2xl border border-indigo-200 bg-white p-4">
+          <h3 className="mb-1 flex items-center gap-1.5 text-[13.5px] font-bold text-slate-900"><Icon name="fact_check" style={{ fontSize: 18 }} />ข้อมูลเฉพาะ {sol.title}</h3>
+          <p className="mb-3 text-[11.5px] text-slate-500">ถามลูกค้าเท่าที่ทราบ ไม่บังคับ ข้อมูลนี้ส่งต่อให้ทีมสำรวจเตรียมงาน</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {sol.fields.map((x) => (
+              <Field key={x.k} label={x.label}>
+                {x.opts
+                  ? <select value={info[x.k] ?? ""} onChange={(e) => setInfo({ ...info, [x.k]: e.target.value })} className={inputCls}><option value="">เลือก...</option>{x.opts.map((o) => <option key={o}>{o}</option>)}</select>
+                  : <input value={info[x.k] ?? ""} onChange={(e) => setInfo({ ...info, [x.k]: e.target.value })} placeholder={x.ph} className={inputCls} />}
+              </Field>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="rounded-2xl border border-sky-200 bg-sky-50/70 p-3.5 text-[12px] leading-relaxed text-slate-600">
         <b className="text-sky-800">ขั้นตอนของ Opp ชนิดสำรวจ:</b> เก็บค่าสำรวจ ฿{SURVEY_FEE.toLocaleString("en-US")} (ค่าสมมติ) → ส่งงานให้ทีมสำรวจ → ทีมสำรวจส่งรายงานและใบเสนอราคากลับมา → ทีมขายเสนอราคา → ปิดขายและเก็บค่าติดตั้ง (หักค่าสำรวจ) → เตรียมของ ติดตั้ง ส่งมอบ
       </div>
       <div className="flex justify-end pb-2">
-        <button disabled={!ok} onClick={() => onCreate({ customer: f.customer.trim(), phone: f.phone.trim(), province: f.province.trim(), model: f.model, owner: f.owner, scope: f.scope.trim(), leadId: lead?.id })} className={cn(btnPrimary, !ok && "opacity-50")}>
+        <button disabled={!ok} onClick={() => onCreate({ customer: f.customer.trim(), phone: f.phone.trim(), province: f.province.trim(), model: f.model, owner: f.owner, scope: f.scope.trim(), leadId: lead?.id, info: sol ? Object.fromEntries(Object.entries(info).filter(([, v]) => v.trim())) : undefined })} className={cn(btnPrimary, !ok && "opacity-50")}>
           <Icon name="rocket_launch" style={{ fontSize: 18 }} />เปิด Opp สำรวจ
         </button>
       </div>

@@ -72,7 +72,7 @@ export interface Lead {
   /** ทวนความต้องการกับลูกค้าแล้ว (original = สิ่งที่ลูกค้าเลือกเองก่อนแก้ไข) */
   reviewed?: { at: string; by: string; edited: boolean; original?: Interest[] };
   /** บันทึกการติดต่อทุกครั้ง (ลบไม่ได้ แก้โดยเพิ่มรายการใหม่) */
-  contacts?: ContactLog[]; nextFollowAt?: string; /** รูปแบบการซื้อ (เมื่อสนใจสินค้า) */ buyMode?: BuyMode;
+  contacts?: ContactLog[]; nextFollowAt?: string; /** รูปแบบการซื้อ (เมื่อสนใจสินค้า) */ buyMode?: BuyMode; /** ผลของแต่ละรายการที่สนใจ (เปิด Opp / ส่งร้าน / ไม่สนใจ) */ items?: ItemState[]; /** รายการที่กำลังจะเปิด Opp (ใช้ส่งต่อไปฟอร์ม ไม่บันทึกถาวร) */ pick?: ItemPick;
 }
 export const PRODUCTS = ["Roof Install", "Solar Roof", "Roof Repair", "Ceiling & Insulation", "Home Automation"];
 
@@ -119,6 +119,46 @@ export const suggestRoute = (xs?: Interest[], buy?: BuyMode): "solution" | "prod
   if (c.some((i) => i.kind === "service")) return "solution";
   return buy === "design" ? "solution" : "product";
 };
+
+/* ---------- ทำทีละรายการที่ลูกค้าสนใจ ---------- */
+export type ItemRoute = "roof" | "solution" | "product";
+export type OppPurpose = "product" | "solution";
+export interface ItemPick { key: string; item: string; purpose: OppPurpose; solution?: SolutionKind }
+export interface ItemState { key: string; item: string; state: "opp" | "dealer" | "closed"; purpose?: OppPurpose; ref?: string; reason?: string; at: string }
+export const itemKey = (i: Interest) => `${i.kind}|${i.group}|${i.item}`;
+const ROOF_GROUPS = ["งานหลังคา", "งานโครงสร้างหลังคา"];
+export const routeOfInterest = (i: Interest): ItemRoute => (i.kind === "product" ? "product" : ROOF_GROUPS.includes(i.group) ? "roof" : "solution");
+export const workOfInterest = (i: Interest): Work => (i.item.includes("ทรัส") ? "truss" : i.item.includes("อะเส") ? "ase" : "roof");
+/** ฟอร์มเก็บข้อมูลแยกตาม Solution (ร่าง) */
+export type SolutionKind = "solar" | "air" | "automation" | "ceiling" | "other";
+export const solutionOf = (i: Interest): SolutionKind => (i.group === "พลังงานแสงอาทิตย์" ? "solar" : i.item.includes("แอร์") || i.item.includes("Air") ? "air" : i.item === "Home Automation" ? "automation" : i.group === "ฝ้า ผนัง และฉนวน" ? "ceiling" : "other");
+export const SOLUTION_FIELDS: Record<SolutionKind, { title: string; fields: { k: string; label: string; opts?: string[]; ph?: string }[] }> = {
+  solar: { title: "Solar Roof", fields: [
+    { k: "bill", label: "ค่าไฟต่อเดือน (บาท)", ph: "เช่น 4,500" }, { k: "phase", label: "ระบบไฟ", opts: ["1 เฟส", "3 เฟส", "ไม่ทราบ"] },
+    { k: "dir", label: "ทิศหลังคาที่ติดตั้ง", opts: ["ทิศใต้", "ตะวันออก", "ตะวันตก", "ทิศเหนือ", "ไม่ทราบ"] }, { k: "roof", label: "ชนิดหลังคา", opts: ["กระเบื้องคอนกรีต", "เมทัลชีท", "ลอนคู่", "อื่นๆ"] },
+    { k: "peak", label: "ช่วงที่ใช้ไฟมากสุด", opts: ["กลางวัน", "กลางคืน", "ทั้งวัน"] }, { k: "battery", label: "ต้องการแบตเตอรี่", opts: ["ต้องการ", "ไม่ต้องการ", "ขอคำแนะนำ"] } ] },
+  air: { title: "แอร์ (Air Solution)", fields: [
+    { k: "rooms", label: "จำนวนห้อง", ph: "เช่น 3" }, { k: "size", label: "ขนาดห้อง (กว้าง x ยาว ม.)", ph: "เช่น 4x5, 3x4" },
+    { k: "sun", label: "ห้องโดนแดด", opts: ["โดนแดดบ่าย", "โดนแดดเช้า", "ไม่โดนแดด"] }, { k: "old", label: "แอร์เดิม", opts: ["ไม่มี ติดใหม่", "เปลี่ยนแอร์เดิม"] } ] },
+  automation: { title: "Home Automation", fields: [
+    { k: "points", label: "จำนวนจุด", ph: "เช่น 12" }, { k: "control", label: "สิ่งที่อยากควบคุม", ph: "ไฟ ประตู กล้อง ม่าน" }, { k: "wifi", label: "Wi-Fi ในบ้าน", opts: ["มีแล้ว ทั่วบ้าน", "มีบางจุด", "ยังไม่มี"] } ] },
+  ceiling: { title: "ฝ้าและฉนวน", fields: [
+    { k: "area", label: "พื้นที่ (ตร.ม.)", ph: "เช่น 120" }, { k: "floors", label: "จำนวนชั้น", opts: ["1 ชั้น", "2 ชั้น", "3 ชั้นขึ้นไป"] },
+    { k: "oldc", label: "ฝ้าเดิม", opts: ["ไม่มี", "ยิปซัม", "ไฟเบอร์ซีเมนต์", "ไม้"] }, { k: "issue", label: "ปัญหาที่เจอ", opts: ["บ้านร้อน", "ฝ้ารั่วซึม", "ฝ้าชำรุด", "ต่อเติมใหม่"] } ] },
+  other: { title: "งานบริการอื่น", fields: [{ k: "detail", label: "รายละเอียดงาน", ph: "เช่น ขนาด จำนวน ตำแหน่ง" }] },
+};
+/** สรุปสถานะ Lead จากผลของแต่ละรายการ : ยังไม่ครบทุกรายการ = คงสถานะเดิม */
+export function applyItem(l: Lead, s: ItemState): Lead {
+  const items = [...(l.items ?? []).filter((x) => x.key !== s.key), s];
+  const all = cleanInterests(l.interests);
+  const doneAll = all.length > 0 && all.every((i) => items.some((x) => x.key === itemKey(i)));
+  const base = { ...l, items, pick: undefined, firstContactAt: l.firstContactAt ?? s.at };
+  if (!doneAll) return base;
+  if (items.some((x) => x.state === "opp")) return { ...base, status: "converted" };
+  const d = items.find((x) => x.state === "dealer");
+  if (d) return { ...base, status: "dealer", dealerStep: "sent", dealerStore: d.ref, sentAt: s.at };
+  return { ...base, status: "lost", lostReason: `ไม่สนใจทุกรายการ (${items.map((x) => x.reason).filter(Boolean).join(", ")})` };
+}
 
 /* ---------- บันทึกการติดต่อ ---------- */
 export const CONTACT_CHANNELS = ["โทร", "LINE", "เข้าร้าน", "อื่นๆ"] as const;
@@ -466,9 +506,11 @@ export interface Job {
   /** ใครทำประมาณการ (เฉพาะงาน HBD / ทรัส / อะเส ; GT = ห้องแบบกลางทุกงาน) */ estimateBy?: "self" | "room"; /** GT : วงจรส่งรายการสินค้าให้ร้านเสนอราคาเอง แล้วร้านส่งผลกลับ */ storeLoop?: StoreLoop; /** ใบเสนอราคาที่บันทึกไว้ (หลายเวอร์ชัน) */ quotes?: QuoteVer[]; /** GT : PO ค่าประมาณการที่ร้านอนุมัติแล้ว (CRM รันเลขให้เอง) */ estimatePo?: EstimatePo;
   /** ห้องแบบที่กดรับงานของแต่ละขั้น (คนแรกที่กดรับได้งาน) */ roomClaims?: Partial<Record<StepKey, { by: string; at: string }>>;
   /** รายงานสำรวจจาก KIM / ทีมสำรวจ */ surveyReport?: SurveyReport;
+  /** Opp ขายสินค้าอย่างเดียว (ประมาณการสินค้า -> ร้านเสนอราคา) หรือ Solution พร้อมติดตั้ง */ purpose?: OppPurpose; /** ข้อมูลเฉพาะ Solution ที่เก็บตอนเปิด Opp */ solutionInfo?: { kind: SolutionKind; values: Record<string, string> };
 }
 export const usesRoomEstimate = (j: Pick<Job, "estimateBy" | "segment" | "work" | "model">) => j.estimateBy === "room" && (j.model === "gt" || j.segment === "hbd" || j.work === "truss" || j.work === "ase");
-export const stepsOf = (j: Job) => template(j.segment, j.work, usesRoomEstimate(j));
+const PRODUCT_STEPS: StepKey[] = ["plan_in", "quote1", "close"];
+export const stepsOf = (j: Job) => { const t = template(j.segment, j.work, usesRoomEstimate(j)); return j.purpose === "product" ? t.filter((s) => PRODUCT_STEPS.includes(s.key)) : t; };
 export const currentStep = (j: Job): StepDef | null => (j.cancelReason ? null : stepsOf(j).find((s) => !j.done[s.key]) ?? null);
 export const isFinished = (j: Job) => !j.cancelReason && stepsOf(j).every((s) => j.done[s.key]);
 export const hasDeposit = (j: Job) => j.segment === "general";
@@ -660,7 +702,7 @@ export function leadSla(l: Lead): { state: "ok" | "warn" | "breach" | "met" | "n
 const SV = (group: string, item: string): Interest => ({ kind: "service", group, item });
 const PD = (group: string, item: string): Interest => ({ kind: "product", group, item });
 const SEED_INTERESTS: Record<string, { i: Interest[]; src: "customer" | "staff" }> = {
-  "L-2611-009": { i: [SV("งานหลังคา", "เปลี่ยนหลังคา (Re-roof)"), PD("กระเบื้องหลังคา", "Neustile")], src: "customer" },
+  "L-2611-009": { i: [SV("งานหลังคา", "เปลี่ยนหลังคา (Re-roof)"), SV("พลังงานแสงอาทิตย์", "Solar Roof"), PD("กระเบื้องหลังคา", "Neustile")], src: "customer" },
   "L-2611-001": { i: [SV("งานหลังคา", "ติดตั้งหลังคาใหม่ (Roof Install)"), SV("งานโครงสร้างหลังคา", "โครงทรัส")], src: "customer" },
   "L-2611-002": { i: [SV("งานหลังคา", "เปลี่ยนหลังคา (Re-roof)")], src: "staff" },
   "L-2611-003": { i: [SV("งานหลังคา", "ซ่อมหลังคารั่ว (Roof Repair)")], src: "customer" },

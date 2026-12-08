@@ -3,7 +3,7 @@ import { useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "@/components/commission/icon";
 import { cn } from "@/lib/utils";
-import {
+import { SOLUTION_FIELDS,
   CAT_LABEL, MODEL_LABEL, NOW, PARTY, catsOf, depositLabel, lockedOf, reviseOf, SEGMENT_LABEL, WORK_LABEL, addWd, agoText, baht, currentStep, dateTh, depositOf, heldBy, instNet, planOf, usesRoomEstimate, dtTh, dueLabel, dueOf, hasDeposit, isFinished, isToday, lateWd, packetsOf, planTotals, stepsOf, type Cat, type Job, type StepDef, type StepKey, type Task, valueText,
 } from "./crm-mock-data";
 import { IntakeCard } from "./crm-intake-card";
@@ -66,6 +66,7 @@ function JobBody({ job, task, onComplete, onRevise, onScm, onCancel, onEditIntak
           <span className={cn("rounded-full px-3 py-1 text-[11.5px] font-bold", job.segment === "hbd" ? "bg-violet-100 text-violet-700" : "bg-slate-100 text-slate-600")}>{SEGMENT_LABEL[job.segment]}</span>
           <span className="rounded-full bg-indigo-50 px-3 py-1 text-[11.5px] font-bold text-indigo-700">{WORK_LABEL[job.work]}</span>
           <span className="rounded-full bg-amber-50 px-3 py-1 text-[11.5px] font-bold text-amber-800">{MODEL_LABEL[job.model]}</span>
+          {job.purpose && <span className={cn("rounded-full px-3 py-1 text-[11.5px] font-bold", job.purpose === "product" ? "bg-fuchsia-50 text-fuchsia-700" : "bg-emerald-50 text-emerald-700")}>{job.purpose === "product" ? "ขายสินค้าอย่างเดียว" : "Solution พร้อมติดตั้ง"}</span>}
           {usesRoomEstimate(job) && <span className="rounded-full bg-fuchsia-50 px-3 py-1 text-[11.5px] font-bold text-fuchsia-700">ห้องแบบทำประมาณการ</span>}
           <button onClick={() => onOpenChat(job.phone, job.opsId)} className="ml-auto inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-[12px] font-semibold text-[#06a047] hover:bg-emerald-50"><Icon name="chat" style={{ fontSize: 17 }} />เปิดแชท</button>
           <span className="text-[20px] font-bold tracking-tight text-indigo-700">{valueText(job)}</span>
@@ -87,8 +88,8 @@ function JobBody({ job, task, onComplete, onRevise, onScm, onCancel, onEditIntak
         <>
       {job.model === "gt" && job.estimateBy === "room" && !job.done.estimate_room && <GtEstimatePanel job={job} onPatchJob={onPatchJob} toast={toast} />}
       {usesRoomEstimate(job) && job.done.estimate_room && <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[12px]"><Icon name="task_alt" className="!text-[17px] text-emerald-600" /><span className="flex-1 text-slate-600">ห้องแบบส่งผลประมาณการแล้ว (แปลน + BOQ + แรงงาน)</span><RsdButton job={job} /></div>}
-      {job.model === "gt" && job.estimateBy === "room" && job.done.estimate_room && !job.cancelReason && <StoreLoopPanel job={job} onPatchJob={onPatchJob} toast={toast} />}
-      {job.work !== "survey" && !job.cancelReason && (job.model !== "gt" || job.estimateBy !== "room" || job.done.estimate_room || job.estimatePo) && <QuoteBuilder job={job} onPatchJob={onPatchJob} toast={toast} />}
+      {((job.model === "gt" && job.estimateBy === "room" && job.done.estimate_room) || job.purpose === "product") && !job.cancelReason && <StoreLoopPanel job={job} onPatchJob={onPatchJob} toast={toast} />}
+      {job.work !== "survey" && job.purpose !== "product" && !job.cancelReason && (job.model !== "gt" || job.estimateBy !== "room" || job.done.estimate_room || job.estimatePo) && <QuoteBuilder job={job} onPatchJob={onPatchJob} toast={toast} />}
       {task && (
         <div className="rounded-2xl border border-violet-200 bg-gradient-to-br from-violet-50 to-indigo-50 p-4">
           <div className="mb-1 flex items-center gap-1.5 text-[12px] font-bold text-violet-700"><Icon name="auto_awesome" style={{ fontSize: 16 }} />น้องเลขาแนะนำ</div>
@@ -138,6 +139,7 @@ function JobBody({ job, task, onComplete, onRevise, onScm, onCancel, onEditIntak
           <KV k="ยอดรวม" v={<span className={closed ? "text-emerald-700" : "text-slate-800"}>{baht(job.value)} · {closed ? `ปิดขาย ${dateTh(job.done.close)}` : (job.value > 0 ? `คงเหลือ ${baht(job.value - dep)}` : "รอใบเสนอราคา")}</span>} />
           {job.surveyAt && <KV k="วันนัดสำรวจ" v={<span className={isToday(job.surveyAt) ? "text-cyan-700" : ""}>{dtTh(job.surveyAt)}{isToday(job.surveyAt) ? " (วันนี้)" : ""}</span>} />}
           {job.scope && <KV k="งาน" v={job.scope} />}
+            {job.solutionInfo && SOLUTION_FIELDS[job.solutionInfo.kind].fields.filter((x) => job.solutionInfo!.values[x.k]).map((x) => <KV key={x.k} k={x.label} v={job.solutionInfo!.values[x.k]} />)}
           <KV k="ผู้ดูแล" v={job.owner} />
           <KV k="เบอร์ลูกค้า" v={job.phone} />
         </div>

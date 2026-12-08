@@ -4,21 +4,22 @@ import { Icon } from "@/components/commission/icon";
 import { cn } from "@/lib/utils";
 import {
   CONTACT_CHANNELS, CONTACT_OUTCOMES, DEALER_LOST, DEALER_STEP, DEALER_STORES, LEAD_STATUS, LOST_REASONS, MAX_CONTACT_TRIES, NOW,
-  agoText, cleanInterests, dtTh, interestSummary, interestText, needsBuyMode, BUY_LABEL, slaHoursOf, suggestRoute, trailingMisses,
+  agoText, applyItem, itemKey, routeOfInterest, cleanInterests, dtTh, interestSummary, interestText, needsBuyMode, BUY_LABEL, slaHoursOf, suggestRoute, solutionOf, trailingMisses,
   type BuyMode, type ContactLog, type Interest, type Lead, type Task,
 } from "./crm-mock-data";
 import { InterestChips, InterestEditor } from "./crm-interests";
+import { LeadItems } from "./crm-lead-items";
 import { NextBanner, Stepper, Tip, leadGuide, leadScripts, scrollToId, useGuideOn } from "./crm-guide";
 import { Avatar, Drawer, Field, KV, SlaBadge, btnGhost, btnPrimary, glass, inputCls } from "./crm-ui";
 
 /* ---------------- Lead ---------------- */
-export function LeadDrawer({ lead, tasks, onClose, onPatch, onConvert, onConvertSurvey, isDealerView, me, onOpenChat, toast }: {
-  onOpenChat: (phone: string, job?: string) => void;
+export function LeadDrawer({ lead, tasks, onClose, onPatch, onConvert, onConvertSurvey, isDealerView, me, onOpenChat, onOpenJob, toast }: {
+  onOpenChat: (phone: string, job?: string) => void; onOpenJob: (id: string) => void;
   lead: Lead | null; tasks: Task[]; onClose: () => void; onPatch: (id: string, p: Partial<Lead>) => void; onConvert: (l: Lead) => void; onConvertSurvey: (l: Lead) => void; isDealerView?: boolean; me: string; toast: (m: string) => void;
 }) {
   return (
     <Drawer open={!!lead} onClose={onClose} wide title={lead?.name ?? ""} subtitle={lead ? `${lead.id} · ${lead.province}` : ""}>
-      {lead && <LeadBody key={lead.id} lead={lead} task={tasks.find((t) => t.ref.id === lead.id)} onPatch={onPatch} onConvert={onConvert} onConvertSurvey={onConvertSurvey} isDealerView={isDealerView} me={me} onOpenChat={onOpenChat} toast={toast} />}
+      {lead && <LeadBody key={lead.id} lead={lead} task={tasks.find((t) => t.ref.id === lead.id)} onPatch={onPatch} onConvert={onConvert} onConvertSurvey={onConvertSurvey} isDealerView={isDealerView} me={me} onOpenChat={onOpenChat} onOpenJob={onOpenJob} toast={toast} />}
     </Drawer>
   );
 }
@@ -28,7 +29,8 @@ const OUTCOME_CLS: Record<ContactLog["outcome"], string> = {
 };
 const CHANNEL_ICON: Record<ContactLog["channel"], string> = { "โทร": "call", "LINE": "chat", "เข้าร้าน": "storefront", "อื่นๆ": "more_horiz" };
 
-function LeadBody({ lead, task, onPatch, onConvert, onConvertSurvey, isDealerView, me, onOpenChat, toast }: {
+function LeadBody({ lead, task, onPatch, onConvert, onConvertSurvey, isDealerView, me, onOpenChat, onOpenJob, toast }: {
+  onOpenJob: (id: string) => void;
   onOpenChat: (phone: string, job?: string) => void;
   lead: Lead; task?: Task; onPatch: (id: string, p: Partial<Lead>) => void; onConvert: (l: Lead) => void; onConvertSurvey: (l: Lead) => void; isDealerView?: boolean; me: string; toast: (m: string) => void;
 }) {
@@ -155,6 +157,12 @@ function LeadBody({ lead, task, onPatch, onConvert, onConvertSurvey, isDealerVie
             {!editing ? (
               <>
                 <InterestChips list={saved} fallback="ยังไม่มีข้อมูลความสนใจ" />
+                <LeadItems lead={lead} open={open && !isDealerView} h={{
+                  onOpp: (i, purpose) => { const pick = { key: itemKey(i), item: i.item, purpose, solution: routeOfInterest(i) === "solution" ? solutionOf(i) : undefined }; const l = { ...lead, interest: [i.item, lead.interest].filter(Boolean).join(" · "), interests: [i], pick }; if (routeOfInterest(i) === "solution") onConvertSurvey(l); else onConvert(l); },
+                  onDealer: (i, s) => { onPatch(lead.id, applyItem(lead, { key: itemKey(i), item: i.item, state: "dealer", ref: s, at: NOW.toISOString() })); toast(`ส่ง ${i.item} ให้ ${s} แล้ว`); },
+                  onCloseItem: (i, r) => { const n = applyItem(lead, { key: itemKey(i), item: i.item, state: "closed", reason: r, at: NOW.toISOString() }); onPatch(lead.id, n); toast(n.status === "lost" ? "ปิดครบทุกรายการ Lead เป็น Loss" : `ปิดรายการ ${i.item} แล้ว`); },
+                  onOpenJob,
+                }} />
                 {lead.buyMode && <p className="text-[12px] text-slate-600">รูปแบบการซื้อ: <b className="text-slate-900">{BUY_LABEL[lead.buyMode]}</b></p>}
                 {lead.reviewed?.edited && lead.reviewed.original && lead.reviewed.original.length > 0 && (
                   <div className="rounded-xl bg-amber-50/70 p-2.5">
