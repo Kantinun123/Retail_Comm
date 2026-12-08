@@ -6,7 +6,7 @@
    DRY RUN: node --max-old-space-size=8192 scripts/sync-production-plan.mjs
    APPLY:   node --max-old-space-size=8192 scripts/sync-production-plan.mjs --apply [--zip <path>]
 */
-import { readFileSync, readdirSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync, mkdirSync, writeFileSync, statSync } from "node:fs";
 import { execSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,15 +16,25 @@ import { streamXlsxRows } from "./lib/xlsx-stream.mjs";
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > -1 ? process.argv[i + 1] : d; };
 const BASE = "commission-app/ใบเสนอราคา Speedy/";
-const ZIP = arg("--zip", BASE + readdirSync(BASE).filter((f) => /^speedy-roofService.*\.zip$/i.test(f)).sort().at(-1));
+/* zip รายการสินค้า: ทุกไฟล์ใน BASE และ BASE/ฐานข้อมูลใบเสนอราคา/ (ทยอยเพิ่มได้ ไม่นับใบซ้ำ) */
+const ZIP_DIRS = [BASE, BASE + "ฐานข้อมูลใบเสนอราคา/"];
+const ZIPS = arg("--zip", null) ? [arg("--zip")] : ZIP_DIRS.filter(existsSync).flatMap((d) => readdirSync(d).filter((f) => /^speedy-roofService.*\.zip$/i.test(f)).map((f) => d + f)).sort();
+const ZIP = ZIPS.map((z) => z.split("/").at(-1)).join(" + ");
+/* หัวใบเสนอราคาจากหน้าเว็บ Speedy (วันที่ ร้าน จังหวัด รุ่น สี Package ลูกค้า) */
+const WEB_DIR = BASE + "Speedy วันที่ ดึงจากหน้าเว็บ/";
 const SP = "D:/OneDrive - The Siam Cement Public Company Limited/";
 const TODAY = new Date(arg("--today", new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10)) + "T00:00:00");
 const DAY = 864e5;
 const OPEN_DAYS = 45, QUIET_DAYS = 90, NEED_AFTER_WIN = 11, BIG_QTY = 10000;
 
 /* ---------- แตกไฟล์ zip ---------- */
-const DIR = join(tmpdir(), "speedy-mock");
-if (!existsSync(join(DIR, "summary.csv"))) { mkdirSync(DIR, { recursive: true }); execSync(`tar -xf "${ZIP}" -C "${DIR}"`); }
+const dirOf = new Map(); // quotation_number -> โฟลเดอร์ที่แตก zip
+const zipDirs = ZIPS.map((z) => {
+  const st = statSync(z);
+  const d = join(tmpdir(), "speedy-plan-" + z.split("/").at(-1).replace(/\W+/g, "_") + "-" + st.size);
+  if (!existsSync(join(d, "summary.csv"))) { mkdirSync(d, { recursive: true }); execSync(`tar -xf "${z}" -C "${d}"`); }
+  return d;
+});
 const parse = (t) => {
   const out = []; let row = [], cur = "", q = false;
   for (let i = 0; i < t.length; i++) {
@@ -47,7 +57,26 @@ function qInfo(q) {
   if (m) return { base: "RFQ-" + m[4], date: new Date(+m[1], +m[2] - 1, +m[3]), ver: q };
   return { base: q, date: null, ver: q };
 }
-const summary = csv(join(DIR, "summary.csv")).filter((s) => s.result === "ok");
+const summary = [];
+for (const d of zipDirs) for (const s of csv(join(d, "summary.csv"))) {
+  if (s.result !== "ok" || dirOf.has(s.quotation_number)) continue;
+  dirOf.set(s.quotation_number, d); summary.push(s);
+}
+/* ---------- หัวใบจากหน้าเว็บ ---------- */
+const mdy = (v) => { const m = String(v ?? "").match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/); if (!m) return null; const y = +m[3] < 100 ? 2000 + +m[3] : +m[3]; return new Date(y, +m[1] - 1, +m[2]); };
+const web = new Map();
+if (existsSync(WEB_DIR)) for (const f of readdirSync(WEB_DIR).filter((f) => /\.xlsx$/i.test(f)).sort()) {
+  const wb = XLSX.read(readFileSync(WEB_DIR + f), { type: "buffer" });
+  for (const r of XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: null, raw: false })) {
+    const q = String(r["Quotation No."] ?? "").trim(); if (!q) continue;
+    web.set(q, {
+      created: mdy(r["Created Date"]), modified: mdy(r["Modified Date"]), rd: String(r["Rudy ID"] ?? "").trim() || null, agent: String(r["Agent Name"] ?? "").trim() || null,
+      prov: r.Province ?? null, district: r.District ?? null, pkg: r.Package ?? null, tile: r["กระเบื้อง"] ?? null, model: r["รุ่น"] ?? null, color: r["สี"] ?? null,
+      area: Number(r["พื้นที่หลังคา"]) || null, sales: r["Sales Status"] ?? null, qStatus: r["Quote Status"] ?? null, amount: Number(r.Amount) || null, cust: r["Customer Name"] ?? null,
+    });
+  }
+}
+console.log(`zip ${ZIPS.length} ไฟล์ · ${summary.length} ใบ (เวอร์ชัน) · หัวใบจากหน้าเว็บ ${web.size} ใบ · ตรงกัน ${summary.filter((s) => web.has(s.quotation_number)).length}`);
 const quotes = new Map(); // base -> { versions:[{q,date,ver,status}] }
 for (const s of summary) {
   const i = qInfo(s.quotation_number);
@@ -84,7 +113,7 @@ const rudyQ = new Map();
   }
 }
 for (const e of quotes.values()) {
-  for (const v of e.versions) { const r = rudyQ.get(v.q); if (r?.created) { v.date = r.created; v.exact = true; } }
+  for (const v of e.versions) { const wh = web.get(v.q), r = rudyQ.get(v.q); if (wh?.created) { v.date = wh.created; v.exact = true; v.modified = wh.modified; } else if (r?.created) { v.date = r.created; v.exact = true; } }
   e.versions.sort((a, b) => (a.date && b.date ? a.date - b.date : 0) || String(a.ver).localeCompare(String(b.ver)));
 }
 /* ---------- CRM Opportunity: rudy_id -> Opp (stage) ; ref_opp เป็นทางสำรอง ---------- */
@@ -109,6 +138,8 @@ for (let from = 0; ; from += 1000) {
 }
 const { data: dealerRows } = await sb.from("dealers").select("code, name, region, model");
 const dealerInfo = new Map((dealerRows ?? []).map((d) => [d.code, d]));
+const nameKey = (s) => String(s ?? "").replace(/บริษัท|บจก\.?|บ\.|จก\.?|จำกัด|หจก\.?|ห้างหุ้นส่วนจำกัด|\s|\.|\(|\)|\+/g, "");
+const dealerByName = new Map((dealerRows ?? []).map((d) => [nameKey(d.name), d.code]));
 
 const rds = new Set([...wonBy.values()].map((w) => w.rd));
 for (const r of rudyQ.values()) if (r.rd) rds.add(r.rd);
@@ -154,11 +185,11 @@ const colorOf = (n) => { const s = n.replace(/\s+/g, ""); const c = COLORS.map((
 const catOf = (n) => (/^(กระเบื้อง(?!.*(สัน|ครอบ))|หลังคา|แผ่นหลังคา|เมทัลชีท)/.test(n) ? "tile" : /ครอบ|สันหลังคา/.test(n) ? "ridge" : "acc");
 
 /* ---------- รายการสินค้าต่อเวอร์ชัน ---------- */
-const LINES = join(DIR, "roofService", "all");
+const LINES = (q) => join(dirOf.get(q) ?? zipDirs[0], "roofService", "all");
 const linesOf = new Map();
 const readLines = (q) => {
   if (linesOf.has(q)) return linesOf.get(q);
-  const p = join(LINES, q + ".csv");
+  const p = join(LINES(q), q + ".csv");
   const out = [];
   if (existsSync(p)) for (const o of csv(p)) {
     const mat = String(o["mat_code(for others)"] ?? "").trim(); const qty = Number(o.qty) || 0;
@@ -179,7 +210,8 @@ const Q = [...quotes.values()].map((e) => {
   const refOpp = r.find((x) => x.refOpp)?.refOpp ?? null;
   const opp = (rd && oppByRd.get(rd)) || (refOpp && oppById.get(refOpp)) || null;
   const oppVia = opp ? (rd && oppByRd.get(rd) ? "rudy_id" : "ref_opp") : null;
-  const dealer = opp ? dealerOfOpp.get(opp.id) ?? null : null;
+  const wh = e.versions.map((v) => web.get(v.q)).find(Boolean) ?? null;
+  const dealer = (opp ? dealerOfOpp.get(opp.id) ?? null : null) ?? (wh?.agent ? dealerByName.get(nameKey(wh.agent)) ?? null : null);
   const di = dealer ? dealerInfo.get(dealer) : null;
   const latest = wonV ?? e.versions.at(-1);
   const first = e.versions[0];
@@ -243,7 +275,7 @@ const REGIONS = [...new Set(Q.map((q) => q.region))].sort((a, b) => a.localeComp
 const push = (p, d, layer, qty, ri, alt) => { const k = iso(d) + "|" + layer + "|" + ri + "|" + (alt ? 1 : 0); p.ev.set(k, (p.ev.get(k) ?? 0) + qty); };
 const alerts = [];
 const detailQ = []; // เฉพาะไฟล์ในเครื่อง (มีชื่อลูกค้า) — ไม่เข้า src
-const custOf = new Map(summary.map((s) => [s.quotation_number, s.customer]));
+const custOf = new Map(summary.map((s) => [s.quotation_number, web.get(s.quotation_number)?.cust ?? s.customer]));
 let wonLines = 0;
 for (const q of Q) {
   if (q.state === "cancel") continue;
