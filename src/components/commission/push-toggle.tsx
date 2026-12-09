@@ -58,6 +58,7 @@ export function PushToggle({ offNote, hideWhenOn = false }: { offNote?: string; 
         <div className="flex-1 min-w-0">
           <p className="text-[13px] font-semibold text-slate-800">แจ้งเตือนบนมือถือ</p>
           <p className="text-[11px] text-slate-500">{state === "off" && offNote ? offNote : NOTE[state]}</p>
+          {state !== "on" && <p className="text-[10.5px] text-slate-400">ถึงไม่เปิด ก็ดูทุกแจ้งเตือนได้ที่กระดิ่ง &quot;แจ้งเตือน&quot; ในแอป</p>}
         </div>
         {canToggle && (
           <button

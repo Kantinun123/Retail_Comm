@@ -18,6 +18,11 @@ import { useAdminPending } from "@/lib/commission/admin-pending";
 import { useEvalReminder } from "@/lib/commission/eval-reminder";
 import { cn } from "@/lib/utils";
 
+/* แจ้งเตือนจากเซิร์ฟเวอร์ (ทุกข้อความที่ระบบส่ง push หาผู้ใช้ — /api/notifications) */
+interface ServerNotif { id: number; title: string; body: string | null; url: string | null; tag: string | null; n: number; created_at: string; read_at: string | null }
+const tagIcon = (t: string | null, url: string | null) =>
+  t?.startsWith("boq-chat") ? "forum" : url?.startsWith("/app/boq") ? "architecture" : url?.startsWith("/app/refund") ? "currency_exchange" : url?.startsWith("/app/exam") ? "quiz" : url?.startsWith("/app/eval") ? "fact_check" : url?.startsWith("/app/hse") ? "military_tech" : url?.startsWith("/app/chat") ? "smart_toy" : "notifications";
+const toItem = (n: ServerNotif): NotifItem => ({ id: `s${n.id}`, title: n.title, detail: n.body ?? "", icon: tagIcon(n.tag, n.url), link: n.url ?? undefined, time: new Date(n.created_at).getTime(), read: !!n.read_at });
 /** เวลาแบบย่อ "x นาทีที่แล้ว" / วันเวลา */
 function timeAgo(ms: number): string {
   const diff = Date.now() - ms;
@@ -54,8 +59,39 @@ export function NotificationBell({
   const pending = useAdminPending(!!session?.isAdmin);
   // Coach / Area: เตือนร้านที่ยังไม่ตรวจประเมินเดือนนี้ (Coach ตั้งแต่วันที่ 15 · Area 5 วันสุดท้าย)
   const evalReminder = useEvalReminder(!!session?.isArea);
-  const badge = unread + pending.total + (evalReminder ? 1 : 0);
   const [toast, setToast] = useState<NotifItem | null>(null);
+  const [srv, setSrv] = useState<{ items: NotifItem[]; unread: number }>({ items: [], unread: 0 });
+  const srvTop = useRef<number | null>(null);
+  const [srvTick, setSrvTick] = useState(0);
+  // แจ้งเตือนจากเซิร์ฟเวอร์: โหลดตอนเปิดหน้า + ทุก 60 วินาที (เฉพาะตอนหน้าต่างเปิดอยู่) ; ไม่ได้ login จริง = 401 ข้ามไป
+  useEffect(() => {
+    let stop = false;
+    const load = () => {
+      if (document.visibilityState !== "visible") return;
+      fetch("/api/notifications", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j: { ok: boolean; items: ServerNotif[]; unread: number } | null) => {
+          if (stop || !j?.ok) return;
+          const items = j.items.map(toItem);
+          const top = j.items[0]?.id ?? 0;
+          if (srvTop.current !== null && top > srvTop.current && items[0] && !items[0].read) {
+            setToast(items[0]);
+            if (toastTimer.current) clearTimeout(toastTimer.current);
+            toastTimer.current = setTimeout(() => setToast(null), 5000);
+          }
+          srvTop.current = top;
+          setSrv({ items, unread: j.unread });
+        })
+        .catch(() => {});
+    };
+    load();
+    const t = setInterval(load, 60000);
+    return () => { stop = true; clearInterval(t); };
+  }, [session?.loggedIn, srvTick]);
+  const markSrvRead = (body: { id?: number; all?: boolean }) => {
+    fetch("/api/notifications", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then(() => setSrvTick((n) => n + 1)).catch(() => {});
+  };
+  const badge = unread + srv.unread + pending.total + (evalReminder ? 1 : 0);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const lastSeenId = useRef<string | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -117,13 +153,16 @@ export function NotificationBell({
     setOpen(next);
     // เปิดแล้วถือว่าอ่านทั้งหมด (เฉพาะของผู้ใช้ปัจจุบัน)
     if (next && unread > 0) markAllRead(audiences);
+    if (next) setSrvTick((n) => n + 1);
   }
+  const allItems = [...srv.items, ...items].sort((a, b) => b.time - a.time);
 
   /** กดที่แจ้งเตือน -> ไปปลายทาง (ถ้ามี) + ปิด dropdown/toast */
   function openNotif(n: NotifItem) {
     setOpen(false);
     setToast(null);
     markAllRead(audiences);
+    if (n.id.startsWith("s") && !n.read) markSrvRead({ id: Number(n.id.slice(1)) });
     if (!n.link) return;
     // หน้าฐานข้อมูลเปิดได้เฉพาะแอดมิน
     if (n.link.startsWith("/app/database") && !session?.isAdmin) return;
@@ -197,7 +236,7 @@ export function NotificationBell({
         {open && (
           <div
             className={cn(
-              "absolute w-[290px] max-h-[380px] rounded-2xl bg-white border border-slate-100 shadow-xl z-50 overflow-hidden flex flex-col",
+              "absolute w-[310px] max-h-[440px] rounded-2xl bg-white border border-slate-100 shadow-xl z-50 overflow-hidden flex flex-col",
               isNav
                 ? "bottom-full right-0 mb-2"
                 : isSide
@@ -209,13 +248,13 @@ export function NotificationBell({
               <span className="text-[13px] font-bold text-slate-700">
                 การแจ้งเตือน
               </span>
-              {items.length > 0 && (
+              {allItems.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => clearNotifications()}
+                  onClick={() => { clearNotifications(); if (srv.unread) markSrvRead({ all: true }); }}
                   className="text-[11px] font-semibold text-slate-400 hover:text-[#a11119] transition"
                 >
-                  ล้างทั้งหมด
+                  {srv.items.length ? "อ่านทั้งหมด" : "ล้างทั้งหมด"}
                 </button>
               )}
             </div>
@@ -275,7 +314,7 @@ export function NotificationBell({
                     ))}
                 </ul>
               )}
-              {items.length === 0 && pending.total === 0 && !evalReminder ? (
+              {allItems.length === 0 && pending.total === 0 && !evalReminder ? (
                 <div className="px-3.5 py-8 text-center">
                   <Icon
                     name="notifications_off"
@@ -287,7 +326,7 @@ export function NotificationBell({
                 </div>
               ) : (
                 <ul className="divide-y divide-slate-50">
-                  {items.map((n) => {
+                  {allItems.map((n) => {
                     const clickable = !!n.link;
                     return (
                       <li key={n.id}>

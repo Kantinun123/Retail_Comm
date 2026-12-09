@@ -48,8 +48,28 @@ export interface PushMessage {
   tag?: string;
 }
 
-/** ส่งให้ทุกอุปกรณ์ของผู้ใช้ ; คืนจำนวนอุปกรณ์ที่ส่งสำเร็จ */
+/** แท็กที่รวมเป็นรายการเดียวในกระดิ่ง ถ้ายังไม่อ่าน (ข้อความในห้องคุยงานเดียวกัน) */
+const MERGE_TAG = /^boq-chat-/;
+/** บันทึกลงกล่องแจ้งเตือนในแอป (กระดิ่ง) — ไม่ให้การส่ง push พังถ้าบันทึกไม่ได้ */
+export async function saveNotification(sb: Sb, userId: string, msg: PushMessage) {
+  if (msg.tag === "test") return; // ข้อความทดสอบตอนเปิด push
+  try {
+    if (msg.tag && MERGE_TAG.test(msg.tag)) {
+      const { data: old } = await sb.from("user_notifications").select("id, n").eq("user_id", userId).eq("tag", msg.tag).is("read_at", null).order("id", { ascending: false }).limit(1).maybeSingle();
+      if (old) {
+        const n = (old.n as number) + 1;
+        await sb.from("user_notifications").update({ n, title: msg.title.replace(/^ข้อความใหม่/, `${n} ข้อความใหม่`), body: msg.body, url: msg.url, created_at: new Date().toISOString() }).eq("id", old.id);
+        return;
+      }
+    }
+    await sb.from("user_notifications").insert({ user_id: userId, title: msg.title.slice(0, 200), body: msg.body?.slice(0, 500) ?? null, url: msg.url, tag: msg.tag ?? null });
+  } catch {
+    /* ignore */
+  }
+}
+/** ส่งให้ทุกอุปกรณ์ของผู้ใช้ + บันทึกลงกระดิ่งในแอปเสมอ ; คืนจำนวนอุปกรณ์ที่ส่งสำเร็จ */
 export async function pushToUser(sb: Sb, userId: string, msg: PushMessage): Promise<number> {
+  await saveNotification(sb, userId, msg);
   if (!pushConfigured()) return 0;
   const { data: subs } = await sb.from("push_subscriptions").select("id, endpoint, p256dh, auth").eq("user_id", userId);
   let sent = 0;
