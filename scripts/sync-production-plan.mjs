@@ -271,11 +271,32 @@ let PART_BOOST = 0.6;
   }
   if (tot >= 20) PART_BOOST = hit / tot;
   console.log(`ลูกค้า ${byCust.size} ราย · ส่วนงาน ${Q.length - Q.filter((q) => q.alt).length} · ใบทางเลือก ${Q.filter((q) => q.alt).length} · โอกาสส่วนงานคู่หลัง Win ${Math.round(PART_BOOST * 100)}% (n=${tot})`);
-}const lagWins = Q.filter((q) => q.w?.close && q.first.date).map((q) => Math.round((q.w.close - q.first.date) / DAY)).sort((a, b) => a - b);
+}
+// --dump <ไฟล์>: ข้อมูลรายใบสำหรับวิเคราะห์ย้อนหลัง (มีชื่อลูกค้าในคีย์ลูกค้า -> เก็บใน commission-app เท่านั้น)
+if (arg("--dump", null)) {
+  const ymd = (d) => (d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` : null);
+  const meta = {};
+  const rows = Q.map((q) => {
+    const items = {};
+    for (const l of readLines(q.latest.q)) {
+      items[l.mat] = (items[l.mat] ?? 0) + l.qty;
+      meta[l.mat] ??= { n: l.name, u: l.unit, f: famOf(l.name), c: colorOf(l.name), k: catOf(l.name), m: lpMto.has(l.mat) || /MTO/i.test(l.name) };
+    }
+    return {
+      b: q.base, cr: ymd(q.wh?.created ?? q.first.date), vd: [...new Set(quotes.get(q.base).versions.map((v) => ymd(v.date)).filter(Boolean))], st: q.status, s: q.state,
+      wc: ymd(q.w?.close ?? null), ws: q.w ? q.w.src ?? "win_contract" : null, need: ymd(minD(q.live.map((r) => r.need))), deliv: ymd(minD(q.live.map((r) => r.deliv))),
+      reg: q.region, dealer: q.dealer, part: q.part, alt: !!q.alt, cust: q.custKey, items,
+    };
+  });
+  writeFileSync(arg("--dump"), JSON.stringify({ today: ymd(TODAY), rows, meta }));
+  console.log(`dump ${rows.length} ใบ -> ${arg("--dump")}`);
+}
+const lagWins = Q.filter((q) => q.w?.close && q.first.date).map((q) => Math.round((q.w.close - q.first.date) / DAY)).sort((a, b) => a - b);
 const lagWin = median(lagWins);
 const pct = (a, x) => a.length ? a[Math.min(a.length - 1, Math.floor(a.length * x))] : null;
 const lagLo = Math.max(0, pct(lagWins, 0.25) ?? 7), lagHi = Math.max(lagLo + 7, pct(lagWins, 0.75) ?? 45);
 const SPREAD = 6; // กระจายยอดใบที่ยังเปิดเป็น 6 จุดในช่วงที่ใบเคย Win จริง (25–75%)
+const lagWinLast = Math.max(0, median(Q.filter((q) => q.w?.close && q.latest.date).map((q) => Math.round((q.w.close - q.latest.date) / DAY))) ?? 14);
 const lagNeed = median(Q.filter((q) => q.w?.close).map((q) => { const n = minD(q.live.map((r) => r.need)); return n ? Math.round((n - q.w.close) / DAY) : null; })) ?? NEED_AFTER_WIN;
 // อัตรา Win จากใบที่ "โตพอ" (เวอร์ชันแรกเก่ากว่า 60 วัน) แยกตามระดับการอนุมัติ
 const mature = Q.filter((q) => q.first.date && TODAY - q.first.date > 60 * DAY);
@@ -308,7 +329,7 @@ for (const q of Q) {
   // วันต้องการของ
   let need, layer, prob = 1, spread = null;
   if (q.w) {
-    const n = minD(q.live.map((r) => r.need)) ?? (q.w.close ? add(q.w.close, lagNeed) : add(new Date(Math.max(q.latest.date ?? TODAY, add(TODAY, -30))), (lagWin ?? 21) + lagNeed));
+    const n = minD(q.live.map((r) => r.need)) ?? (q.w.close ? add(q.w.close, lagNeed) : add(q.latest.date ?? add(TODAY, -lagWinLast), lagWinLast + lagNeed));
     const delivered = minD(q.live.map((r) => r.deliv));
     need = delivered ?? n;
     layer = delivered && delivered <= TODAY ? "d" : "w";
@@ -391,6 +412,33 @@ const trends = [...new Set([...sNow.m.keys(), ...sPrev.m.keys()])].map((k) => ({
 let onTime = 0, late = 0; const lateDays = [];
 for (const q of Q) for (const r of q.live) if (r.need && r.deliv) { const d = Math.round((r.deliv - r.need) / DAY); if (d <= 0) onTime++; else { late++; lateDays.push(d); } }
 
+/* ---------- สรุปรายเดือน (เดือนที่ทำใบ = เวอร์ชันแรก) : ตัวกรองปี/เดือนของการ์ดสรุป / ข้อมูลเชิงลึก / การเชื่อมข้อมูล ---------- */
+const monthly = {};
+const inc = (o, k, n = 1) => { o[k] = (o[k] ?? 0) + n; };
+for (const q of Q) {
+  const k = q.first.date ? mk(q.first.date) : "none";
+  const m = (monthly[k] ??= { q: 0, files: 0, alt: 0, s: {}, mat: { approved: [0, 0], selfApproval: [0, 0], all: [0, 0] }, lw: [], ln: [], why: {}, lk: { inRudy: 0, withRd: 0, withOpp: 0, viaRef: 0, withDealer: 0, exact: 0, lead: 0 }, rds: [], stg: {}, reg: {}, t: {}, lowP: {}, sw: {}, dv: [0, 0], late: [] });
+  m.q++; m.files += q.nVer; if (q.alt) m.alt++; inc(m.s, q.state);
+  if (q.first.date && TODAY - q.first.date > 60 * DAY) for (const g of [q.status, "all"]) if (m.mat[g]) { m.mat[g][0]++; if (q.w) m.mat[g][1]++; }
+  if (q.w?.close && q.first.date) m.lw.push(Math.round((q.w.close - q.first.date) / DAY));
+  if (q.w?.close) { const n = minD(q.live.map((r) => r.need)); if (n) m.ln.push(Math.round((n - q.w.close) / DAY)); }
+  if (q.why) inc(m.why, q.why);
+  if (q.inRudy) m.lk.inRudy++; if (q.rd) { m.lk.withRd++; m.rds.push(q.rd); } if (q.opp) m.lk.withOpp++; if (q.oppVia === "ref_opp") m.lk.viaRef++; if (q.dealer) m.lk.withDealer++; if (q.exact) m.lk.exact++; if (q.opp && oppById.get(q.opp)?.lead) m.lk.lead++;
+  if (q.oppStage) inc(m.stg, q.oppStage);
+  inc(m.reg, q.region);
+  const isMat = q.first.date && TODAY - q.first.date > 60 * DAY; const seenP = new Set();
+  for (const l of readLines(q.latest.q)) {
+    const p = prodOf(l);
+    if (p.cat !== "tile") continue;
+    if (/PC/i.test(l.unit)) inc(m.t, `${p.fam} · ${p.color}`, l.qty);
+    if (isMat && !seenP.has(p.c)) { seenP.add(p.c); const e = (m.lowP[p.c] ??= [0, 0]); e[0]++; if (q.w) e[1]++; }
+  }
+  if (q.nVer >= 2) { const a = mainKey(q.first.q), b = mainKey(q.latest.q); if (a && b && a !== b) { const e = (m.sw[a + " → " + b] ??= [0, 0]); e[0]++; if (q.w) e[1]++; } }
+  for (const r of q.live) if (r.need && r.deliv) { const d = Math.round((r.deliv - r.need) / DAY); if (d <= 0) m.dv[0]++; else { m.dv[1]++; m.late.push(d); } }
+}
+for (const m of Object.values(monthly)) { m.rds = [...new Set(m.rds)].length; for (const k of Object.keys(m.t)) m.t[k] = Math.round(m.t[k]); }
+const tileNames = Object.fromEntries([...prods.values()].filter((p) => p.cat === "tile").map((p) => [p.c, p.name]));
+
 /* ---------- ออก JSON ---------- */
 const products = [...prods.values()].filter((p) => p.ev.size).map((p) => ({
   c: p.c, name: p.name, unit: p.unit, fam: p.fam, color: p.color, cat: p.cat, mto: p.mto, lp: p.lp, quotes: p.quotes, won: p.won,
@@ -408,17 +456,17 @@ const link = {
   withOpp: cnt((q) => q.opp), viaRef: cnt((q) => q.oppVia === "ref_opp"), withDealer: cnt((q) => q.dealer), withLead: Q.filter((q) => q.opp && oppById.get(q.opp)?.lead).length,
   exactDate: cnt((q) => q.exact), oppStages,
   byRegion: Object.fromEntries(REGIONS.map((r) => [r, cnt((q) => q.region === r)])),
-  unlinked: Q.filter((q) => !q.dealer).map((q) => ({ q: q.base, why: !q.inRudy ? "ไม่อยู่ใน Rudy" : !q.rd ? "Rudy ไม่มีเลขโครงการ" : !q.opp ? "โครงการ Rudy ไม่มี Opp ใน CRM" : "Opp ไม่ได้ผูกร้าน", rd: q.rd, opp: q.opp, month: q.latest.date ? iso(q.latest.date).slice(0, 7) : null, nVer: q.nVer, state: q.state })),
+  unlinked: Q.filter((q) => !q.dealer).map((q) => ({ fm: q.first.date ? mk(q.first.date) : null, q: q.base, why: !q.inRudy ? "ไม่อยู่ใน Rudy" : !q.rd ? "Rudy ไม่มีเลขโครงการ" : !q.opp ? "โครงการ Rudy ไม่มี Opp ใน CRM" : "Opp ไม่ได้ผูกร้าน", rd: q.rd, opp: q.opp, month: q.latest.date ? iso(q.latest.date).slice(0, 7) : null, nVer: q.nVer, state: q.state })),
   sample: Q.filter((q) => q.opp && q.dealer).slice(0, 8).map((q) => ({ q: q.base, ver: q.latest.q, created: q.latest.date ? iso(q.latest.date) : null, rd: q.rd, opp: q.opp, stage: q.oppStage, store: q.store, state: q.state })),
 };
 const lostWhy = {}; for (const q of Q) if (q.why) lostWhy[q.why] = (lostWhy[q.why] ?? 0) + 1;
 const out = {
   today: iso(TODAY), source: ZIP.split("/").at(-1),
-  rules: { OPEN_DAYS, QUIET_DAYS, BIG_QTY, lagWin, lagLo, lagHi, lagNeed, quietFactor: 0.4 },
+  rules: { OPEN_DAYS, QUIET_DAYS, BIG_QTY, lagWin, lagWinLast, lagLo, lagHi, lagNeed, quietFactor: 0.4 },
   stats: { altQuotes: Q.filter((q) => q.alt).length, altProjects: new Set(Q.filter((q) => q.alt).map((q) => q.custKey)).size, customers: new Set(Q.map((q) => q.custKey)).size, partBoost: Math.round(PART_BOOST * 100), parts: Object.fromEntries(["upper", "lower", "truss", "roof"].map((k) => [k, Q.filter((q) => q.part === k && !q.alt).length])), files: summary.length, quotes: Q.length, avgVersions: +(summary.length / Q.length).toFixed(2), ...states, rate: { approved: Math.round(P.approved * 100), selfApproval: Math.round(P.selfApproval * 100), all: Math.round(P.all * 100) }, mature: mature.length, lpCodes: lpCodes.size, lpMto: lpMto.size, productsInLp: products.filter((p) => p.lp).length, products: products.length, mtoProducts: products.filter((p) => p.mto).length, wonLines },
   delivery: { onTime, late, medianLate: median(lateDays) },
   regions: REGIONS, link, lostWhy,
-  products, alerts: alerts.sort((a, b) => (a.need ?? "9").localeCompare(b.need ?? "9")), switches: [...sw.values()].sort((a, b) => b.n - a.n).slice(0, 12), acc, trends, trendMonths: { now: lastM, prev: prevMs }, lowWin,
+  products, alerts: alerts.sort((a, b) => (a.need ?? "9").localeCompare(b.need ?? "9")), switches: [...sw.values()].sort((a, b) => b.n - a.n).slice(0, 12), acc, trends, trendMonths: { now: lastM, prev: prevMs }, lowWin, monthly, tileNames,
 };
 const APPLY = process.argv.includes("--apply");
 const detail = { today: iso(TODAY), quotes: detailQ };

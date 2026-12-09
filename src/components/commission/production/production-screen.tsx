@@ -13,7 +13,7 @@ interface Alert { alt?: boolean; altOf?: string | null; q: string; state: string
 interface Link {
   files: number; filesInRudy: number; quotes: number; inRudy: number; withRd: number; projects: number; withOpp: number; viaRef: number; withDealer: number; withLead: number; exactDate: number;
   oppStages: Record<string, number>; byRegion: Record<string, number>;
-  unlinked: { q: string; why: string; rd: string | null; opp: string | null; month: string | null; nVer: number; state: string }[];
+  unlinked: { fm?: string | null; q: string; why: string; rd: string | null; opp: string | null; month: string | null; nVer: number; state: string }[];
   sample: { q: string; ver: string; created: string | null; rd: string | null; opp: string | null; stage: string | null; store: string | null; state: string }[];
 }
 interface Data {
@@ -28,6 +28,22 @@ interface Data {
   trends: { k: string; now: number; prev: number; d: number }[];
   trendMonths: { now: string; prev: string[] };
   lowWin: { c: string; name: string; matured: number; winRate: number; quotes: number }[];
+  monthly?: Record<string, Month>;
+  tileNames?: Record<string, string>;
+}
+/** สรุปรายเดือนตามเดือนที่ทำใบ (เวอร์ชันแรก) — scripts/sync-production-plan.mjs */
+interface Month {
+  q: number; files: number; alt: number; s: Record<string, number>; mat: Record<"approved" | "selfApproval" | "all", [number, number]>; lw: number[]; ln: number[]; why: Record<string, number>;
+  lk: { inRudy: number; withRd: number; withOpp: number; viaRef: number; withDealer: number; exact: number; lead: number }; rds: number; stg: Record<string, number>; reg: Record<string, number>;
+  t: Record<string, number>; lowP: Record<string, [number, number]>; sw: Record<string, [number, number]>; dv: [number, number]; late: number[];
+}
+/** ตัวเลขของการ์ดสรุป / ข้อมูลเชิงลึก / การเชื่อมข้อมูล ตามช่วงที่ทำใบเสนอราคา */
+interface View {
+  filtered: boolean; label: string; keys: Set<string> | null;
+  stats: { quotes: number; files: number; won: number; open: number; quiet: number; stale: number; lost: number; cancel: number; altQuotes: number; mature: number; rate: { approved: number; selfApproval: number; all: number } };
+  lagWin: number | null; lagNeed: number | null; delivery: Data["delivery"]; lostWhy: Record<string, number>;
+  link: Omit<Link, "unlinked" | "sample" | "filesInRudy"> & { unlinked: Link["unlinked"]; sample: Link["sample"] };
+  trends: Data["trends"]; trendLabel: string; switches: Data["switches"]; lowWin: Data["lowWin"];
 }
 // ข้อมูล snapshot ปัจจุบัน — ตั้งค่าใน ProductionScreen ก่อน render ส่วนย่อย (ทุกส่วนอ่านจากตัวแปรนี้)
 const D = {} as Data;
@@ -54,6 +70,49 @@ const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
 const monday = (d: Date) => { const x = new Date(d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
 const thDate = (s: string) => { const d = day(s); return `${d.getDate()} ${TH_M[d.getMonth()]}`; };
 
+const median = (a: number[]) => { const x = [...a].sort((p, q) => p - q); return x.length ? x[Math.floor(x.length / 2)] : null; };
+const mLabelS = (m: string) => `${TH_M[+m.slice(5, 7) - 1]} ${String(+m.slice(0, 4) + 543).slice(2)}`;
+const shiftM = (k: string, n: number) => { const d = new Date(+k.slice(0, 4), +k.slice(5, 7) - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
+/** รวมสรุปรายเดือนของเดือนที่เลือก ; keys = null -> ใช้ค่ารวมทั้งช่วงจาก snapshot */
+function viewOf(keys: string[] | null, label: string): View {
+  if (!keys || !D.monthly) {
+    return { filtered: false, label, keys: null, stats: { ...D.stats }, lagWin: D.rules.lagWin, lagNeed: D.rules.lagNeed, delivery: D.delivery, lostWhy: D.lostWhy, link: D.link,
+      trends: D.trends, trendLabel: `${mLabelS(D.trendMonths.now)} เทียบ ${D.trendMonths.prev.map(mLabelS).join(" + ")}`, switches: D.switches, lowWin: D.lowWin };
+  }
+  const ms = keys.map((k) => D.monthly![k]).filter(Boolean);
+  const sum = <T,>(f: (m: Month) => number) => ms.reduce((a, m) => a + f(m), 0);
+  const merge = (f: (m: Month) => Record<string, number>) => { const o: Record<string, number> = {}; for (const m of ms) for (const [k, v] of Object.entries(f(m))) o[k] = (o[k] ?? 0) + v; return o; };
+  const mergePair = (f: (m: Month) => Record<string, [number, number]>) => { const o: Record<string, [number, number]> = {}; for (const m of ms) for (const [k, [a, b]] of Object.entries(f(m))) { const e = (o[k] ??= [0, 0]); e[0] += a; e[1] += b; } return o; };
+  const st = merge((m) => m.s);
+  const mat = { approved: [sum((m) => m.mat.approved[0]), sum((m) => m.mat.approved[1])], selfApproval: [sum((m) => m.mat.selfApproval[0]), sum((m) => m.mat.selfApproval[1])], all: [sum((m) => m.mat.all[0]), sum((m) => m.mat.all[1])] };
+  const r = (x: number[]) => (x[0] ? Math.round((x[1] / x[0]) * 100) : 0);
+  const share = (list: Month[]) => { const o: Record<string, number> = {}; let t = 0; for (const m of list) for (const [k, v] of Object.entries(m.t)) { o[k] = (o[k] ?? 0) + v; t += v; } return { o, t }; };
+  // สี/รุ่นขึ้น-ลง: ช่วงที่เลือก เทียบ ช่วงก่อนหน้าที่ยาวเท่ากัน
+  const sorted = keys.filter((k) => k !== "none").sort();
+  const prevKeys = sorted.length ? Array.from({ length: sorted.length }, (_, i) => shiftM(sorted[0], -sorted.length + i)) : [];
+  const a = share(ms), b = share(prevKeys.map((k) => D.monthly![k]).filter(Boolean));
+  const trends = [...new Set([...Object.keys(a.o), ...Object.keys(b.o)])].map((k) => ({ k, now: a.t ? ((a.o[k] ?? 0) / a.t) * 100 : 0, prev: b.t ? ((b.o[k] ?? 0) / b.t) * 100 : 0 }))
+    .filter((x) => x.now >= 1 || x.prev >= 1).map((x) => ({ k: x.k, now: +x.now.toFixed(1), prev: +x.prev.toFixed(1), d: +(x.now - x.prev).toFixed(1) })).sort((p, q) => q.d - p.d);
+  const lowP = mergePair((m) => m.lowP);
+  const lowWin = Object.entries(lowP).filter(([, [n]]) => n >= 8).map(([c, [n, w]]) => ({ c, name: D.tileNames?.[c] ?? c, matured: n, winRate: Math.round((w / n) * 100), quotes: n })).sort((p, q) => p.winRate - q.winRate).slice(0, 10);
+  const sw = mergePair((m) => m.sw);
+  const switches = Object.entries(sw).map(([k, [n, w]]) => { const [from, to] = k.split(" → "); return { from, to, n, won: w }; }).sort((p, q) => q.n - p.n).slice(0, 12);
+  const keySet = new Set(keys);
+  return {
+    filtered: true, label, keys: keySet,
+    stats: { quotes: sum((m) => m.q), files: sum((m) => m.files), won: st.won ?? 0, open: st.open ?? 0, quiet: st.quiet ?? 0, stale: st.stale ?? 0, lost: st.lost ?? 0, cancel: st.cancel ?? 0, altQuotes: sum((m) => m.alt), mature: mat.all[0], rate: { approved: r(mat.approved), selfApproval: r(mat.selfApproval), all: r(mat.all) } },
+    lagWin: median(ms.flatMap((m) => m.lw)), lagNeed: median(ms.flatMap((m) => m.ln)),
+    delivery: { onTime: sum((m) => m.dv[0]), late: sum((m) => m.dv[1]), medianLate: median(ms.flatMap((m) => m.late)) },
+    lostWhy: merge((m) => m.why),
+    link: {
+      files: sum((m) => m.files), quotes: sum((m) => m.q), inRudy: sum((m) => m.lk.inRudy), withRd: sum((m) => m.lk.withRd), projects: sum((m) => m.rds), withOpp: sum((m) => m.lk.withOpp), viaRef: sum((m) => m.lk.viaRef),
+      withDealer: sum((m) => m.lk.withDealer), withLead: sum((m) => m.lk.lead), exactDate: sum((m) => m.lk.exact), oppStages: merge((m) => m.stg), byRegion: merge((m) => m.reg),
+      unlinked: D.link.unlinked.filter((u) => keySet.has(u.fm ?? "none")), sample: D.link.sample,
+    },
+    trends, trendLabel: sorted.length ? `ช่วงที่เลือก เทียบ ${prevKeys.length === 1 ? mLabelS(prevKeys[0]) : `${mLabelS(prevKeys[0])}–${mLabelS(prevKeys.at(-1)!)}`} (ยาวเท่ากัน)` : "", switches, lowWin,
+  };
+}
+
 /** ใส่ข้อมูล snapshot ลงตัวแปรกลางของไฟล์ (นอก component เพื่อไม่ให้ lint ถือว่าแก้ global ระหว่าง render) */
 function setData(d: Data) {
   if ((D as { source?: string }).source === d.source && D.today === d.today && D.products === d.products) return;
@@ -76,7 +135,6 @@ function Shell({ children }: { children: React.ReactNode }) {
 export function ProductionScreen() {
   const { session, ready } = useSession();
   const [res, setRes] = useState<{ data: Data; createdAt: string; id: number } | { error: string } | null>(null);
-  const [tab, setTab] = useState<"cal" | "alert" | "insight" | "link" | "rule">("cal");
   useEffect(() => {
     let stop = false;
     fetch("/api/production", { cache: "no-store" })
@@ -89,10 +147,47 @@ export function ProductionScreen() {
   if ("error" in res) return <Shell><p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[13px] text-rose-700">{res.error}</p></Shell>;
   setData(res.data);
   const updated = new Date(res.createdAt).toLocaleString("th-TH", { timeZone: "Asia/Bangkok", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  return <Body key={res.id} updated={updated} />;
+}
+
+function Body({ updated }: { updated: string }) {
+  const [tab, setTab] = useState<"cal" | "alert" | "insight" | "link" | "rule">("cal");
+  const [year, setYear] = useState<string>("all");
+  const [months, setMonths] = useState<number[]>([]);
+  const years = useMemo(() => [...new Set(Object.keys(D.monthly ?? {}).filter((k) => k !== "none" && k >= "2025").map((k) => k.slice(0, 4)))].sort(), []);
+  const v = useMemo(() => {
+    if (year === "all" || !D.monthly) return viewOf(null, "ทุกช่วง");
+    const ks = (months.length ? months : Array.from({ length: 12 }, (_, i) => i + 1)).map((m) => `${year}-${String(m).padStart(2, "0")}`);
+    const label = months.length ? (months.length === 1 ? mLabelS(ks[0]) : `${months.length} เดือน ปี ${+year + 543}`) : `ทั้งปี ${+year + 543}`;
+    return viewOf(ks, label);
+  }, [year, months]);
+  const usesFilter = tab === "insight" || tab === "link";
   return (
     <Shell>
       <p className="mb-3 text-[11.5px] text-slate-500">ใบเสนอราคา Speedy (Roof Service) → โครงการ Rudy → Opp ใน CRM → ร้าน + วันส่งของจาก NEO · ข้อมูล ณ {thDate(D.today)} · คำนวณล่าสุด {updated} · ไฟล์ {D.source}</p>
-      <Kpis />
+      {D.monthly && (
+        <div className="mb-2 flex flex-wrap items-center gap-1.5 rounded-2xl border border-slate-100 bg-white p-2 shadow-sm">
+          <span className="text-[11.5px] font-bold text-slate-600">เดือนที่ทำใบเสนอราคา:</span>
+          <div className="flex rounded-lg bg-slate-100 p-0.5">
+            {["all", ...years].map((y) => <button key={y} onClick={() => { setYear(y); setMonths([]); }} className={cn("rounded-md px-2.5 py-1 text-[11.5px] font-bold", year === y ? "bg-white text-slate-900 shadow-sm" : "text-slate-500")}>{y === "all" ? "ทุกช่วง" : `ปี ${+y + 543}`}</button>)}
+          </div>
+          {year !== "all" && (
+            <div className="flex flex-wrap gap-1">
+              <button onClick={() => setMonths([])} className={cn("rounded-full border px-2 py-0.5 text-[11px] font-bold", !months.length ? "border-[#d32029] bg-red-50 text-[#d32029]" : "border-slate-200 text-slate-500")}>ทั้งปี</button>
+              {TH_M.map((t, i) => {
+                const k = `${year}-${String(i + 1).padStart(2, "0")}`, has = !!D.monthly?.[k], on = months.includes(i + 1);
+                return <button key={t} disabled={!has} onClick={() => setMonths(on ? months.filter((m) => m !== i + 1) : [...months, i + 1].sort((a, b) => a - b))} className={cn("rounded-full border px-2 py-0.5 text-[11px] font-bold disabled:opacity-30", on ? "border-[#d32029] bg-[#d32029] text-white" : "border-slate-200 text-slate-600")}>{t}</button>;
+              })}
+            </div>
+          )}
+          <span className={cn("ml-auto rounded-full px-2 py-0.5 text-[10.5px]", v.filtered ? "bg-amber-100 font-bold text-amber-800" : "bg-slate-100 text-slate-500")}>
+            {v.filtered ? `${v.label} · ใช้กับการ์ดสรุป / ข้อมูลเชิงลึก / การเชื่อมข้อมูล` : "ใช้กับการ์ดสรุป / ข้อมูลเชิงลึก / การเชื่อมข้อมูล"}
+          </span>
+        </div>
+      )}
+      <Kpis v={v} />
+      {v.filtered && tab === "cal" && <p className="mb-2 rounded-xl bg-slate-50 px-3 py-1.5 text-[11px] text-slate-500">ปฏิทินความต้องการไม่กรองตามเดือนที่ทำใบ (ความต้องการของแต่ละสัปดาห์มาจากใบหลายเดือน) · เลือกช่วงของปฏิทินได้ที่ &quot;ดูช่วง&quot;</p>}
+      {v.filtered && usesFilter && <p className="mb-2 rounded-xl bg-amber-50 px-3 py-1.5 text-[11px] text-amber-800">กำลังดูเฉพาะใบที่ทำใน {v.label}</p>}
       <div className="mb-3 flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
         {([["cal", "ปฏิทินความต้องการ", "calendar_month"], ["alert", `ต้องดูก่อน (${D.alerts.filter((a) => !a.alt).length})`, "priority_high"], ["insight", "ข้อมูลเชิงลึก", "insights"], ["link", "การเชื่อมข้อมูล", "link"], ["rule", "กติกาและข้อมูลที่ยังขาด", "rule"]] as const).map(([k, t, i]) => (
           <button key={k} onClick={() => setTab(k)} className={cn("flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-bold transition", tab === k ? "bg-[#d32029] text-white" : "text-slate-600 hover:bg-slate-50")}>
@@ -102,24 +197,24 @@ export function ProductionScreen() {
       </div>
       {tab === "cal" && <Calendar />}
       {tab === "alert" && <Alerts />}
-      {tab === "insight" && <Insights />}
-      {tab === "link" && <Links />}
+      {tab === "insight" && <Insights v={v} />}
+      {tab === "link" && <Links v={v} />}
       {tab === "rule" && <Rules />}
     </Shell>
   );
 }
 
-function Kpis() {
-  const s = D.stats, dv = D.delivery;
+function Kpis({ v }: { v: View }) {
+  const s = v.stats, dv = v.delivery;
   const onTime = dv.onTime + dv.late ? Math.round((dv.onTime / (dv.onTime + dv.late)) * 100) : null;
   const items = [
-    { t: "ใบเสนอราคา", v: s.quotes.toLocaleString(), s: `${s.files.toLocaleString()} ไฟล์ · เฉลี่ย ${s.avgVersions} เวอร์ชัน/ใบ` },
+    { t: "ใบเสนอราคา", v: s.quotes.toLocaleString(), s: `${s.files.toLocaleString()} ไฟล์ · เฉลี่ย ${s.quotes ? (s.files / s.quotes).toFixed(2) : "–"} เวอร์ชัน/ใบ` },
     { t: "Win แล้ว", v: s.won.toLocaleString(), s: `Rudy หรือ CRM = Won`, c: "text-[#d32029]" },
     { t: "กำลังเสนอ", v: s.open.toLocaleString(), s: `ขยับใน ${D.rules.OPEN_DAYS} วัน`, c: "text-amber-600" },
     { t: "เงียบ", v: s.quiet.toLocaleString(), s: `${D.rules.OPEN_DAYS}–${D.rules.QUIET_DAYS} วัน` },
     { t: "แพ้ / ยกเลิก / ไม่ขยับ", v: (s.lost + s.cancel + s.stale).toLocaleString(), s: `แพ้ ${s.lost} · ยกเลิก ${s.cancel} · เกิน 90 วัน ${s.stale}` },
     { t: "อัตรา Win", v: `${s.rate.approved}% / ${s.rate.selfApproval}%`, s: "ส่งขออนุมัติ / อนุมัติเอง" },
-    { t: "Win → หน้างานต้องการของ", v: `${D.rules.lagNeed} วัน`, s: `เสนอ → Win ${D.rules.lagWin} วัน (ค่ากลาง)` },
+    { t: "Win → หน้างานต้องการของ", v: v.lagNeed == null ? "–" : `${v.lagNeed} วัน`, s: `เสนอ → Win ${v.lagWin ?? "–"} วัน (ค่ากลาง)` },
     { t: "ส่งของทันวันต้องการ", v: onTime == null ? "–" : `${onTime}%`, s: `ช้า ${dv.late} งาน · ค่ากลางช้า ${dv.medianLate ?? 0} วัน`, c: "text-emerald-600" },
   ];
   return (
@@ -150,18 +245,22 @@ function Calendar() {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [limit, setLimit] = useState(40);
+  const nowM = D.today.slice(0, 7);
+  const [anchor, setAnchor] = useState(nowM); // เดือนที่หน้างานต้องการของ (ศูนย์กลางของปฏิทิน)
+  const anchorOpts = useMemo(() => { const o: string[] = []; for (let k = "2025-01"; k <= shiftM(nowM, 4); k = shiftM(k, 1)) o.push(k); return o; }, [nowM]);
 
   const today = day(D.today);
+  const base = anchor === nowM ? today : new Date(+anchor.slice(0, 4), +anchor.slice(5, 7) - 1, 1);
   const periods = useMemo(() => {
     const out: { k: string; label: string; sub?: string; now?: boolean }[] = [];
     if (grain === "week") {
-      const start = monday(today); start.setDate(start.getDate() - 28);
+      const start = monday(base); start.setDate(start.getDate() - 28);
       for (let i = 0; i < 17; i++) { const d = new Date(start); d.setDate(d.getDate() + i * 7); const e = new Date(d); e.setDate(e.getDate() + 6); out.push({ k: iso(d), label: `${d.getDate()} ${TH_M[d.getMonth()]}`, sub: `–${e.getDate()} ${TH_M[e.getMonth()]}`, now: today >= d && today <= e }); }
     } else {
-      for (let i = -2; i <= 4; i++) { const d = new Date(today.getFullYear(), today.getMonth() + i, 1); out.push({ k: iso(d).slice(0, 7), label: `${TH_M[d.getMonth()]} ${String(d.getFullYear() + 543).slice(2)}`, now: i === 0 }); }
+      for (let i = -2; i <= 4; i++) { const d = new Date(base.getFullYear(), base.getMonth() + i, 1); out.push({ k: iso(d).slice(0, 7), label: `${TH_M[d.getMonth()]} ${String(d.getFullYear() + 543).slice(2)}`, now: iso(d).slice(0, 7) === nowM }); }
     }
     return out;
-  }, [grain, today]);
+  }, [grain, anchor]); // eslint-disable-line react-hooks/exhaustive-deps
   const keyOf = (dateStr: string) => (grain === "week" ? iso(monday(day(dateStr))) : dateStr.slice(0, 7));
 
   const rows = useMemo(() => {
@@ -232,6 +331,15 @@ function Calendar() {
           <option value="">ทุกภาค</option>
           {D.regions.map((r, i) => <option key={r} value={i}>{r}</option>)}
         </select>
+        <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-1.5 py-0.5 shadow-sm">
+          <span className="pl-1 text-[11px] font-bold text-slate-500">ดูช่วง</span>
+          <button aria-label="ก่อนหน้า" disabled={anchor <= anchorOpts[0]} onClick={() => { const k = shiftM(anchor, -1); setAnchor(k); if (k < nowM) setLayers((s) => ({ ...s, d: true })); }} className="grid h-6 w-6 place-items-center rounded-md text-slate-500 hover:bg-slate-100 disabled:opacity-30"><Icon name="chevron_left" style={{ fontSize: 16 }} /></button>
+          <select aria-label="เดือนของปฏิทิน" value={anchor} onChange={(e) => { setAnchor(e.target.value); if (e.target.value < nowM) setLayers((s) => ({ ...s, d: true })); }} className="bg-transparent py-1 text-[11.5px] font-bold text-slate-700 outline-none">
+            {anchorOpts.map((k) => <option key={k} value={k}>{mLabelS(k)}{k === nowM ? " (เดือนนี้)" : ""}</option>)}
+          </select>
+          <button aria-label="ถัดไป" disabled={anchor >= anchorOpts.at(-1)!} onClick={() => setAnchor(shiftM(anchor, 1))} className="grid h-6 w-6 place-items-center rounded-md text-slate-500 hover:bg-slate-100 disabled:opacity-30"><Icon name="chevron_right" style={{ fontSize: 16 }} /></button>
+          {anchor !== nowM && <button onClick={() => setAnchor(nowM)} className="rounded-md px-1.5 text-[10.5px] font-bold text-[#d32029]">วันนี้</button>}
+        </div>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นชื่อ / รหัส / รุ่น" className="w-44 rounded-xl border border-slate-200 px-3 py-1.5 text-[12px] outline-none focus:border-red-300" />
         <button onClick={exportCsv} className="ml-auto flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 text-[11.5px] font-bold text-white shadow-sm active:scale-95"><Icon name="download" style={{ fontSize: 16 }} />Excel (CSV)</button>
       </div>
@@ -569,14 +677,14 @@ function Card({ title, sub, children }: { title: string; sub?: string; children:
   );
 }
 const mLabel = (m: string) => `${TH_M[+m.slice(5, 7) - 1]} ${String(+m.slice(0, 4) + 543).slice(2)}`;
-function Insights() {
-  const maxShare = Math.max(1, ...D.trends.map((t) => Math.max(t.now, t.prev)));
-  const dv = D.delivery;
+function Insights({ v }: { v: View }) {
+  const maxShare = Math.max(1, ...v.trends.map((t) => Math.max(t.now, t.prev)));
+  const dv = v.delivery;
   return (
     <div className="grid gap-3 lg:grid-cols-2">
-      <Card title="สี/รุ่นที่กำลังขึ้น-ลง" sub={`สัดส่วนกระเบื้องที่ถูกเสนอ ${mLabel(D.trendMonths.now)} เทียบ ${D.trendMonths.prev.map(mLabel).join(" + ")}`}>
+      <Card title="สี/รุ่นที่กำลังขึ้น-ลง" sub={`สัดส่วนกระเบื้องที่ถูกเสนอ ${v.trendLabel}`}>
         <div className="space-y-1.5">
-          {[...D.trends.slice(0, 6), ...D.trends.slice(-4).reverse()].map((t, i) => (
+          {[...v.trends.slice(0, 6), ...v.trends.slice(-4).reverse()].map((t, i) => (
             <div key={t.k + i} className="grid grid-cols-[1fr_120px_52px] items-center gap-2 text-[11.5px]">
               <span className="truncate text-slate-700">{t.k}</span>
               <div className="relative h-3 rounded-full bg-slate-100">
@@ -587,13 +695,13 @@ function Insights() {
             </div>
           ))}
         </div>
-        <p className="mt-2 text-[10px] text-slate-400">แท่งแดง = เดือนล่าสุด · แท่งเทา = 2 เดือนก่อน · ตัวเลข = เปลี่ยนกี่จุด %</p>
+        <p className="mt-2 text-[10px] text-slate-400">แท่งแดง = {v.filtered ? "ช่วงที่เลือก" : "เดือนล่าสุด"} · แท่งเทา = {v.filtered ? "ช่วงก่อนหน้า" : "2 เดือนก่อน"} · ตัวเลข = เปลี่ยนกี่จุด %</p>
       </Card>
 
       <Card title="ลูกค้าเปลี่ยนใจจากอะไรเป็นอะไร" sub="กระเบื้องหลักของเวอร์ชันแรก → เวอร์ชันสุดท้าย ในใบเดียวกัน">
-        {D.switches.length === 0 ? <p className="text-[12px] text-slate-400">ยังไม่มี</p> : (
+        {v.switches.length === 0 ? <p className="text-[12px] text-slate-400">ยังไม่มี</p> : (
           <ul className="divide-y divide-slate-50 text-[11.5px]">
-            {D.switches.map((s) => (
+            {v.switches.map((s) => (
               <li key={s.from + s.to} className="flex items-center gap-2 py-1.5">
                 <span className="min-w-0 flex-1 truncate text-slate-500">{s.from}</span>
                 <Icon name="arrow_forward" className="shrink-0 text-slate-300" style={{ fontSize: 16 }} />
@@ -608,7 +716,8 @@ function Insights() {
 
       <Card title="เสนอบ่อยแต่ปิดได้น้อย" sub="กระเบื้องที่อยู่ในใบที่เสนอนานกว่า 60 วัน ≥ 8 ใบ เรียงอัตรา Win ต่ำก่อน">
         <ul className="divide-y divide-slate-50 text-[11.5px]">
-          {D.lowWin.map((p) => (
+          {v.lowWin.length === 0 && <li className="py-2 text-slate-400">ยังไม่มีสินค้าที่เข้าเกณฑ์ในช่วงนี้</li>}
+          {v.lowWin.map((p) => (
             <li key={p.c} className="flex items-center gap-2 py-1.5">
               <span className="min-w-0 flex-1 truncate text-slate-800">{p.name}</span>
               <span className="shrink-0 text-slate-500">{p.matured} ใบ</span>
@@ -616,10 +725,10 @@ function Insights() {
             </li>
           ))}
         </ul>
-        <p className="mt-2 text-[10px] text-slate-400">ภาพรวมอัตรา Win {D.stats.rate.all}% · ส่งต่อการตลาดดูเรื่องราคา/สต็อก</p>
+        <p className="mt-2 text-[10px] text-slate-400">ภาพรวมอัตรา Win {v.stats.rate.all}% · ส่งต่อการตลาดดูเรื่องราคา/สต็อก</p>
       </Card>
 
-      <Card title="อุปกรณ์ที่ต้องใช้คู่กับกระเบื้อง" sub="จำนวนต่อกระเบื้อง 1,000 แผ่น คิดจากใบที่ Win แล้ว">
+      <Card title="อุปกรณ์ที่ต้องใช้คู่กับกระเบื้อง" sub={`จำนวนต่อกระเบื้อง 1,000 แผ่น คิดจากใบที่ Win แล้ว${v.filtered ? " · ทุกช่วง (ไม่กรอง)" : ""}`}>
         <ul className="divide-y divide-slate-50 text-[11.5px]">
           {D.acc.map((a) => (
             <li key={a.c} className="flex items-center gap-2 py-1.5">
@@ -664,7 +773,7 @@ function RegionCard() {
   const rows = by.filter((x) => x.w + x.f > 0).sort((a, b) => b.w + b.f - (a.w + a.f));
   const max = Math.max(1, ...rows.map((x) => x.w + x.f));
   return (
-    <Card title="ความต้องการกระเบื้องแยกตามภาค" sub="8 สัปดาห์ข้างหน้า (แผ่น) · แดง = Win แล้ว · เหลือง = คาดการณ์ (คูณโอกาสปิด)">
+    <Card title="ความต้องการกระเบื้องแยกตามภาค" sub="8 สัปดาห์ข้างหน้า (แผ่น) · แดง = Win แล้ว · เหลือง = คาดการณ์ (คูณโอกาสปิด) · ไม่กรองตามเดือนที่ทำใบ">
       <div className="space-y-1.5">
         {rows.map((x) => (
           <div key={x.r} className="grid grid-cols-[90px_1fr_70px] items-center gap-2 text-[11.5px]">
@@ -683,8 +792,8 @@ function RegionCard() {
 }
 
 /* ---------------- การเชื่อมข้อมูล ---------------- */
-function Links() {
-  const l = D.link;
+function Links({ v }: { v: View }) {
+  const l = v.link;
   const [why, setWhy] = useState<string | null>(null);
   const pctOf = (n: number, t: number) => (t ? Math.round((n / t) * 100) : 0);
   const steps = [
@@ -716,7 +825,7 @@ function Links() {
             <p className="mb-1 text-[11.5px] font-bold text-slate-600">สถานะ Opp ใน CRM</p>
             <div className="flex flex-wrap gap-1.5">{Object.entries(l.oppStages).sort((a, b) => b[1] - a[1]).map(([k, v]) => <span key={k} className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] text-slate-700">{k} <b>{v}</b></span>)}</div>
             <p className="mb-1 mt-3 text-[11.5px] font-bold text-slate-600">ไม่นับเป็นความต้องการ (แพ้/ยกเลิก)</p>
-            <div className="flex flex-wrap gap-1.5">{Object.entries(D.lostWhy).map(([k, v]) => <span key={k} className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] text-slate-700">{k} <b>{v}</b></span>)}</div>
+            <div className="flex flex-wrap gap-1.5">{Object.entries(v.lostWhy).map(([k, v]) => <span key={k} className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] text-slate-700">{k} <b>{v}</b></span>)}</div>
           </div>
           <div>
             <p className="mb-1 text-[11.5px] font-bold text-slate-600">ใบเสนอราคาแยกตามภาคของร้าน</p>
@@ -763,7 +872,7 @@ function Links() {
         <p className="mb-2 text-[10.5px] text-slate-400">ใบกลุ่มนี้ยังนับในความต้องการ (ภาค = &quot;ไม่ทราบร้าน&quot;) · ส่งรายการให้ทีมเติม Opp / ผูกร้านใน CRM</p>
         <div className="max-h-80 overflow-y-auto">
           <table className="w-full text-[11.5px]">
-            <thead className="sticky top-0 bg-white"><tr className="text-left text-slate-500"><th className="py-1">ใบ</th><th>เดือน</th><th>เวอร์ชัน</th><th>สาเหตุ</th><th>Rudy</th><th>Opp</th><th>สถานะ</th></tr></thead>
+            <thead className="sticky top-0 bg-white"><tr className="text-left text-slate-500"><th className="py-1">ใบ</th><th>เดือนล่าสุด</th><th>เวอร์ชัน</th><th>สาเหตุ</th><th>Rudy</th><th>Opp</th><th>สถานะ</th></tr></thead>
             <tbody className="divide-y divide-slate-50">
               {list.map((u) => (
                 <tr key={u.q}><td className="py-1 font-semibold text-slate-800">{u.q}</td><td>{u.month ?? "–"}</td><td>{u.nVer}</td><td className="text-slate-600">{u.why}</td><td>{u.rd ?? "–"}</td><td>{u.opp ?? "–"}</td><td>{STATE[u.state]?.t ?? u.state}</td></tr>
