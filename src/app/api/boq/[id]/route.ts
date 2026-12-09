@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { getAuthContext, type AuthContext } from "@/lib/supabase/auth-context";
 import { createServiceClient } from "@/lib/supabase/service";
-import { BIG_WIN, BOQ_BUCKET, LOSS_TO_BRAND, NEED_INFO_ITEMS, actorName, addEvent, boqRoleOf, canViewRequest, diffPoints, dueAfterBusinessDays, loadHolidays, notifyBoq, slaDays, validatePoints, type PointIn, type PointRow } from "@/lib/server/boq";
+import { canViewOrInvited } from "@/lib/server/boq-chat";
+import { BIG_WIN, BOQ_BUCKET, LOSS_TO_BRAND, NEED_INFO_ITEMS, REVISE_DAYS, businessDaysBetween, actorName, addEvent, boqRoleOf, canViewRequest, diffPoints, dueAfterBusinessDays, loadHolidays, notifyBoq, slaDays, validatePoints, type PointIn, type PointRow } from "@/lib/server/boq";
 
 type Sb = ReturnType<typeof createServiceClient>;
 type Params = { params: Promise<{ id: string }> };
@@ -40,7 +41,7 @@ export async function GET(_req: Request, { params }: Params) {
   const sb = createServiceClient();
   const r = await loadReq(sb, id);
   if (!r) return NextResponse.json({ ok: false, error: "not found" }, { status: 404 });
-  if (!canViewRequest(ctx, r as { rep_code: string; dealer_code: string; is_test: boolean })) return NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 });
+  if (!(await canViewOrInvited(sb, ctx, r as { id: number; rep_code: string; dealer_code: string; is_test: boolean }))) return NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 });
 
   const [pts, files, vers, quotes, events, dealer, rep, designer, reasons] = await Promise.all([
     sb.from("boq_points").select("no, product_code, length, width, detail").eq("request_id", id).order("no"),
@@ -182,6 +183,10 @@ export async function POST(req: Request, { params }: Params) {
       const files = (b.files ?? []).slice(0, 30).filter((f) => (f.kind === "boq" || f.kind === "d3") && typeof f.path === "string" && f.path.startsWith(prefix) && !f.path.includes(".."));
       if (!files.some((f) => f.kind === "boq")) return bad("กรุณาแนบไฟล์ BOQ");
       if (r.need === "boq_3d" && !files.some((f) => f.kind === "d3")) return bad("กรุณาแนบไฟล์แบบ 3D");
+      const { data: openLists } = await sb.from("boq_messages").select("id, data").eq("request_id", id).eq("kind", "checklist");
+      const pendingList = (openLists ?? []).filter((m) => (m.data as { open?: boolean })?.open !== false);
+      const undone = pendingList.flatMap((m) => ((m.data as { items?: { t: string; done: boolean }[] }).items ?? []).filter((x) => !x.done));
+      if (undone.length) return bad(`ติ๊กรายการขอแก้ในห้องคุยงานให้ครบก่อน (เหลือ ${undone.length} ข้อ)`);
       for (const f of files) {
         const { error } = await sb.storage.from(BOQ_BUCKET).createSignedUrl(f.path!, 30);
         if (error) return bad(`ไฟล์ ${f.name ?? ""} อัปโหลดไม่สำเร็จ ลองแนบใหม่`);
@@ -190,6 +195,7 @@ export async function POST(req: Request, { params }: Params) {
       const v = ((last?.[0]?.v as number | undefined) ?? 0) + 1;
       if (!(await move(["working", "revise"], { status: "submitted" }))) return forbid();
       await sb.from("boq_versions").insert({ request_id: id, v, note: text || null, submitted_by: ctx.userId });
+      for (const m of pendingList) await sb.from("boq_messages").update({ data: { ...(m.data as object), open: false, closedVersion: v } }).eq("id", m.id);
       await sb.from("boq_files").insert(
         files.map((f) => ({ request_id: id, kind: f.kind, version: v, path: f.path, name: String(f.name ?? "file").slice(0, 200), size: Number(f.size) || null, mime: f.mime ? String(f.mime).slice(0, 100) : null, uploaded_by: ctx.userId }))
       );
@@ -238,8 +244,11 @@ export async function POST(req: Request, { params }: Params) {
       }
       if (!isRevise && !text && !changes.length && !files.length) return bad("ยังไม่มีอะไรเปลี่ยน");
       if (isRevise || isProvide) {
-        // SLA ใหม่ นับจากตอนนี้ (เหมือนแจ้งครั้งแรก) ; เติมข้อมูลแล้วงานกลับไปที่ห้องแบบคนเดิม
-        const due = dueAfterBusinessDays(new Date(), slaDays(r.need as string), await loadHolidays(sb));
+        // ขอแก้ = ห้องแบบมีเวลา 1 วันทำการ (ผู้ใช้ยืนยัน 9 ธ.ค. 69)
+        // เติมข้อมูล = ไม่นับเวลาที่รอทีมขาย: ใช้วันทำการที่ยังเหลือ ณ ตอนห้องแบบขอข้อมูล (อย่างน้อย 1 วัน) นับต่อจากตอนนี้
+        const holidays = await loadHolidays(sb);
+        const left = isProvide ? businessDaysBetween(r.need_info_at as string | null, r.due_at as string | null, holidays) : 1;
+        const due = dueAfterBusinessDays(new Date(), isRevise ? REVISE_DAYS : Math.max(1, left ?? slaDays(r.need as string)), holidays);
         const ok = isRevise
           ? await move(["submitted"], { status: "revise", due_at: due.toISOString() })
           : await move(["need_info"], { status: "working", due_at: due.toISOString(), need_info_at: null });
@@ -262,7 +271,12 @@ export async function POST(req: Request, { params }: Params) {
         ...(files.length ? [`แนบไฟล์เพิ่ม ${files.length} ไฟล์`] : []),
       ];
       await addEvent(sb, id, ctx, name, isRevise ? "revise" : isProvide ? "info_provided" : "edited", lines.join("\n"), isProvide ? "ok" : "warn", { round, changes, files: files.map((f) => f.name), ...(snapshot ?? {}) });
-      if (isRevise) await notifyBoq(sb, info, "revise");
+      if (isRevise) {
+        // รายการขอแก้ -> checklist ในห้องคุยงาน (แต่ละบรรทัด = 1 ข้อ) ห้องแบบติ๊กทีละข้อ ส่งเวอร์ชันใหม่ได้เมื่อครบ
+        const items = text.split(/\n+/).map((x) => x.replace(/^\s*([-•*]|\d+[.)])\s*/, "").trim()).filter(Boolean).slice(0, 20);
+        if (items.length) await sb.from("boq_messages").insert({ request_id: id, author_id: ctx.userId, author_name: name, kind: "checklist", body: null, data: { items: items.map((t) => ({ t: t.slice(0, 300), done: false })), version: round + 1, open: true } });
+        await notifyBoq(sb, info, "revise");
+      }
       if (isProvide) await notifyBoq(sb, info, "info_provided");
       break;
     }

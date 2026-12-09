@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAuthContext } from "@/lib/supabase/auth-context";
 import { createServiceClient } from "@/lib/supabase/service";
+import { countsUnread } from "@/lib/server/boq-chat";
 import { BOQ_BUCKET, actorName, addEvent, boqRoleOf, dueAfterBusinessDays, loadHolidays, notifyBoq, slaDays } from "@/lib/server/boq";
 
 /**
@@ -44,6 +45,17 @@ export async function GET(req: Request) {
   const dn = new Map((d.data ?? []).map((x) => [x.code as string, x.name as string]));
   const rn = new Map((r.data ?? []).map((x) => [x.rep_code as string, (x.nickname ? `${x.name} (${x.nickname})` : x.name) as string]));
   const pn = new Map((p.data ?? []).map((x) => [x.id as string, x.full_name as string]));
+  // ข้อความในห้องคุยงานที่ยังไม่อ่าน (เฉพาะคนทำงาน ; ห้องแบบนับเฉพาะงานที่ตัวเองรับ) + งานที่ "รอคุณตอบ"
+  const unread = new Map<number, number>();
+  const openIds = rows.filter((x) => !["win", "loss", "cancelled"].includes(x.status as string) && (role !== "designer" || x.designer_id === ctx.userId)).map((x) => x.id as number);
+  if (countsUnread(ctx.role) && openIds.length) {
+    const [rd, ms] = await Promise.all([
+      sb.from("boq_reads").select("request_id, last_read_id").eq("user_id", ctx.userId).in("request_id", openIds),
+      sb.from("boq_messages").select("request_id, id").in("request_id", openIds).neq("author_id", ctx.userId).order("id", { ascending: false }).limit(5000),
+    ]);
+    const last = new Map((rd.data ?? []).map((x) => [x.request_id as number, x.last_read_id as number]));
+    for (const m of ms.data ?? []) if ((m.id as number) > (last.get(m.request_id as number) ?? 0)) unread.set(m.request_id as number, (unread.get(m.request_id as number) ?? 0) + 1);
+  }
 
   return NextResponse.json({
     ok: true,
@@ -77,6 +89,7 @@ export async function GET(req: Request) {
         quoteAmount: quotes.length ? Number(quotes[quotes.length - 1].amount) : null,
         finalAmount: x.final_amount == null ? null : Number(x.final_amount),
         lossReason: x.loss_reason,
+        unread: unread.get(x.id as number) ?? 0,
       };
     }),
   });

@@ -133,12 +133,18 @@ export async function buildSummary(sb: Sb, ctx: AuthContext, f: BoqFilters) {
   const points: { request_id: number; product_code: string }[] = [];
   const quotes: { request_id: number; amount: number; created_at: string }[] = [];
   const versions: { request_id: number; v: number; submitted_at: string }[] = [];
+  const events: { request_id: number; kind: string; at: string; data: { items?: string[] } | null }[] = [];
+  const chatMsgs: { request_id: number; author_id: string | null; created_at: string }[] = [];
   for (const part of chunk(ids, 300)) {
-    const [p, q, v] = await Promise.all([
+    const [p, q, v, ev, cm] = await Promise.all([
       sb.from("boq_points").select("request_id, product_code").in("request_id", part),
       sb.from("boq_quotes").select("request_id, amount, created_at").in("request_id", part),
       sb.from("boq_versions").select("request_id, v, submitted_at").in("request_id", part),
+      sb.from("boq_events").select("request_id, kind, at, data").in("request_id", part).in("kind", ["need_info", "info_provided", "revise"]),
+      sb.from("boq_messages").select("request_id, author_id, created_at").in("request_id", part).limit(20000),
     ]);
+    events.push(...((ev.data ?? []) as typeof events));
+    chatMsgs.push(...((cm.data ?? []) as typeof chatMsgs));
     points.push(...((p.data ?? []) as typeof points));
     quotes.push(...((q.data ?? []) as typeof quotes));
     versions.push(...((v.data ?? []) as typeof versions));
@@ -192,6 +198,32 @@ export async function buildSummary(sb: Sb, ctx: AuthContext, f: BoqFilters) {
     const avgRounds = done.length ? done.reduce((s, r) => s + (revisions.get(r.id) ?? 1), 0) / done.length : null;
     return { id, name: dName.get(id) ?? "-", done: done.length, onTime, pct: done.length ? Math.round((onTime / done.length) * 100) : null, active, avgRounds };
   }).sort((a, b) => b.done - a.done);
+
+  // การคุยงาน (ห้องคุยงาน + ขอข้อมูล / ขอแก้) : งานที่ห้องแบบรับแล้วในช่วงที่เลือก
+  const claimedRows = rows.filter((r) => r.designer_id);
+  const asks = events.filter((e) => e.kind === "need_info");
+  const askN = new Map<number, number>();
+  asks.forEach((e) => askN.set(e.request_id, (askN.get(e.request_id) ?? 0) + 1));
+  const reviseN = events.filter((e) => e.kind === "revise").length;
+  // ทีมขายตอบห้องแบบ: need_info -> info_provided ถัดไปของงานเดียวกัน (ชั่วโมง)
+  const answerHours: number[] = [];
+  [...events].sort((a, b) => a.at.localeCompare(b.at)).forEach((e, i, all) => {
+    if (e.kind !== "need_info") return;
+    const nx = all.slice(i + 1).find((x) => x.request_id === e.request_id && x.kind === "info_provided");
+    if (nx) answerHours.push((new Date(nx.at).getTime() - new Date(e.at).getTime()) / 3600000);
+  });
+  const askItem = new Map<string, number>();
+  asks.forEach((e) => (e.data?.items ?? []).forEach((k) => askItem.set(k, (askItem.get(k) ?? 0) + 1)));
+  const chat = {
+    jobs: claimedRows.length,
+    askPerJob: claimedRows.length ? asks.length / claimedRows.length : null,
+    noAskPct: claimedRows.length ? Math.round((claimedRows.filter((r) => !askN.has(r.id)).length / claimedRows.length) * 100) : null,
+    revisePerJob: claimedRows.length ? reviseN / claimedRows.length : null,
+    salesAnswerHours: answerHours.length ? answerHours.reduce((a, b) => a + b, 0) / answerHours.length : null,
+    messages: chatMsgs.length,
+    roomsWithChat: new Set(chatMsgs.map((m) => m.request_id)).size,
+    topAsks: [...askItem.entries()].sort((a, b) => b[1] - a[1]).map(([key, n]) => ({ key, n })),
+  };
 
   // เรื่องที่ต้องตาม
   const overdue = rows.filter((r) => ["waiting", "working", "revise"].includes(r.status) && new Date(r.due_at).getTime() < now);
@@ -253,6 +285,7 @@ export async function buildSummary(sb: Sb, ctx: AuthContext, f: BoqFilters) {
       { code: "__none", label: "ไม่ระบุ", n: winN.get("__none") ?? 0 },
     ].filter((r) => r.n > 0).sort((a, b) => b.n - a.n),
     designers,
+    chat,
     attention: {
       overdue: { n: overdue.length, stores: names(overdue) },
       staleOk: { n: staleOk.length, stores: names(staleOk) },

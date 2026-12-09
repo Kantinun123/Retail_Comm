@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { getAuthContext } from "@/lib/supabase/auth-context";
 import { createServiceClient } from "@/lib/supabase/service";
 import { BOQ_BUCKET, boqRoleOf, safeFileName } from "@/lib/server/boq";
+import { chatAccess, chatMembers, loadChatReq } from "@/lib/server/boq-chat";
 
 const MAX = 50 * 1024 * 1024;
 const MIME_OK = /^(image\/(jpeg|png|webp|heic|heif)|application\/(pdf|vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet|vnd\.ms-excel|zip|x-zip-compressed|octet-stream|vnd\.sketchup\.skp))$/;
@@ -36,6 +37,10 @@ export async function POST(req: Request) {
       if (role !== "designer" || r.designer_id !== ctx.userId || !["working", "revise"].includes(r.status as string)) {
         return NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 });
       }
+    } else if (kind === "chat") {
+      // รูป/ไฟล์ในห้องคุยงาน: สมาชิกที่เขียนได้
+      const cr = await loadChatReq(sb, r.id as number);
+      if (!cr || !chatAccess(ctx, cr, await chatMembers(sb, cr)).write) return NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 });
     } else if (kind === "revise") {
       // พนักงานเจ้าของคำขอ แนบไฟล์ตอนแจ้งแก้ (ส่ง BOQ แล้ว) หรือแก้คำขอก่อนห้องแบบรับงาน
       if (role !== "sales" || r.rep_code !== ctx.repCode || !["submitted", "waiting", "need_info"].includes(r.status as string)) {

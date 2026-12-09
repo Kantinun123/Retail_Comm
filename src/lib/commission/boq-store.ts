@@ -16,7 +16,7 @@ export const NEED_INFO_ITEMS: { key: string; label: string }[] = [
   { key: "site_photo", label: "ไม่มีรูปหน้างานจริง" },
 ];
 export type BoqRole = "sales" | "designer" | "marketing" | "admin" | "viewer";
-export type BoqFileKind = "photo" | "plan" | "old_design" | "boq" | "d3" | "revise";
+export type BoqFileKind = "photo" | "plan" | "old_design" | "boq" | "d3" | "revise" | "chat";
 
 export const STATUS_META: Record<BoqStatus, { label: string; cls: string }> = {
   waiting: { label: "รอห้องแบบรับงาน", cls: "bg-amber-100 text-amber-800" },
@@ -76,6 +76,8 @@ export interface BoqListItem {
   quoteAmount: number | null;
   finalAmount: number | null;
   lossReason: string | null;
+  /** ข้อความในห้องคุยงานที่ยังไม่อ่าน */
+  unread?: number;
 }
 
 export interface BoqFile { id: number; kind: BoqFileKind; version: number | null; name: string; size: number | null; mime: string | null; created_at: string }
@@ -155,7 +157,7 @@ export async function uploadBoqFile(file: File, kind: BoqFileKind, requestId?: n
   let blob: Blob = file;
   let name = file.name;
   let mime = file.type || "application/octet-stream";
-  if (/^image\/(jpeg|png|webp)$/.test(mime) && (kind === "photo" || kind === "plan" || kind === "old_design" || kind === "revise")) {
+  if (/^image\/(jpeg|png|webp)$/.test(mime) && (kind === "photo" || kind === "plan" || kind === "old_design" || kind === "revise" || kind === "chat")) {
     blob = await fileToResizedBlob(file, 2000, 0.85);
     mime = "image/jpeg";
     name = name.replace(/\.[^.]+$/, "") + ".jpg";

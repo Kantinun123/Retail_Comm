@@ -10,6 +10,7 @@ import {
 } from "@/lib/commission/boq-store";
 import { BoqHeader, FileUploader, Row, StatusPill, Stepper, btn, card, inputCls, labelCls } from "./boq-shared";
 import { ProductPicker } from "./boq-form-screen";
+import { BoqChat } from "./boq-chat";
 
 type EditPoint = { key: number; code: string; length: string; width: string; detail: string };
 const numOf = (s: string) => {
@@ -591,6 +592,9 @@ export function BoqDetailScreen({ id }: { id: number }) {
         <aside className="contents lg:flex lg:flex-col lg:gap-4 lg:col-start-2 lg:row-start-1 lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto lg:pb-2">
         <div className="order-2 lg:order-none">
           <ActionPanel key={`${j.status}-${j.versions.length}-${j.quotes.length}`} d={d} onDone={refresh} />
+        </div>
+        <div className="order-2 lg:order-none">
+          <BoqChat id={j.id} reqNo={j.reqNo} customer={j.customerName} caps={d.caps} files={j.files} onChanged={refresh} />
         </div>
         <section className={cn(card, "p-4 order-7 lg:order-none")}>
           <h3 className="text-[13px] font-bold text-slate-800 mb-2">ไทม์ไลน์</h3>

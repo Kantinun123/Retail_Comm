@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Icon } from "../icon";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/lib/commission/session";
-import { STATUS_META, baht, boqExportUrl, fetchBoqSummary, type BoqFilterInput, type BoqStatus, type BoqSummary } from "@/lib/commission/boq-store";
+import { NEED_INFO_ITEMS, STATUS_META, baht, boqExportUrl, fetchBoqSummary, type BoqFilterInput, type BoqStatus, type BoqSummary } from "@/lib/commission/boq-store";
 import { BoqHeader, card } from "./boq-shared";
 import { PushToggle } from "../push-toggle";
 
@@ -291,6 +291,31 @@ export function BoqOverviewScreen() {
                       </div>
                     ))}
                   </div>
+                </div>
+              </section>
+            )}
+
+            {s.chat.jobs > 0 && (
+              <section>
+                <H3 icon="forum">การคุยงานกับห้องแบบ</H3>
+                <div className={cn(card, "p-3.5 space-y-2")}>
+                  <div className="grid grid-cols-2 gap-2 text-center">
+                    {[
+                      ["ถามกลับเฉลี่ย", s.chat.askPerJob == null ? "-" : `${s.chat.askPerJob.toFixed(1)} รอบ/งาน`],
+                      ["งานที่ไม่ต้องถามกลับ", s.chat.noAskPct == null ? "-" : `${s.chat.noAskPct}%`],
+                      ["ทีมขายตอบเฉลี่ย", s.chat.salesAnswerHours == null ? "-" : `${s.chat.salesAnswerHours.toFixed(1)} ชม.`],
+                      ["ขอแก้เฉลี่ย", s.chat.revisePerJob == null ? "-" : `${s.chat.revisePerJob.toFixed(1)} รอบ/งาน`],
+                    ].map(([t, v]) => (
+                      <div key={t} className="rounded-xl bg-slate-50 py-2 px-1"><p className="text-[10.5px] text-slate-500">{t}</p><p className="text-[15px] font-bold text-slate-900">{v}</p></div>
+                    ))}
+                  </div>
+                  {s.chat.topAsks.length > 0 && (
+                    <>
+                      <p className="text-[10.5px] font-semibold text-slate-600">ข้อมูลที่ห้องแบบขอเพิ่มบ่อย <span className="font-normal text-slate-400">· ข้อที่ขอบ่อยควรเป็นช่องบังคับในฟอร์มขอ BOQ</span></p>
+                      <Bars color="bg-amber-400" rows={s.chat.topAsks.map((a) => ({ label: NEED_INFO_ITEMS.find((x) => x.key === a.key)?.label ?? a.key, n: a.n }))} />
+                    </>
+                  )}
+                  <p className="text-[10px] text-slate-400">{s.chat.jobs} งานที่ห้องแบบรับแล้ว · ข้อความในห้องคุยงาน {s.chat.messages} ข้อความ ({s.chat.roomsWithChat} งาน) · เวลาที่รอทีมขายไม่นับใน SLA ห้องแบบ</p>
                 </div>
               </section>
             )}

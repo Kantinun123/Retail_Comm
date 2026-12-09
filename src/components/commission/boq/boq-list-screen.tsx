@@ -25,6 +25,8 @@ function JobCard({ j, role, me, now }: { j: BoqListItem; role: BoqRole; me: stri
       <div className="flex items-center gap-2 flex-wrap">
         <StatusPill status={j.status} />
         {sla && <span className={cn("text-[10px] font-semibold px-2 py-0.5 rounded-full", sla.cls)}>{sla.text}</span>}
+        {(j.unread ?? 0) > 0 && <span className="inline-flex items-center gap-0.5 rounded-full bg-[#d32029] px-1.5 py-0.5 text-[10px] font-bold text-white"><Icon name="chat" style={{ fontSize: 12 }} />{j.unread}</span>}
+        {role === "sales" && j.status === "need_info" && <span className="rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold text-white">รอคุณตอบ</span>}
         <span className="ml-auto text-[10px] text-slate-400">{j.reqNo}</span>
       </div>
       <p className="text-[14px] font-bold text-slate-800 mt-2">{j.customerName}</p>
@@ -68,7 +70,7 @@ function JobTable({ list, role, me, now }: { list: BoqListItem[]; role: BoqRole;
                   <Link href={`/app/boq/${j.id}`} onClick={(e) => e.stopPropagation()} className="font-semibold text-slate-500 hover:text-[#d32029]">{j.reqNo}</Link>
                   <p className="text-[11px] text-slate-400">{dateTh(j.createdAt, true)}</p>
                 </td>
-                <td className="px-4 py-3"><p className="font-bold text-slate-800">{j.customerName}</p><p className="text-[11px] text-slate-500">{j.province ?? "-"}</p></td>
+                <td className="px-4 py-3"><p className="font-bold text-slate-800">{j.customerName}{(j.unread ?? 0) > 0 && <span className="ml-1.5 inline-flex items-center gap-0.5 rounded-full bg-[#d32029] px-1.5 py-0.5 align-middle text-[10px] font-bold text-white"><Icon name="chat" style={{ fontSize: 12 }} />{j.unread}</span>}</p><p className="text-[11px] text-slate-500">{j.province ?? "-"}</p></td>
                 <td className="px-4 py-3">
                   {role === "sales" ? (j.designerName ?? <span className="text-slate-400">ยังไม่มีคนรับ</span>) : <><p className="text-slate-700">{j.dealerName}</p><p className="text-[11px] text-slate-500">{j.repName}</p></>}
                 </td>

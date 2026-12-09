@@ -72,6 +72,21 @@ export function dueAfterBusinessDays(from: Date, n: number, holidays: Set<string
   return new Date(`${d}T17:00:00+07:00`);
 }
 
+/** ขอแก้ BOQ: ห้องแบบมีเวลากี่วันทำการ */
+export const REVISE_DAYS = 1;
+/** จำนวนวันทำการหลังวันของ from ถึงวันของ to (นับวันของ to) ; ข้อมูลไม่ครบ = null */
+export function businessDaysBetween(fromIso: string | null, toIso: string | null, holidays: Set<string>): number | null {
+  if (!fromIso || !toIso) return null;
+  let d = bkkDate(new Date(fromIso));
+  const end = bkkDate(new Date(toIso));
+  let n = 0;
+  for (let i = 0; d < end && i < 60; i++) {
+    d = addDay(d, 1);
+    if (!isWeekend(d) && !holidays.has(d)) n++;
+  }
+  return n;
+}
+
 /* ---------- ชื่อผู้ใช้ ---------- */
 export async function actorName(sb: Sb, ctx: AuthContext): Promise<string> {
   if (ctx.repCode) {
