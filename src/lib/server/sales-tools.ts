@@ -1,6 +1,7 @@
 /* เครื่องมือและความรู้ประกอบการขาย — อ่านจาก Google Sheet (แชร์แบบทุกคนที่มีลิงก์) ทุก 10 นาที
    ทีมเจ้าของข้อมูลแก้ใน Sheet ได้เลย แอปเห็นเองโดยไม่ต้องนำเข้า
-   คอลัมน์: ลำดับ | รายละเอียด(ชื่อ) | (คำอธิบาย) | Link เข้าถึงข้อมูล | หมวดงาน | หมายเหตุ | การใช้งาน
+   คอลัมน์หาจากชื่อหัว (ทีมแทรก/สลับคอลัมน์ได้): ลำดับ | รายละเอียด(ชื่อ) | (คำอธิบาย = คอลัมน์ถัดจากชื่อ) | Link... | หมวดงาน | หมายเหตุ | การใช้งาน
+   หาหัวไม่เจอ = ใช้ตำแหน่งเดิม A,B,C,D,E,F
    แถวที่ไม่มีลำดับ = อีกเวอร์ชันของรายการก่อนหน้า (ใช้ลำดับเดียวกัน)
    การใช้งาน = "ใช้" เท่านั้นที่แสดง (ถ้าชีตไม่มีคอลัมน์นี้ = แสดงทุกแถว) */
 
@@ -75,25 +76,36 @@ export async function loadSalesTools(): Promise<{ items: SalesTool[]; fetchedAt:
   }
   const rows = parseCsv(await res.text());
   // คอลัมน์ "การใช้งาน" (หาจากชื่อหัว) : แสดงเฉพาะ "ใช้" ; "ไม่ใช้งาน" / ว่าง = ไม่แสดง (ผู้ใช้ยืนยัน 27 พ.ย. 69)
-  const statusCol = (rows[0] ?? []).findIndex((h) => clean(h) === "การใช้งาน");
+  const head = (rows[0] ?? []).map((h) => clean(h));
+  const statusCol = head.findIndex((h) => h === "การใช้งาน");
+  const col = (test: (h: string) => boolean, fallback: number) => { const i = head.findIndex(test); return i >= 0 ? i : fallback; };
+  const C = {
+    no: col((h) => h === "ลำดับ", 0),
+    title: col((h) => h === "รายละเอียด", 1),
+    link: col((h) => /^link/i.test(h) || h.includes("ลิงก์"), 3),
+    // หมวดงานมีได้มากกว่า 1 คอลัมน์ (ทีมแทรกไว้หน้า) -> ใช้คอลัมน์สุดท้ายที่ชื่อ "หมวดงาน"
+    category: head.lastIndexOf("หมวดงาน") >= 0 ? head.lastIndexOf("หมวดงาน") : 4,
+    note: col((h) => h === "หมายเหตุ", 5),
+  };
+  const descCol = C.title + 1;
   const items: SalesTool[] = [];
   let lastNo: number | null = null;
   for (const r of rows.slice(1)) {
-    const title = clean(r[1]);
+    const title = clean(r[C.title]);
     if (!title) continue;
-    const n = Number(clean(r[0]));
+    const n = Number(clean(r[C.no]));
     const no = Number.isFinite(n) && n > 0 ? n : lastNo;
     if (Number.isFinite(n) && n > 0) lastNo = n;
     if (statusCol >= 0 && !isInUse(r[statusCol])) continue;
-    const note = clean(r[5]) || null;
-    const url = safeUrl(r[3]);
+    const note = clean(r[C.note]) || null;
+    const url = safeUrl(r[C.link]);
     items.push({
       no,
       title: title.slice(0, 200),
-      description: String(r[2] ?? "").split(/\n(?=\s*-)/).map((x) => clean(x).replace(/^-\s*/, "")).filter(Boolean).slice(0, 6),
+      description: String(r[descCol] ?? "").split(/\n(?=\s*-)/).map((x) => clean(x).replace(/^-\s*/, "")).filter(Boolean).slice(0, 6),
       url,
       kind: kindOf(url, note),
-      category: clean(r[4]).replace(/[\s/]+$/, "") || "อื่นๆ",
+      category: clean(r[C.category]).replace(/[\s/]+$/, "") || "อื่นๆ",
       note: note?.slice(0, 120) ?? null,
     });
   }
