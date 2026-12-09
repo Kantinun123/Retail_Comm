@@ -3,6 +3,8 @@
    คัดลอกจาก sales-targets-mock-screen แล้วเปลี่ยนแหล่งข้อมูลเป็น API ; การ์ดหน้าหลัก = SalesOverviewCard */
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { setAreaStore, setStoreFilter } from "@/lib/commission/session";
 import { Icon } from "@/components/commission/icon";
 import { cn } from "@/lib/utils";
 import { SearchableSelect, type ComboOption } from "@/components/commission/searchable-select";
@@ -59,6 +61,12 @@ function agg(list: Store[], k: KindKey, f: number, m: number): Agg {
   }
   return out;
 }
+/* หน้ารายละเอียดแบบร้านค้า (รองรับร้านเดียว / เดือนเดียว หรือสะสมปี) */
+const STORE_PAGE: Record<KindKey, string> = { service_sales: "/app/service-sales", product_sales: "/app/product-sales", design_intake: "/app/design-intake" };
+function storePageHref(k: KindKey, f: number, m: number, g?: string | null) {
+  const q = f === 1 && m > 1 ? `y=${D.year}` : `p=${D.year}-${String(m).padStart(2, "0")}`;
+  return `${STORE_PAGE[k]}?${q}${g ? `&g=${encodeURIComponent(g)}` : ""}`;
+}
 const rangeLabel = (f: number, m: number) => (f === m ? TH_M[f - 1] : `${TH_M[f - 1]}–${TH_M[m - 1]}`);
 const lyText = (a: number, ly: number) => (ly > 0 ? ((a - ly) / ly) * 100 : null);
 
@@ -88,6 +96,13 @@ function OverviewBody() {
   const sel = "rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11.5px] font-semibold";
   const who = role === "admin" ? "ทุกร้าน" : role === "head" ? "ทุก Area" : `ร้านที่ดูแล ${D.stores.length} ร้าน`;
   const single = scope.length === 1 ? scope[0] : null;
+  const router = useRouter();
+  /** ไปหน้ารายละเอียดของร้าน: Admin ตั้งร้านที่ดู ; Area/Coach เข้า "ดูข้อมูลร้าน" (ต้องเป็นร้านที่ดูแล — เซิร์ฟเวอร์ตรวจซ้ำ) */
+  const goStore = (code: string, k: KindKey, g?: string | null) => {
+    if (role === "admin") setStoreFilter(code);
+    else setAreaStore(code);
+    router.push(storePageHref(k, f, m, g));
+  };
 
   return (
     <div className="mx-auto w-full min-w-0 max-w-[1280px] px-3 pb-16 pt-3 md:px-5">
@@ -126,16 +141,17 @@ function OverviewBody() {
 
       {/* 3 ตัวชี้วัด + กลุ่มในกล่อง */}
       <div className="grid gap-2.5 md:grid-cols-3">
-        {KINDS.map((K) => <KpiBox key={K.k} K={K} scope={scope} f={f} m={m} active={open === K.k} onClick={() => setOpen(K.k)} />)}
+        {KINDS.map((K) => <KpiBox key={K.k} K={K} scope={scope} f={f} m={m} active={open === K.k} onClick={() => setOpen(K.k)} onStore={single ? (g) => goStore(single.code, K.k, g) : null} />)}
       </div>
-      <p className="mb-3 mt-1.5 text-[10px] text-slate-400">กดกล่องเพื่อดูรายละเอียดด้านล่าง · % = ยอดจริง ÷ เป้าช่วงที่เลือก (ไม่ปรับ VAT เหมือน Power BI) · ขีดดำบนแถบ = ควรถึงตอนนี้เมื่อเทียบเป้าทั้งปี (เฉพาะช่วงที่เริ่ม ม.ค.)</p>
+      <p className="mb-3 mt-1.5 text-[10px] text-slate-400">{single ? "กดกล่องหรือกลุ่มเพื่อเปิดหน้ารายละเอียดของร้าน (แบบที่ร้านค้าเห็น) · ช่วงหลายเดือนจะเปิดที่เดือนสุดท้าย หรือสะสมปีถ้าเริ่ม ม.ค." : "กดกล่องเพื่อดูรายละเอียดด้านล่าง · เลือกร้านเดียวเพื่อเปิดหน้ารายละเอียดแบบร้านค้า"} · % = ยอดจริง ÷ เป้าช่วงที่เลือก (ไม่ปรับ VAT เหมือน Power BI) · ขีดดำบนแถบ = ควรถึงตอนนี้เมื่อเทียบเป้าทั้งปี (เฉพาะช่วงที่เริ่ม ม.ค.)</p>
 
       <Detail key={open + (store ?? "") + area + model} K={KINDS.find((x) => x.k === open)!} scope={scope} role={role} f={f} m={m} single={single} />
     </div>
   );
 }
 
-function KpiBox({ K, scope, f, m, active, onClick }: { K: (typeof KINDS)[number]; scope: Store[]; f: number; m: number; active: boolean; onClick: () => void }) {
+function KpiBox({ K, scope, f, m, active, onClick, onStore }: { K: (typeof KINDS)[number]; scope: Store[]; f: number; m: number; active: boolean; onClick: () => void; onStore: ((g?: string | null) => void) | null }) {
+  const go = () => (onStore ? onStore(null) : onClick());
   const x = agg(scope, K.k, f, m);
   const p = pct(x.a, x.t), ly = lyText(x.a, x.ly);
   const year = agg(scope, K.k, 1, 12);
@@ -145,12 +161,13 @@ function KpiBox({ K, scope, f, m, active, onClick }: { K: (typeof KINDS)[number]
   const withT = per.filter((y) => y.t > 0).length, reach = per.filter((y) => y.t > 0 && y.a >= y.t).length;
   const groups = (D.groups[K.k] ?? []).map((g) => { const v = x.g[g] ?? [0, 0, 0]; return { g, a: v[0], t: v[1], p: pct(v[0], v[1]), ly: lyText(v[0], v[2]) }; }).filter((g) => g.a || g.t).sort((a, b) => b.t - a.t || b.a - a.a);
   return (
-    <button onClick={onClick} className={cn("flex w-full flex-col rounded-2xl border bg-white p-3 text-left shadow-sm transition-all hover:-translate-y-0.5", active ? "border-[#d32029] ring-1 ring-[#d32029]/30" : "border-slate-100")}>
+    <div role="button" tabIndex={0} onClick={go} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } }} title={onStore ? "เปิดหน้ารายละเอียดแบบที่ร้านค้าเห็น" : "ดูรายละเอียดด้านล่าง"} className={cn("flex w-full cursor-pointer flex-col rounded-2xl border bg-white p-3 text-left shadow-sm transition-all hover:-translate-y-0.5", active && !onStore ? "border-[#d32029] ring-1 ring-[#d32029]/30" : "border-slate-100 hover:border-red-200")}>
       <div className="flex items-center gap-2">
         <span className={cn("grid h-7 w-7 place-items-center rounded-lg", K.tone)}><Icon name={K.icon} style={{ fontSize: 16 }} /></span>
         <span className="flex-1 text-[13px] font-bold text-slate-800">{K.label}</span>
         <span className={cn("text-[18px] font-bold leading-none", pctCls(p))}>{p == null ? "–" : `${p.toFixed(0)}%`}</span>
       </div>
+      {onStore && <span className="mt-1 inline-flex w-fit items-center gap-0.5 rounded-full bg-red-50 px-2 py-0.5 text-[10.5px] font-bold text-[#d32029]">ดูแบบร้านค้า<Icon name="chevron_right" style={{ fontSize: 14 }} /></span>}
       <div className="mt-1.5 flex items-baseline justify-between gap-2 text-[12px]">
         <span className="truncate"><b className="text-[14px] text-slate-900">{fmt(x.a, K.unit)}</b> <span className="text-slate-400">/ {fmt(x.t, K.unit)}</span></span>
         <span className={cn("shrink-0 text-[11px] font-bold", ly == null ? "text-slate-400" : ly >= 0 ? "text-emerald-600" : "text-rose-600")}>{ly == null ? "LY –" : `${ly >= 0 ? "▲" : "▼"}${Math.abs(ly).toFixed(0)}% LY`}</span>
@@ -168,7 +185,7 @@ function KpiBox({ K, scope, f, m, active, onClick }: { K: (typeof KINDS)[number]
         <div className="mt-2 space-y-1 border-t border-slate-100 pt-1.5">
           <div className="grid grid-cols-[minmax(0,1fr)_auto_36px_34px_42px] gap-1.5 text-[9.5px] font-bold text-slate-400"><span>กลุ่ม</span><span className="text-right">ACT</span><span /><span className="text-right">% เป้า</span><span className="text-right">vs LY</span></div>
           {groups.map((g) => (
-            <div key={g.g} title={`${g.g} · ยอดจริง ${fmt(g.a, K.unit)} · เป้า ${g.t ? fmt(g.t, K.unit) : "ไม่มีเป้า"}`} className="grid grid-cols-[minmax(0,1fr)_auto_36px_34px_42px] items-center gap-1.5 text-[11px]">
+            <div key={g.g} onClick={onStore ? (e) => { e.stopPropagation(); onStore(g.g); } : undefined} title={`${g.g} · ยอดจริง ${fmt(g.a, K.unit)} · เป้า ${g.t ? fmt(g.t, K.unit) : "ไม่มีเป้า"}${onStore ? " · กดเพื่อดูกลุ่มนี้" : ""}`} className={cn("grid grid-cols-[minmax(0,1fr)_auto_36px_34px_42px] items-center gap-1.5 rounded text-[11px]", onStore && "-mx-1 px-1 hover:bg-red-50")}>
               <span className="truncate font-semibold text-slate-600" title={g.g}>{g.g}</span>
               <span className="text-right text-slate-500">{fmt(g.a, K.unit)}</span>
               <span className="h-1 rounded-full bg-slate-100"><span className={cn("block h-1 rounded-full", barCls(g.p))} style={{ width: `${Math.min(100, g.p ?? 0)}%` }} /></span>
@@ -178,7 +195,7 @@ function KpiBox({ K, scope, f, m, active, onClick }: { K: (typeof KINDS)[number]
           ))}
         </div>
       )}
-    </button>
+    </div>
   );
 }
 

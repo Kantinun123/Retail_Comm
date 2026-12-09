@@ -552,7 +552,7 @@ export function ProductSalesScreen() {
                 <TargetProgress t={tgFocus} fmt={mil} partial={focus.period === nowP} />
                 <ul className="mt-3 pt-2 border-t border-slate-50 space-y-2">
                   {tgGroups.map(({ g, t }) => (
-                    <li key={g}>
+                    <li key={g} className={linked.group === g ? "-mx-2 rounded-lg bg-amber-50 px-2 py-1 ring-1 ring-amber-300" : undefined}>
                       <div className="flex items-center justify-between gap-2 text-[11.5px]">
                         <span className="font-semibold text-slate-800">{g}</span>
                         <span className="text-slate-500 tnum">

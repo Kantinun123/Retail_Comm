@@ -16,6 +16,8 @@ export interface LinkedPeriod {
   period: string | null;
   /** 'YYYY' (ทั้งสองโหมด) */
   year: string | null;
+  /** ?g= กลุ่มที่ต้องการดู (เช่น ROOF SERVICE) — มาจากหน้ายอดขายและเป้า */
+  group: string | null;
 }
 
 /** ต่อ ?p= / ?y= ท้ายลิงก์ตามช่วงที่เลือกในหน้าหลัก */
@@ -30,7 +32,8 @@ export function useLinkedPeriod(): LinkedPeriod {
   const sp = useSearchParams();
   const p = sp.get("p");
   const y = sp.get("y");
-  if (p && /^\d{4}-(0[1-9]|1[0-2])$/.test(p)) return { mode: "month", period: p, year: p.slice(0, 4) };
-  if (y && /^\d{4}$/.test(y)) return { mode: "year", period: null, year: y };
-  return { mode: null, period: null, year: null };
+  const g = sp.get("g")?.trim().slice(0, 60) || null;
+  if (p && /^\d{4}-(0[1-9]|1[0-2])$/.test(p)) return { mode: "month", period: p, year: p.slice(0, 4), group: g };
+  if (y && /^\d{4}$/.test(y)) return { mode: "year", period: null, year: y, group: g };
+  return { mode: null, period: null, year: null, group: g };
 }

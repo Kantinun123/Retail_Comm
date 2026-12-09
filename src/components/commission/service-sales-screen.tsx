@@ -475,6 +475,8 @@ export function ServiceSalesScreen({ source = null }: { source?: SsSource | null
   const [year, setYear] = useState<string | null | undefined>(linked.year ?? undefined); // undefined = ยังไม่ตั้ง
   const [selected, setSelected] = useState<string | null>(linked.period);
   const [jobsView, setJobsView] = useState<JobsView | null>(null);
+  /** กลุ่มที่ส่งมาจากหน้ายอดขายและเป้า (?g=) -> เปิดรายการงานของกลุ่มนั้นทันที ; ปิดแล้วไม่เปิดซ้ำ */
+  const [autoGroup, setAutoGroup] = useState<string | null>(linked.group);
   const [allStores, setAllStores] = useState(false);
   /** อันดับร้าน (admin): เรียงตามยอดขาย หรือ % ถึงเป้า */
   const [storeSort, setStoreSort] = useState<"amount" | "pct">("amount");
@@ -672,6 +674,17 @@ export function ServiceSalesScreen({ source = null }: { source?: SsSource | null
   const vKey = isMonth ? focus!.period : `y${activeYear ?? "all"}`;
   const openView = (v: Omit<JobsView, "scope" | "query"> & { query: SsJobQuery }) =>
     isMonth ? openMonth(focus!.period, v) : openYear(v);
+  const autoView: JobsView | null =
+    autoGroup && !jobsView && summaryLoaded && (isMonth || activeYear)
+      ? {
+          title: autoGroup,
+          icon: groupMeta(autoGroup).icon,
+          group: autoGroup,
+          scope: isMonth ? monthFull(focus!.period) : yScope,
+          query: isMonth ? { ...scopeQuery, group: autoGroup, sub: null, period: focus!.period } : { ...scopeQuery, group: autoGroup, sub: null, year: activeYear },
+        }
+      : null;
+  const shownJobs = jobsView ?? autoView;
   const personQuery = (p: PersonAgg): SsJobQuery =>
     p.repCode ? { repCode: p.repCode } : p.salesName ? { sales: p.salesName } : { unassigned: true };
 
@@ -1089,7 +1102,7 @@ export function ServiceSalesScreen({ source = null }: { source?: SsSource | null
         </p>
       </div>
 
-      {jobsView && <JobsModal view={jobsView} showSource={source === null} onClose={() => setJobsView(null)} />}
+      {shownJobs && <JobsModal view={shownJobs} showSource={source === null} onClose={() => { setJobsView(null); setAutoGroup(null); }} />}
 
       <BottomNav active="serviceSales" />
     </>
