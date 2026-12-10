@@ -9,7 +9,11 @@ const sharp = createRequire(resolve(`node_modules/.pnpm/${pnpmDir}/node_modules/
 const SRC = "commission-app/mockdesk/refund-office/ตำแหน่ง";
 const OUT = "public/refund-office";
 // ผู้ใช้ให้สลับตามภาพตัวอย่าง: Finance = ผู้ชายถือเครื่องคิดเลข (ไฟล์ บัญชี.jpg), บัญชี = ผู้หญิงถือลูกคิด (ไฟล์ การเงิน.jpg)
-const MAP = { sales: "พนักงานขาย.jpg", approver: "Area.jpg", customer: "ลูกค้า.jpg", finance: "บัญชี.jpg", accounting: "การเงิน.jpg" };
+const MAP = {
+  sales: "พนักงานขาย.jpg", approver: "Area.jpg", customer: "ลูกค้า.jpg", finance: "บัญชี.jpg", accounting: "การเงิน.jpg",
+  // ห้องแบบ 3 คน (ใช้ในออฟฟิศ / กระดาน BOQ)
+  "designer-pla": "ห้องแบบ (ปลา).jpg", "designer-ink": "ห้องแบบ (อิงค์).jpg", "designer-bank": "ห้องแบบ (แบงค์).jpg",
+};
 const WHITE = 236; // สีที่สว่างกว่านี้ทุกช่อง + เชื่อมกับขอบภาพ = พื้นหลัง
 const SIZE = 360; // ความสูงสูงสุดของไฟล์ผลลัพธ์
 mkdirSync(OUT, { recursive: true });

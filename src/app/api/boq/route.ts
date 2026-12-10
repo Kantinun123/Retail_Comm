@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getAuthContext } from "@/lib/supabase/auth-context";
 import { createServiceClient } from "@/lib/supabase/service";
 import { countsUnread } from "@/lib/server/boq-chat";
-import { BOQ_BUCKET, actorName, addEvent, boqRoleOf, dueAfterBusinessDays, loadHolidays, notifyBoq, slaDays } from "@/lib/server/boq";
+import { BOQ_BUCKET, BOQ_STAGE_EVENTS, actorName, addEvent, boqRoleOf, boqStageInfo, dueAfterBusinessDays, loadHolidays, notifyBoq, slaDays } from "@/lib/server/boq";
 
 /**
  * GET  /api/boq                -> รายการคำขอตามสิทธิ์ (พนักงาน = ของตัวเอง ; ห้องแบบ/Marketing/admin = ทุกร้าน ;
@@ -57,6 +57,23 @@ export async function GET(req: Request) {
     for (const m of ms.data ?? []) if ((m.id as number) > (last.get(m.request_id as number) ?? 0)) unread.set(m.request_id as number, (unread.get(m.request_id as number) ?? 0) + 1);
   }
 
+  // เวลาเริ่มขั้นปัจจุบัน = เหตุการณ์เปลี่ยนขั้นล่าสุด (กระดาน / ออฟฟิศใช้คิดอายุงาน + เกิน SLA) ; อ่านแบบ keyset ทีละ 1,000 แถว
+  const stageAt = new Map<number, string>();
+  const reqIds = rows.map((x) => x.id as number);
+  for (let after = 0; reqIds.length; ) {
+    const { data: ev, error: evErr } = await sb.from("boq_events").select("id, request_id, at")
+      .in("request_id", reqIds).in("kind", BOQ_STAGE_EVENTS).gt("id", after).order("id").limit(1000);
+    if (evErr || !ev?.length) break;
+    for (const e of ev) {
+      const k = e.request_id as number, at = e.at as string;
+      const cur = stageAt.get(k);
+      if (!cur || at > cur) stageAt.set(k, at);
+    }
+    if (ev.length < 1000) break;
+    after = ev[ev.length - 1].id as number;
+  }
+  const holidays = await loadHolidays(sb);
+  const nowDate = new Date();
   return NextResponse.json({
     ok: true,
     role,
@@ -90,6 +107,7 @@ export async function GET(req: Request) {
         finalAmount: x.final_amount == null ? null : Number(x.final_amount),
         lossReason: x.loss_reason,
         unread: unread.get(x.id as number) ?? 0,
+        ...boqStageInfo(x as unknown as { status: string; due_at: string | null; created_at: string }, stageAt.get(x.id as number) ?? null, holidays, nowDate),
       };
     }),
   });

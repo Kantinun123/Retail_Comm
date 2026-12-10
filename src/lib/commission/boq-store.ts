@@ -78,6 +78,8 @@ export interface BoqListItem {
   lossReason: string | null;
   /** ข้อความในห้องคุยงานที่ยังไม่อ่าน */
   unread?: number;
+  /** เวลาเริ่มขั้นปัจจุบัน / อายุงานในขั้น (วันทำการ) / เกิน SLA ห้องแบบ — คำนวณที่ server (กระดาน / ออฟฟิศ) */
+  stageAt?: string; ageDays?: number; overdue?: boolean;
 }
 
 export interface BoqFile { id: number; kind: BoqFileKind; version: number | null; name: string; size: number | null; mime: string | null; created_at: string }

@@ -87,6 +87,29 @@ export function businessDaysBetween(fromIso: string | null, toIso: string | null
   return n;
 }
 
+/* ---------- เวลาที่อยู่ในขั้นปัจจุบัน (กระดานงาน / ออฟฟิศ BOQ) ---------- */
+/** เหตุการณ์ที่เปลี่ยนขั้น (ไม่นับคุยงาน / เชิญเข้าห้อง / แชร์ลิงก์) */
+export const BOQ_STAGE_EVENTS = ["created", "claimed", "released", "submitted", "need_info", "info_provided", "revise", "approved", "quoted", "win", "loss", "cancelled"];
+/** ช่วงที่ห้องแบบรับผิดชอบ (นับ SLA จาก due_at ที่ระบบตั้งไว้) */
+const BOQ_DESIGNER_SLA: string[] = ["waiting", "working", "revise"];
+/**
+ * อายุงานในขั้นปัจจุบัน (วันทำการ) + เกิน SLA หรือไม่ — ตามกติกาเดิม
+ * - รอรับงาน / ห้องแบบทำ / ขอแก้: เกินเมื่อเลย due_at (ตั้งตอนส่งคำขอ ; ขอแก้ = 1 วันทำการ ; เติมข้อมูลแล้วได้วันที่เหลือคืน)
+ * - รอพนักงานขายเติมข้อมูล: หยุดนับ SLA (ไม่เกิน)
+ * - ตรวจ BOQ / รอใบเสนอราคา / รอผลลูกค้า: ไม่มี SLA (แสดงอายุงานอย่างเดียว)
+ */
+export function boqStageInfo(
+  r: { status: string; due_at: string | null; created_at: string },
+  stageAt: string | null,
+  holidays: Set<string>,
+  now = new Date(),
+): { stageAt: string; ageDays: number; overdue: boolean } {
+  const at = stageAt ?? r.created_at;
+  const ageDays = businessDaysBetween(at, now.toISOString(), holidays) ?? 0;
+  const overdue = BOQ_DESIGNER_SLA.includes(r.status) && !!r.due_at && new Date(r.due_at) < now;
+  return { stageAt: at, ageDays, overdue };
+}
+
 /* ---------- ชื่อผู้ใช้ ---------- */
 export async function actorName(sb: Sb, ctx: AuthContext): Promise<string> {
   if (ctx.repCode) {
