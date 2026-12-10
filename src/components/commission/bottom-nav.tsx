@@ -4,9 +4,13 @@ import Link from "next/link";
 import { Icon } from "./icon";
 import { NotificationBell } from "./notification-bell";
 import { AREA_HOME, useSession } from "@/lib/commission/session";
+import { useSalesV2 } from "@/lib/commission/sales-v2";
 import { cn } from "@/lib/utils";
 
 type NavKey =
+  | "work"
+  | "perf"
+  | "tools"
   | "home"
   | "areaHome"
   | "dashboard"
@@ -150,8 +154,37 @@ const SERVICE_SALES_ITEM = {
   label: "ยอดขายบริการ",
 };
 
+/** พนักงานขายหน้าใหม่: 5 เมนู (กระดิ่งย้ายไปหัวหน้าจอ) */
+const SALES_V2_ITEMS: { key: NavKey; href: string; icon: string; label: string }[] = [
+  { key: "work", href: "/app/home-staff", icon: "checklist", label: "ติดตามงาน" },
+  { key: "perf", href: "/app/home-staff/perf", icon: "monitoring", label: "ผลงานของฉัน" },
+  { key: "tools", href: "/app/tools", icon: "construction", label: "เครื่องมือ" },
+  CHAT_ITEM,
+  MEMBER_ITEM,
+];
+
 export function BottomNav({ active }: { active: NavKey }) {
   const { session } = useSession();
+  const salesV2 = useSalesV2();
+  if (salesV2) {
+    // หน้าเดิมของพนักงานขายส่ง active="home" -> ถือเป็นติดตามงาน
+    const act = active === "home" ? "work" : active;
+    return (
+      <nav className="fixed bottom-0 left-0 right-0 max-w-md md:max-w-2xl mx-auto bg-white/95 backdrop-blur border-t border-slate-100 pb-safe z-30 lg:hidden">
+        <div className="grid h-16 grid-cols-5">
+          {SALES_V2_ITEMS.map((item) => {
+            const on = item.key === act;
+            return (
+              <Link key={item.key} href={item.href} className={cn("flex flex-col items-center justify-center space-y-0.5 transition px-0.5", on ? "text-[#d32029]" : "text-slate-400 hover:text-[#d32029]")}>
+                <Icon name={item.icon} className="text-2xl" fill={on} />
+                <span className={cn("text-[10px] text-center leading-tight", on ? "font-semibold" : "font-medium")}>{item.label}</span>
+              </Link>
+            );
+          })}
+        </div>
+      </nav>
+    );
+  }
 
   // เมนูเพิ่ม (ผลประโยชน์พนักงานในร้าน + ฐานข้อมูล) โชว์ให้ร้านค้าตัวแทนและผู้ดูแลระบบ
   const isSales = !!session && session.isSales;

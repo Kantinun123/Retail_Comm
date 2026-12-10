@@ -9,6 +9,7 @@ import { NotificationBell } from "./notification-bell";
 import { cn } from "@/lib/utils";
 import { AREA_HOME, doLogout, useHomeHref, useSession } from "@/lib/commission/session";
 import { isRefundTeamRole } from "@/lib/commission/types";
+import { useSalesV2 } from "@/lib/commission/sales-v2";
 
 type Item = { href: string; icon: string; label: string; match?: (p: string) => boolean };
 type Group = { title?: string; items: Item[] };
@@ -20,6 +21,7 @@ export function DesktopSidebar() {
   const home = useHomeHref();
   const pathname = usePathname() ?? "";
   const router = useRouter();
+  const salesV2 = useSalesV2();
   if (!session) return null;
   const refundTeam = isRefundTeamRole(session.role);
   const boqTeam = session.role === "designer" || session.role === "marketing";
@@ -33,6 +35,20 @@ export function DesktopSidebar() {
     if (session.role === "marketing") g.push({ href: "/app/boq/overview", icon: "insights", label: "ภาพรวม BOQ", match: (p) => p === "/app/boq/overview" });
     g.push({ href: "/app/boq", icon: "architecture", label: session.role === "designer" ? "งานห้องแบบ" : "รายการงาน BOQ", match: (p) => under("/app/boq")(p) && p !== "/app/boq/overview" });
     groups.push({ items: g });
+  } else if (salesV2) {
+    // พนักงานขายหน้าใหม่: เมนูเดียวกับเมนูล่าง + ทางลัดงาน
+    groups.push({ items: [
+      { href: "/app/home-staff", icon: "checklist", label: "ติดตามงาน", match: (p) => p === "/app/home-staff" },
+      { href: "/app/home-staff/perf", icon: "monitoring", label: "ผลงานของฉัน", match: (p) => p === "/app/home-staff/perf" },
+      { href: "/app/tools", icon: "construction", label: "เครื่องมือ", match: under("/app/tools") },
+    ] });
+    groups.push({ title: "งาน", items: [
+      { href: "/app/boq", icon: "architecture", label: "คำขอ BOQ ของฉัน", match: under("/app/boq") },
+      { href: "/app/refund", icon: "currency_exchange", label: "ขอคืนเงินลูกค้า", match: under("/app/refund") },
+      { href: "/app/leads", icon: "contact_phone", label: "ติดตาม Lead Online", match: under("/app/leads") },
+      { href: "/app/timeline", icon: "timeline", label: "Timeline ลูกค้า", match: under("/app/timeline") },
+    ] });
+    groups.push({ items: [{ href: "/app/chat", icon: "auto_awesome", label: "น้องเลขา", match: under("/app/chat") }] });
   } else {
     // หน้าหลัก + หน้าข้อมูลที่กำลังดู (Area เลือกร้าน/พนักงาน)
     const main: Item[] = [];

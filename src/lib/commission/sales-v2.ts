@@ -1,0 +1,38 @@
+"use client";
+/* หน้าใหม่ของพนักงานขาย (ติดตามงาน / ผลงานของฉัน / เครื่องมือ / ฉัน) — เปิดด้วย flag
+   - NEXT_PUBLIC_SALES_V2=1 (ตั้งใน Vercel แล้ว redeploy) = เปิดให้พนักงานขายทุกคน
+   - ยังไม่ตั้ง = เห็นเฉพาะบัญชีทดสอบ (profiles.is_test) ; คนอื่นใช้หน้าเดิม
+   สถานะบัญชีทดสอบอ่านจาก /api/me ครั้งเดียวต่อการ login แล้วจำใน sessionStorage (เหมือน TestAccountBanner) */
+import { useEffect, useSyncExternalStore } from "react";
+import { TEST_ACCOUNT_KEY, useSession } from "./session";
+
+const FLAG_ON = process.env.NEXT_PUBLIC_SALES_V2 === "1";
+const listeners = new Set<() => void>();
+const subscribe = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
+const read = (): string | null => { try { return sessionStorage.getItem(TEST_ACCOUNT_KEY); } catch { return null; } };
+let checking = false;
+function ensureTestFlag() {
+  // มีค่าแล้ว (เช่น TestAccountBanner บันทึกไว้ก่อน) -> แจ้งให้ hook อ่านค่าใหม่ ไม่งั้นค้างหน้าเดิม
+  if (read() !== null) { listeners.forEach((f) => f()); return; }
+  if (checking) return;
+  checking = true;
+  fetch("/api/me", { cache: "no-store" })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((j: { ok?: boolean; me?: { isTest?: boolean } } | null) => {
+      if (!j?.ok) return;
+      sessionStorage.setItem(TEST_ACCOUNT_KEY, j.me?.isTest ? "1" : "0");
+      listeners.forEach((f) => f());
+    })
+    .catch(() => {})
+    .finally(() => { checking = false; });
+}
+
+/** true = พนักงานขาย (login เอง) ใช้หน้าใหม่ ; มุมมองพนักงานของ Admin / Area ยังใช้หน้าเดิม */
+export function useSalesV2(): boolean {
+  const { session } = useSession();
+  const test = useSyncExternalStore(subscribe, read, () => null);
+  const isSales = !!session?.isSales;
+  useEffect(() => { if (isSales && !FLAG_ON) ensureTestFlag(); }, [isSales]);
+  if (!isSales) return false;
+  return FLAG_ON || test === "1";
+}

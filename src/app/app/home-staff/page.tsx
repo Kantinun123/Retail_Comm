@@ -1,13 +1,11 @@
 import { Suspense } from "react";
-import { HomeStaffHubScreen } from "@/components/commission/home-staff-hub-screen";
+import { HomeStaffRouter } from "@/components/commission/sales-home/routers";
 import { ScreenSkeleton } from "@/components/commission/screen-skeleton";
-
 export const instant = false;
-
 export default function HomeStaffPage() {
   return (
     <Suspense fallback={<ScreenSkeleton />}>
-      <HomeStaffHubScreen />
+      <HomeStaffRouter />
     </Suspense>
   );
 }
