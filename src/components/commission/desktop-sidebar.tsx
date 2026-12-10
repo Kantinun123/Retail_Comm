@@ -36,19 +36,14 @@ export function DesktopSidebar() {
     g.push({ href: "/app/boq", icon: "architecture", label: session.role === "designer" ? "งานห้องแบบ" : "รายการงาน BOQ", match: (p) => under("/app/boq")(p) && p !== "/app/boq/overview" });
     groups.push({ items: g });
   } else if (salesV2) {
-    // พนักงานขายหน้าใหม่: เมนูเดียวกับเมนูล่าง + ทางลัดงาน
+    // พนักงานขายหน้าใหม่: เมนูเดียวกับเมนูล่าง (ติดตามงาน / ผลงาน / เครื่องมือ / น้องเลขา ; "ฉัน" อยู่ส่วนล่างของเมนูซ้าย)
+    // BOQ / คืนเงิน อยู่ในเครื่องมือ ; Lead / Timeline ขึ้นเป็นงานในติดตามงาน -> ไม่มีกลุ่มทางลัดซ้ำ
     groups.push({ items: [
       { href: "/app/home-staff", icon: "checklist", label: "ติดตามงาน", match: (p) => p === "/app/home-staff" },
       { href: "/app/home-staff/perf", icon: "monitoring", label: "ผลงานของฉัน", match: (p) => p === "/app/home-staff/perf" },
       { href: "/app/tools", icon: "construction", label: "เครื่องมือ", match: under("/app/tools") },
+      { href: "/app/chat", icon: "@assistant", label: "น้องเลขา", match: under("/app/chat") },
     ] });
-    groups.push({ title: "งาน", items: [
-      { href: "/app/boq", icon: "architecture", label: "คำขอ BOQ ของฉัน", match: under("/app/boq") },
-      { href: "/app/refund", icon: "currency_exchange", label: "ขอคืนเงินลูกค้า", match: under("/app/refund") },
-      { href: "/app/leads", icon: "contact_phone", label: "ติดตาม Lead Online", match: under("/app/leads") },
-      { href: "/app/timeline", icon: "timeline", label: "Timeline ลูกค้า", match: under("/app/timeline") },
-    ] });
-    groups.push({ items: [{ href: "/app/chat", icon: "auto_awesome", label: "น้องเลขา", match: under("/app/chat") }] });
   } else {
     // หน้าหลัก + หน้าข้อมูลที่กำลังดู (Area เลือกร้าน/พนักงาน)
     const main: Item[] = [];
@@ -107,7 +102,7 @@ export function DesktopSidebar() {
         ],
       });
     }
-    if (isDealer || session.isSales || session.isAdmin || session.isArea) groups.push({ items: [{ href: "/app/chat", icon: "auto_awesome", label: "น้องเลขา", match: under("/app/chat") }] });
+    if (isDealer || session.isSales || session.isAdmin || session.isArea) groups.push({ items: [{ href: "/app/chat", icon: "@assistant", label: "น้องเลขา", match: under("/app/chat") }] });
   }
   const who = session.repName || session.areaName || session.me?.name || (session.role === "dealer" ? session.dealer?.name : null);
   const link = (it: Item) => {
