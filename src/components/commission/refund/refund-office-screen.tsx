@@ -15,6 +15,7 @@ import {
   type JobGroup, type RefundEventRow, type RefundListItem, type RefundRole, type RefundStatus,
 } from "@/lib/commission/refund-store";
 import { card } from "../boq/boq-shared";
+import { canSwitchView, RefundViewSwitch } from "./refund-view-switch";
 
 /* ---------- ผังออฟฟิศ (พิกัด % ของฉาก ; ฉากอัตราส่วน 3:2 -> viewBox 150x100) ---------- */
 type SpotKey = "sales" | "approver" | "finance" | "accounting" | "door";
@@ -323,16 +324,22 @@ export function RefundOfficeScreen({ demo }: { demo?: OfficeSource } = {}) {
       `}</style>
       <header className="flex items-center justify-between gap-2 py-3 lg:py-5">
         <div className="flex items-center gap-2 min-w-0">
-          <Link href={demo ? "/mock/refund-office" : "/app/refund"} className="w-9 h-9 rounded-full bg-white border border-slate-200 grid place-items-center shrink-0" aria-label="กลับรายการ"><Icon name="arrow_back" style={{ fontSize: 18 }} /></Link>
+          {/* ผู้ที่สลับมุมมองได้ใช้ปุ่มสลับแทนปุ่มกลับ (ปุ่มกลับไป /app/refund จะถูกพากลับมาออฟฟิศตามมุมมองที่จำไว้) */}
+          {(demo || !canSwitchView(data?.role)) && (
+            <Link href={demo ? "/mock/refund-office" : "/app/refund"} className="w-9 h-9 rounded-full bg-white border border-slate-200 grid place-items-center shrink-0" aria-label="กลับรายการ"><Icon name="arrow_back" style={{ fontSize: 18 }} /></Link>
+          )}
           <div className="min-w-0">
             <p className="text-[10px] text-slate-500 leading-tight">ขอคืนเงินลูกค้า กรณีลูกค้าจ่ายเงินตรง SCG</p>
-            <h1 className="font-bold text-[16px] lg:text-[22px] text-[#231313] leading-tight">{demo ? "ตัวอย่าง: ออฟฟิศคืนเงิน" : "ออฟฟิศคืนเงิน (เรียลไทม์)"}</h1>
+            <h1 className="font-bold text-[16px] lg:text-[22px] text-[#231313] leading-tight">{demo ? "ตัวอย่าง: ออฟฟิศคืนเงิน" : "ออฟฟิศคืนเงิน"}</h1>
           </div>
         </div>
-        <p className="text-[11px] text-slate-500 text-right shrink-0">
-          <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 mr-1 align-middle animate-pulse" />
-          {updated ? `อัปเดต ${updated.toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}` : "กำลังโหลด..."}
-        </p>
+        <div className="flex flex-col items-end gap-1 shrink-0">
+          {!demo && canSwitchView(data?.role) && <RefundViewSwitch current="office" />}
+          <p className="text-[11px] text-slate-500 text-right">
+            <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 mr-1 align-middle animate-pulse" />
+            {updated ? `อัปเดต ${updated.toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}` : "กำลังโหลด..."}
+          </p>
+        </div>
       </header>
 
       {error && <p className="rounded-xl bg-red-50 border border-red-200 p-3 text-[12px] text-red-700 mb-3">โหลดไม่สำเร็จ: {error}</p>}
