@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { getAuthContext } from "@/lib/supabase/auth-context";
 import { createServiceClient } from "@/lib/supabase/service";
-import { actorName } from "@/lib/server/boq";
+import { actorName, loadHolidays } from "@/lib/server/boq";
 import {
-  DOC_KINDS, REFUND_BUCKET, TYPE_LABEL, addRefundEvent, areaApprovers, autoApprover, canViewRefund, isCentralSales, notifyRefund, refundRoleOf, requiredDocs, typedRequesterName, validateRefund, validateRequester,
+  DOC_KINDS, NON_STAGE_EVENTS, REFUND_BUCKET, TYPE_LABEL, addRefundEvent, refundStageInfo, areaApprovers, autoApprover, canViewRefund, isCentralSales, notifyRefund, refundRoleOf, requiredDocs, typedRequesterName, validateRefund, validateRequester,
   type RefundInput, type RefundRow,
 } from "@/lib/server/refund";
 
@@ -38,6 +38,24 @@ export async function GET() {
   const dls = [...new Set(rows.map((r) => r.dealer_code).filter(Boolean))] as string[];
   const { data: dd } = dls.length ? await sb.from("dealers").select("code, name").in("code", dls) : { data: [] };
   const dealerName = new Map((dd ?? []).map((d) => [d.code as string, d.name as string]));
+  // เวลาเริ่มขั้นปัจจุบัน = เหตุการณ์เปลี่ยนขั้นล่าสุด (กระดานงาน / ออฟฟิศใช้คิดอายุงาน + เกิน SLA)
+  // อ่านเป็นหน้าด้วย keyset (id) เพราะ PostgREST คืนได้ครั้งละ 1,000 แถว
+  const stageAt = new Map<number, string>();
+  const reqIds = rows.map((r) => r.id as number);
+  for (let after = 0; reqIds.length; ) {
+    const { data: ev, error: evErr } = await sb.from("refund_events").select("id, request_id, at")
+      .in("request_id", reqIds).not("kind", "in", `(${NON_STAGE_EVENTS.join(",")})`).gt("id", after).order("id").limit(1000);
+    if (evErr || !ev?.length) break;
+    for (const e of ev) {
+      const k = e.request_id as number, at = e.at as string;
+      const cur = stageAt.get(k);
+      if (!cur || at > cur) stageAt.set(k, at);
+    }
+    if (ev.length < 1000) break;
+    after = ev[ev.length - 1].id as number;
+  }
+  const holidays = await loadHolidays(sb);
+  const now = new Date();
   return NextResponse.json({
     ok: true,
     role,
@@ -52,6 +70,7 @@ export async function GET() {
       financeId: r.finance_id, financeName: r.finance_id ? nameOf.get(r.finance_id) ?? "-" : null,
       hasParcel: !!r.parcel_tracking, docsReceived: !!r.docs_received_at,
       createdAt: r.created_at, updatedAt: r.updated_at, dueAt: r.due_at, transferDate: r.transfer_date,
+      ...refundStageInfo(r as unknown as { status: string; due_at: string | null; created_at: string }, stageAt.get(r.id as number) ?? null, holidays, now),
     })),
   });
 }

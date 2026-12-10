@@ -90,6 +90,8 @@ export interface RefundListItem {
   requesterId: string; requesterName: string; dealerName: string | null;
   approverId: string | null; approverName: string | null; financeId: string | null; financeName: string | null;
   hasParcel: boolean; docsReceived: boolean; createdAt: string; updatedAt: string; dueAt: string | null; transferDate: string | null;
+  /** เวลาเริ่มขั้นปัจจุบัน / อายุงานในขั้น (วันทำการ) / เกิน SLA — คำนวณที่ server (optional: ข้อมูล Mock ไม่มี) */
+  stageAt?: string; ageDays?: number; overdue?: boolean;
 }
 export interface Person { id: string; name: string; title: string }
 export interface RefundOptions {

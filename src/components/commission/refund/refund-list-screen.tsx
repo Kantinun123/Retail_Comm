@@ -87,8 +87,9 @@ export function RefundListScreen() {
     fetchRefundList()
       .then((d) => {
         if (cancelled) return;
-        // จำมุมมองล่าสุด: เคยเลือกออฟฟิศไว้ -> พาไปเลย (ปุ่ม "รายการ" ตั้งค่ากลับเป็นรายการก่อนเปลี่ยนหน้า จึงไม่วนกลับ)
-        if (canSwitchView(d.role) && rememberedView() === "office") { router.replace("/app/refund/office"); return; }
+        // จำมุมมองล่าสุด: เคยเลือกกระดาน / ออฟฟิศไว้ -> พาไปเลย (ปุ่ม "รายการ" ตั้งค่ากลับเป็นรายการก่อนเปลี่ยนหน้า จึงไม่วนกลับ)
+        const last = canSwitchView(d.role) ? rememberedView() : "list";
+        if (last !== "list") { router.replace(`/app/refund/${last}`); return; }
         setData(d);
       })
       .catch((e) => !cancelled && setError(e instanceof Error ? e.message : "โหลดไม่สำเร็จ"));
