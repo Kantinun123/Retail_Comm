@@ -46,7 +46,17 @@ const dealerSet = new Map(dealers.map((d) => [d.code, d]));
 const { data: reps, error: rErr } = await sb.from("sale_reps").select("rep_code,name,nickname,dealer_code");
 if (rErr) { console.error("โหลด sale_reps ไม่สำเร็จ:", rErr.message); process.exit(1); }
 const TITLE = /^(นาย|นางสาว|นาง|น\.ส\.|คุณ)\s*/;
-const repClean = (s) => String(s ?? "").replace(TITLE, "").replace(/\d[\d\-\s]{6,}\d/g, "").trim();
+/* ตัดของที่ไม่ใช่ชื่อ: คำนำหน้า, เบอร์โทร, รหัสร้านภาษาอังกฤษหน้าชื่อ (OSR / YHP / BCW-), "+online" ; เว้นวรรครอบวงเล็บ (ชื่อ(เล่น) ติดกัน) */
+const repClean = (s) => String(s ?? "")
+  .replace(TITLE, "")
+  .replace(/^[A-Za-z]{2,4}[\s\-]*(?=[\u0E00-\u0E7F])/, "")
+  .replace(TITLE, "")
+  .replace(/\+?\s*online/gi, "")
+  .replace(/\d[\d\-\s]{6,}\d/g, "")
+  .replace(/\s*\(\s*/g, " (").replace(/\s*\)\s*/g, ") ")
+  .trim();
+/** วรรณยุกต์ที่พิมพ์เกินท้ายคำ (เช่น "อัศนัย่(ต้อม)่") — ใช้เป็นตัวเลือกสำรองตอนจับคู่ ไม่ตัดทิ้งเลยเพราะบางชื่อลงท้ายด้วยวรรณยุกต์จริง */
+const dropTrailingMark = (k) => k.replace(/[\u0E48-\u0E4B]+$/, "");
 const repKey = (s) => String(s ?? "").replace(/[\s.\-()0-9]+/g, "").toLowerCase();
 const repIdx = new Map(); // dealer -> key -> rep_code | "DUP"
 const putRep = (d, key, rep) => {
@@ -68,20 +78,42 @@ const NOT_SURNAME = new Set(["พนักงานขาย", "ฝ่ายข�
 function surnameConflict(rep, n) {
   const sur = repSurname.get(rep);
   if (!sur) return false;
-  const tokens = n.replace(/\(.*?\)/g, " ").split(/\s+/).slice(1).map(repKey).filter((t) => t.length >= 5 && !NOT_SURNAME.has(t));
-  if (!tokens.length) return false;
-  return !tokens.some((t) => t === sur || t.slice(0, 2) === sur.slice(0, 2));
+  const all = n.replace(/\(.*?\)/g, " ").split(/\s+/).slice(1).map((t) => dropTrailingMark(repKey(t))).filter((t) => t.length >= 2 && !NOT_SURNAME.has(t));
+  // มีคำไหนตรงนามสกุล = ไม่ขัด (รองรับชื่อเล่นแทรกกลาง เช่น "ขนิษฐา เปิ้ล เสนา")
+  if (all.some((t) => t === sur || (t.length >= 3 && t.slice(0, 2) === sur.slice(0, 2)))) return false;
+  // ขัดเมื่อมีคำที่ยาวพอจะเป็นนามสกุล (≥5 ตัวอักษร) แต่ไม่ตรง
+  return all.some((t) => t.length >= 5);
 }
-function matchRep(dealer, name) {
+/* คำตัดสินจากคน (rep_sales_aliases) — มาก่อนการจับคู่อัตโนมัติ */
+const { data: aliasRows, error: aErr } = await sb.from("rep_sales_aliases").select("source,dealer_code,salesperson,rep_code,status");
+if (aErr) { console.error("โหลด rep_sales_aliases ไม่สำเร็จ:", aErr.message); process.exit(1); }
+const aliasKey = (src, d, s) => `${src}|${d}|${s}`;
+const aliasDecision = new Map(); // -> rep_code | null (not_staff)
+const aliasRejected = new Map(); // -> Set(rep_code)
+for (const a of aliasRows ?? []) {
+  const k = aliasKey(a.source, a.dealer_code, a.salesperson);
+  if (a.status === "rejected") { const s = aliasRejected.get(k) ?? new Set(); s.add(a.rep_code); aliasRejected.set(k, s); }
+  else aliasDecision.set(k, a.status === "confirmed" ? a.rep_code : null);
+}
+const aliasStat = { confirmed: 0, notStaff: 0, rejected: 0 };
+function matchRep(dealer, name, source) {
+  const k = aliasKey(source, dealer, name);
+  if (aliasDecision.has(k)) { const v = aliasDecision.get(k); v ? aliasStat.confirmed++ : aliasStat.notStaff++; return v; }
+  const v = matchAuto(dealer, name);
+  if (v && aliasRejected.get(k)?.has(v)) { aliasStat.rejected++; return null; }
+  return v;
+}
+function matchAuto(dealer, name) {
   const m = repIdx.get(dealer);
   if (!m || !name || name === NA) return null;
-  const n = repClean(name), noParen = n.replace(/\(.*?\)/g, "").trim();
-  const full = m.get(repKey(n)) ?? m.get(repKey(noParen));
-  if (full && full !== "DUP") return full;
+  const n = repClean(name), noParen = n.replace(/\(.*?\)/g, "").replace(/\s+/g, " ").trim();
+  const look = (k) => { const v = m.get(k) ?? m.get(dropTrailingMark(k)); return v && v !== "DUP" ? v : null; };
+  const full = look(repKey(n)) ?? look(repKey(noParen));
+  if (full) return full;
   const cands = [repKey(n.split(/\s+/)[0]), ...[...n.matchAll(/\(([^)]+)\)/g)].map((x) => repKey(x[1])), repKey(noParen.split(/\s+/)[0])];
   for (const c of cands) {
-    const v = m.get(c);
-    if (v && v !== "DUP" && !surnameConflict(v, n)) return v;
+    const v = look(c);
+    if (v && !surnameConflict(v, n)) return v;
   }
   return null;
 }
@@ -147,7 +179,7 @@ function makeAgg(source) {
     stat.g6[group6 ?? "(ไม่อยู่ใน 6 กลุ่ม)"] = (stat.g6[group6 ?? "(ไม่อยู่ใน 6 กลุ่ม)"] ?? 0) + amount;
     let a = map.get(key);
     if (!a) {
-      a = { row_key: key, source, period, dealer_code: code, source_dealer: dealer, product_group: g, group6, channel, salesperson: s, rep_code: code ? matchRep(code, s) : null, amount: 0, qty: 0, line_count: 0, last_sale_date: null };
+      a = { row_key: key, source, period, dealer_code: code, source_dealer: dealer, product_group: g, group6, channel, salesperson: s, rep_code: code ? matchRep(code, s, source) : null, amount: 0, qty: 0, line_count: 0, last_sale_date: null };
       map.set(key, a);
     }
     a.amount += amount; a.qty += qty; a.line_count++;
@@ -257,6 +289,8 @@ async function syncSource(source, file, reader) {
   const repAmt = rows.filter((r) => r.rep_code).reduce((a, r) => a + r.amount, 0);
   const repSet = new Set(rows.map((r) => r.rep_code).filter(Boolean));
   console.log(`จับคู่พนักงานในระบบ: ${repSet.size} คน | ยอดที่จับคู่ได้ ฿${f0(repAmt)} (${((repAmt / (s.amount || 1)) * 100).toFixed(1)}%)`);
+  console.log(`คำตัดสินจากคน (แถวสรุป): ยืนยัน ${aliasStat.confirmed} | ไม่ใช่พนักงาน ${aliasStat.notStaff} | ปฏิเสธคู่อัตโนมัติ ${aliasStat.rejected}`);
+  aliasStat.confirmed = aliasStat.notStaff = aliasStat.rejected = 0;
 
   // DB
   // อ่านแบบ keyset (id > ล่าสุด) ไม่ใช่ offset — offset ลึก ๆ บนตาราง 200k แถวเคย statement timeout
@@ -273,6 +307,22 @@ async function syncSource(source, file, reader) {
     const c = dbMap.get(r.row_key);
     return !c || Number(c.amount) !== r.amount || Number(c.qty) !== r.qty || c.line_count !== r.line_count || c.last_sale_date !== r.last_sale_date || c.dealer_code !== r.dealer_code || (c.rep_code ?? null) !== r.rep_code || (c.group6 ?? null) !== r.group6 || (c.channel ?? null) !== r.channel;
   });
+  // การผูกพนักงานที่เปลี่ยน (เทียบกับฐานข้อมูล) — ให้ตรวจก่อน apply
+  const repChg = new Map();
+  for (const r of rows) {
+    const c = dbMap.get(r.row_key);
+    if (!c || (c.rep_code ?? null) === r.rep_code) continue;
+    const k = `${r.dealer_code}|${r.salesperson}|${c.rep_code ?? "-"}→${r.rep_code ?? "-"}`;
+    repChg.set(k, (repChg.get(k) ?? 0) + r.amount);
+  }
+  if (repChg.size) {
+    const repName = new Map(reps.map((x) => [x.rep_code, x.name]));
+    console.log(`การผูกพนักงานที่เปลี่ยน ${repChg.size} รายการ (ร้าน | ชื่อในไฟล์ | เดิม → ใหม่ | ยอด):`);
+    for (const [k, v] of [...repChg].sort((a, b) => b[1] - a[1]).slice(0, 60)) {
+      const [d, sp, ch] = k.split("|"); const [o, nw] = ch.split("→");
+      console.log(`  ${d} | ${sp} | ${o === "-" ? "-" : `${o} ${repName.get(o) ?? ""}`} → ${nw === "-" ? "-" : `${nw} ${repName.get(nw) ?? ""}`} | ฿${f0(v)}`);
+    }
+  }
   const keys = new Set(rows.map((r) => r.row_key));
   const toDel = db.filter((x) => !keys.has(x.row_key));
   const dbTotal = db.reduce((a, x) => a + Number(x.amount), 0);

@@ -306,6 +306,8 @@ export function AreaHomeScreen() {
         <TimelineHomeCard />
         <LinkCard href="/app/line-groups" icon="forum" tone="emerald" title="ติดตามกลุ่ม Line ลูกค้า" sub="งาน Roof Service · ลูกค้าที่ยังไม่ลงทะเบียนกลุ่ม" />
 
+        <LinkCard href="/app/rep-matching" icon="link" tone="emerald" title="จับคู่ชื่อพนักงานขาย" sub="ชื่อในยอดขายสินค้า (DI / Odoo) ↔ รายชื่อพนักงาน · ให้พนักงานเห็นยอดของตัวเอง" />
+
         <LinkCard
           href="/app/employee-requests"
           icon="person_add"

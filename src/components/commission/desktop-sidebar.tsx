@@ -55,12 +55,14 @@ export function DesktopSidebar() {
       work.push({ href: "/app/line-groups", icon: "forum", label: "ติดตามกลุ่ม Line", match: under("/app/line-groups") });
       work.push({ href: "/app/leads", icon: "contact_phone", label: "ติดตาม Lead Online", match: under("/app/leads") }); work.push({ href: "/app/timeline", icon: "timeline", label: "Timeline ลูกค้า", match: under("/app/timeline") });
       work.push({ href: "/app/employee-requests", icon: "person_add", label: "แจ้งเพิ่มพนักงานใหม่", match: under("/app/employee-requests") });
+      work.push({ href: "/app/rep-matching", icon: "link", label: "จับคู่ชื่อพนักงานขาย", match: under("/app/rep-matching") });
     }
     if (session.isAdmin) {
       work.push({ href: "/app/sales-overview", icon: "flag", label: "ยอดขายและเป้า", match: under("/app/sales-overview") });
       work.push({ href: "/app/stores", icon: "groups", label: "ร้านค้าและทีมงาน", match: (p) => under("/app/stores")(p) || under("/app/store")(p) });
       work.push({ href: "/app/map", icon: "map", label: "แผนที่ร้าน", match: under("/app/map") });
       work.push({ href: "/app/production", icon: "factory", label: "วางแผนการผลิต", match: under("/app/production") });
+      work.push({ href: "/app/rep-matching", icon: "link", label: "จับคู่ชื่อพนักงานขาย", match: under("/app/rep-matching") });
       work.push({ href: "/app/eval-tracking", icon: "fact_check", label: "ติดตามการตรวจร้าน", match: under("/app/eval-tracking") });
       work.push({ href: "/app/line-groups", icon: "forum", label: "ติดตามกลุ่ม Line", match: under("/app/line-groups") });
       work.push({ href: "/app/leads", icon: "contact_phone", label: "ติดตาม Lead Online", match: under("/app/leads") }); work.push({ href: "/app/timeline", icon: "timeline", label: "Timeline ลูกค้า", match: under("/app/timeline") });
