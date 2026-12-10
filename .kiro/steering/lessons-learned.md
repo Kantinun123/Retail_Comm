@@ -1916,3 +1916,23 @@ console.log(JSON.stringify({ dealer: out.dealer.name, se: out.sales.name, area: 
 - ❌ คัดลอก Mock ที่อ่าน const D ระดับโมดูลแล้วเขียน `D = data` ระหว่าง render -> ESLint `react-hooks/globals` (Cannot reassign variables declared outside of the component)
 - ✅ กำหนดค่าใน callback ของ promise ที่โหลดข้อมูล (`pending.then((d) => { if (d.ok) D = d; })`) ก่อน `setState` -> render ครั้งถัดไปเห็นค่าแล้ว ไม่ผิดกฎ
 - ทดสอบ API ด้วย cookie จาก magic link (ไม่ต้องรู้รหัสผ่าน): ไม่ login 401 / sales+ร้าน 403 / Area เห็นเฉพาะร้านที่ดูแล + เจาะร้านนอกขอบเขต 403 / ยอดรายงานตรงการ์ด 18/18 (3 ร้าน × 3 KPI × 2 ปี)
+
+---
+
+## 🏢 ออฟฟิศคืนเงิน (`/app/refund/office`) — ตัวการ์ตูนเรียลไทม์
+
+- 1 คำขอ = 1 ตัวละครถือแฟ้ม ยืนหน้าโต๊ะตามสถานะ (`SPOT_OF` ใน `refund-office-screen.tsx`) ; poll `/api/refund` ทุก 15 วินาที (ข้ามเมื่อแท็บถูกซ่อน) ; เมื่อสถานะเปลี่ยนตัวละครเดินด้วย CSS transition `left/top` 1.8 วินาที ไม่เพิ่ม dependency (ไม่ใช้ framer-motion) ; ข้อมูลตามสิทธิ์ของ API เดิม ไม่มีตารางใหม่ ; ยกเลิก/ไม่อนุมัติไม่แสดง, ปิดงานแสดง 7 วัน
+- ❌ ESLint `react-hooks/purity`: `Date.now()` ใน `useMemo` ตอน render -> ✅ ใช้เวลาจากรอบโหลดล่าสุด (state `updated`)
+- ทดสอบหน้าจอโดยไม่แตะ DB: `scripts/_office-shots.mjs` ฉีด `window.fetch` ปลอมผ่าน `Page.addScriptToEvaluateOnNewDocument` แล้วเปลี่ยน `window.__phase` ให้สถานะเปลี่ยนในรอบ poll ถัดไป (ผ่านบัญชี test.finance) ; ❌ รอบแรก error "Cannot set properties of undefined" มาจากสคริปต์ทดสอบเอง (ต่อสตริง `fn.toString()` ผิด) ไม่ใช่โค้ดหน้า
+- tool ที่รัน `tsc`/`eslint` ตรง ๆ บางครั้งคืน exit -1 ไม่มี output -> ใช้ `Start-Process node ... -RedirectStandardOutput <ไฟล์> -Wait -PassThru` แล้วอ่านไฟล์
+---
+
+## ⚠️ อ่าน localStorage ใน useState initializer = hydration mismatch (Mock กระดาน 10 ธ.ค. 69)
+- ❌ `useState(() => typeof window !== "undefined" && localStorage.getItem(...))` -> server render เป็นค่าเริ่มต้น แต่ browser render อีกค่า -> Next dev ขึ้น "1 Issue" (hydration error) เมื่อผู้ใช้เคยเลือกมุมมองกระดานไว้
+- ✅ ใช้ `useSyncExternalStore(subscribe, readLocal, () => ค่าเริ่มต้น)` แล้วตอนเปลี่ยนค่า เขียน localStorage + เรียก listeners เอง (เหมือนกฎ sessionStorage ด้านบน)
+- หัวคอลัมน์ flex ที่มีคำอธิบายยาวทำให้ชื่อภาษาไทยตัดบรรทัดกลางคำ -> ชื่อ `shrink-0 whitespace-nowrap` + คำอธิบาย `min-w-0 truncate`
+- (รอบ 2) เพิ่มเส้นทาง Flow ①–⑤ + ป้าย SLA, เส้นตีกลับสีแดงประ, กดตัวละคร = เส้นทางที่ผ่านเป็นสีเขียว + โต๊ะปัจจุบันวงกะพริบ + แผงขั้นตอน/ไทม์ไลน์ (ดึง `/api/refund/[id]` เฉพาะตอนกด) ; ธีม อัตโนมัติ/กลางวัน/เย็น/กลางคืน (`localStorage` ผ่าน `useSyncExternalStore`) ; ป้ายนาฬิกาแดงเมื่อเลย `dueAt` ; พลุ/เหรียญตอนโอนเงิน/ปิดงาน ; กองแฟ้มบนโต๊ะ ; ตัวกรอง งานของฉัน / เกิน SLA / กลุ่มงาน
+- ❌ สคริปต์ทดสอบ: regex `/\/api\/refund\/\d+/` ใน template literal ที่ส่งเข้า `addScriptToEvaluateOnNewDocument` -> `\/` หายกลายเป็น `//` (คอมเมนต์) สคริปต์ฉีดพังเงียบ หน้าโหลดข้อมูลจริงแทน ; ✅ ใช้ `String.includes` แทน regex ในโค้ดที่ฉีด
+- Edge headless ค้างรอบที่ 2 บางครั้ง (exit 13 unsettled await) -> ปิด process ที่ CommandLine มี `edge-shot-office` แล้วรันใหม่
+- (BOQ) Mock `/mock/boq-office` + `/mock/boq-board` ใช้ฉาก/ธีม/ตัวละครเดินจาก `refund-office-screen.tsx` (export `THEMES`, `Courier`, `Decor`, `Stack`, theme store) ; โต๊ะ: พนักงานขาย (need_info/submitted/boq_ok) -> ห้องแบบ (waiting/working/revise) -> ลูกค้า (quoted) -> Win/Loss ; ห้องแบบยังไม่มีภาพตัวละคร (วาด SVG ชั่วคราว) ; คิวแฟ้มของโต๊ะที่มีเส้นทางผ่านด้านล่างให้วางด้านข้าง ไม่งั้นทับป้ายเส้นทาง
+- ภาพตัวละคร: `scripts/build-refund-characters.mjs` (flood fill พื้นขาวจากขอบ + ลบช่องขาวที่ถูกล้อมเฉพาะช่วงขา 25% ล่าง — ถ้าเกณฑ์สูงไป ลายเสื้อขาว/บัตรพนักงานหาย) ; `sharp` ลิงก์ที่ root ของ node_modules หา `@img/colour` ไม่เจอ -> โหลดจาก `node_modules/.pnpm/sharp@*/node_modules/sharp` ด้วย createRequire ; ชื่อไฟล์ การเงิน/บัญชี ของผู้ใช้สลับกับภาพตัวอย่าง -> ผู้ใช้ให้ยึดภาพตัวอย่าง (Finance = ผู้ชายถือเครื่องคิดเลข)

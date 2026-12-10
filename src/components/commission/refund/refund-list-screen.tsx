@@ -146,6 +146,12 @@ export function RefundListScreen() {
         )}
       </header>
       <div className="space-y-3 pb-6">
+        {data && (
+          <Link href="/app/refund/office" className="flex items-center gap-2 rounded-xl bg-white border border-slate-200 px-3 py-2.5 text-[12.5px] font-semibold text-slate-700 hover:-translate-y-0.5 transition-all">
+            <Icon name="apartment" style={{ fontSize: 20 }} /> ดูภาพรวมแบบออฟฟิศ (ตัวการ์ตูนเรียลไทม์)
+            <Icon name="chevron_right" className="ml-auto text-slate-400" style={{ fontSize: 18 }} />
+          </Link>
+        )}
         {data && NOTE[role] && <PushToggle hideWhenOn offNote={NOTE[role]} />}
         {data && !data.enabled && role !== "admin" && (
           <p className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-[12px] text-amber-800">ระบบขอคืนเงินยังไม่เปิดใช้งาน — บัญชีของคุณพร้อมแล้ว เมื่อเปิดใช้งาน งานที่ต้องทำจะแสดงที่หน้านี้</p>
