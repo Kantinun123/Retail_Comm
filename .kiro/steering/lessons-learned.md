@@ -1941,3 +1941,5 @@ console.log(JSON.stringify({ dealer: out.dealer.name, se: out.sales.name, area: 
 - ❌ ผลทดสอบกระพริบ (ตัวกรอง "เฉพาะเกิน SLA" ได้ 0 ครั้งหนึ่ง 4 อีกครั้ง): แก้ไฟล์แล้วรันทดสอบทันที Fast Refresh ของ dev server โหลดหน้าใหม่กลางการทดสอบ state หาย → ✅ รอให้ dev compile เสร็จก่อนรันทดสอบ / รันซ้ำก่อนสรุปว่าบั๊ก
 - ❌ selector ทดสอบ `[role=tab]` ไปเจอปุ่มสลับมุมมอง (ใช้ role=tab เหมือนกัน) → ✅ เจาะจง tablist ด้วย `aria-label`
 - ข้อมูลจริง ณ 10 ธ.ค. 69: `refund_requests` มีแค่ 1 แถว (คำขอทดสอบ) — ยังไม่มีคำขอจริงหลังเปิดใช้ 23 พ.ย.
+- (กระดาน/ออฟฟิศ BOQ หน้าจริง `/app/boq/board`, `/app/boq/office`) ปุ่มสลับมุมมองกลาง `view-switch.tsx` ใช้ร่วมกับคืนเงิน (จำมุมมองใน localStorage `boqView`) ; ซ่อนสำหรับพนักงานขาย ; `boqStageInfo()` ใน `src/lib/server/boq.ts` นับอายุขั้นจาก `BOQ_STAGE_EVENTS` เท่านั้น ; เกิน SLA เฉพาะ waiting/working/revise ตาม `due_at` (need_info หยุด SLA) ; ออฟฟิศแยกเลนตามห้องแบบที่มีงาน (สูงสุด 4) จับภาพ/สีด้วยชื่อเล่นในวงเล็บของ `full_name` (`boq-people.ts`)
+- ❌ ESLint `react-hooks/refs` ใน `board-mobile.tsx` (อ่าน ref ตอน render) → ✅ ใช้ `useId` + `getElementById` / `data-col` ใน event handler

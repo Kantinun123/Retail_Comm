@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { useSession } from "@/lib/commission/session";
 import { DESIGNER_PHASE, baht, dateTh, fetchBoqList, needLabel, slaBadge, type BoqListItem, type BoqRole, type BoqStatus } from "@/lib/commission/boq-store";
 import { BoqHeader, StatusPill, btn, card } from "./boq-shared";
+import { BoqViewSwitch, canSwitchBoqView, rememberedBoqView } from "./boq-view-switch";
 
 type Tab = { key: string; label: string; match: (j: BoqListItem) => boolean };
 
@@ -137,6 +138,7 @@ const VIEW_TABS: Tab[] = [
 
 export function BoqListScreen() {
   const { session, ready } = useSession();
+  const router = useRouter();
   const [data, setData] = useState<{ role: BoqRole; me: string; enabled: boolean; items: BoqListItem[] } | null>(null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState("");
@@ -149,12 +151,18 @@ export function BoqListScreen() {
     if (!ready) return;
     let cancelled = false;
     fetchBoqList()
-      .then((d) => !cancelled && setData(d))
+      .then((d) => {
+        if (cancelled) return;
+        // จำมุมมองล่าสุด: เคยเลือกกระดาน / ออฟฟิศไว้ -> พาไปเลย (ปุ่ม "รายการ" ตั้งค่ากลับก่อนเปลี่ยนหน้า จึงไม่วนกลับ)
+        const last = canSwitchBoqView(d.role) ? rememberedBoqView() : "list";
+        if (last !== "list") { router.replace(`/app/boq/${last}`); return; }
+        setData(d);
+      })
       .catch((e) => !cancelled && setError(e instanceof Error ? e.message : "โหลดไม่สำเร็จ"));
     return () => {
       cancelled = true;
     };
-  }, [ready]);
+  }, [ready, router]);
 
   const role = data?.role ?? "viewer";
   const me = data?.me ?? "";
@@ -189,7 +197,7 @@ export function BoqListScreen() {
 
   return (
     <>
-      <BoqHeader title={title} back={role === "sales" ? "/app/home-staff" : role === "designer" || role === "marketing" ? undefined : "/app/home"} />
+      <BoqHeader title={title} back={role === "sales" ? "/app/home-staff" : role === "designer" || role === "marketing" ? undefined : "/app/home"} right={data && canSwitchBoqView(role) ? <BoqViewSwitch current="list" /> : undefined} />
       <div className="space-y-3 pb-4">
         {(role === "designer" || role === "marketing" || role === "sales") && (
           <PushToggle hideWhenOn offNote={role === "designer" ? "เปิดไว้เพื่อรู้ทันทีเมื่อมีคำขอ BOQ ใหม่ / ถูกขอแก้ไข" : role === "sales" ? "เปิดไว้เพื่อรู้ทันทีเมื่อห้องแบบรับงาน / ส่ง BOQ แล้ว" : "เปิดไว้รับสรุปรายสัปดาห์ และงานที่เกินกำหนด"} />

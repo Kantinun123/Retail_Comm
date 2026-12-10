@@ -2,7 +2,7 @@
 /* ชิ้นส่วน UI ที่ใช้ร่วมกันในหน้า BOQ DECAAR */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Icon } from "../icon";
 import { cn } from "@/lib/utils";
 import { doLogout, useSession } from "@/lib/commission/session";
@@ -154,7 +154,7 @@ export function FileUploader({
 }
 
 /** หัวหน้าจอ BOQ (มีปุ่มกลับ หรือปุ่มออกจากระบบสำหรับห้องแบบ/Marketing) */
-export function BoqHeader({ title, sub, back }: { title: string; sub?: string; back?: string }) {
+export function BoqHeader({ title, sub, back, right }: { title: string; sub?: string; back?: string; right?: ReactNode }) {
   const router = useRouter();
   const { session } = useSession();
   const teamOnly = session?.role === "designer" || session?.role === "marketing";
@@ -172,6 +172,7 @@ export function BoqHeader({ title, sub, back }: { title: string; sub?: string; b
           {sub && <p className="text-[11px] text-slate-500 truncate">{sub}</p>}
         </div>
       </div>
+      {right}
       {teamOnly && !back && (
         <button
           type="button"
