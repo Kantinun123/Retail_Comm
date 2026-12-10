@@ -14,6 +14,7 @@ import { isRefundTeamRole } from "@/lib/commission/types";
 import { baht2, dateTh, fetchRefundList, groupLabel, typeLabel, type RefundListItem, type RefundRole, type RefundStatus } from "@/lib/commission/refund-store";
 import { btn, card } from "../boq/boq-shared";
 import { RefundPill } from "./refund-detail-screen";
+import { canSwitchView, rememberedView, RefundViewSwitch } from "./refund-view-switch";
 
 type Tab = { key: string; label: string; match: (j: RefundListItem) => boolean };
 const st = (...s: RefundStatus[]) => (j: RefundListItem) => s.includes(j.status);
@@ -83,9 +84,16 @@ export function RefundListScreen() {
   useEffect(() => {
     if (!ready) return;
     let cancelled = false;
-    fetchRefundList().then((d) => !cancelled && setData(d)).catch((e) => !cancelled && setError(e instanceof Error ? e.message : "โหลดไม่สำเร็จ"));
+    fetchRefundList()
+      .then((d) => {
+        if (cancelled) return;
+        // จำมุมมองล่าสุด: เคยเลือกออฟฟิศไว้ -> พาไปเลย (ปุ่ม "รายการ" ตั้งค่ากลับเป็นรายการก่อนเปลี่ยนหน้า จึงไม่วนกลับ)
+        if (canSwitchView(d.role) && rememberedView() === "office") { router.replace("/app/refund/office"); return; }
+        setData(d);
+      })
+      .catch((e) => !cancelled && setError(e instanceof Error ? e.message : "โหลดไม่สำเร็จ"));
     return () => { cancelled = true; };
-  }, [ready]);
+  }, [ready, router]);
   const role = data?.role ?? "viewer";
   const me = data?.me ?? "";
   const items = useMemo(() => data?.items ?? [], [data]);
@@ -139,11 +147,14 @@ export function RefundListScreen() {
             <h1 className="font-bold text-[16px] lg:text-[22px] text-[#231313] leading-tight">{role === "sales" ? "คำขอคืนเงินของฉัน" : role === "approver" ? "คำขอคืนเงิน · อนุมัติ" : "คำขอคืนเงิน"}</h1>
           </div>
         </div>
-        {team && (
-          <button type="button" onClick={() => { doLogout(); router.replace("/"); }} className="inline-flex lg:hidden items-center gap-1 text-[12px] font-semibold text-slate-500 bg-white border border-slate-200 px-3 py-1.5 rounded-full shrink-0">
-            <Icon name="logout" style={{ fontSize: 16 }} />ออกจากระบบ
-          </button>
-        )}
+        <div className="flex items-center gap-2 shrink-0">
+          {data && canSwitchView(role) && <RefundViewSwitch current="list" />}
+          {team && (
+            <button type="button" onClick={() => { doLogout(); router.replace("/"); }} className="inline-flex lg:hidden items-center gap-1 text-[12px] font-semibold text-slate-500 bg-white border border-slate-200 px-3 py-1.5 rounded-full shrink-0" aria-label="ออกจากระบบ">
+              <Icon name="logout" style={{ fontSize: 16 }} /><span className="hidden sm:inline">ออกจากระบบ</span>
+            </button>
+          )}
+        </div>
       </header>
       <div className="space-y-3 pb-6">
         {data && NOTE[role] && <PushToggle hideWhenOn offNote={NOTE[role]} />}
