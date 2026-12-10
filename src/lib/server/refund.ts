@@ -3,6 +3,7 @@ import type { AuthContext } from "@/lib/supabase/auth-context";
 import { canAccessDealer } from "@/lib/supabase/auth-context";
 import type { createServiceClient } from "@/lib/supabase/service";
 import { pushToUser } from "@/lib/server/push";
+import { businessDaysBetween } from "@/lib/server/boq";
 type Sb = ReturnType<typeof createServiceClient>;
 
 export const REFUND_BUCKET = "refund-files";
@@ -16,8 +17,33 @@ export const TYPE_LABEL: Record<RefundType, string> = { wht: "คืนภาษ
 export const GROUP_LABEL: Record<JobGroup, string> = { roof: "Roof Installation", metal: "Metal Roof", smart: "Smart Solution" };
 /** อัตราภาษีหัก ณ ที่จ่าย (คงที่) */
 export const WHT_RATE = 3;
-/** SLA (วันทำการ) : Finance นับจากอนุมัติ ; บัญชีนับจาก Finance ผ่าน */
-export const SLA = { finance: 3, accounting: 7 };
+/** SLA (วันทำการ) : Finance นับจากอนุมัติ ; บัญชีนับจาก Finance ผ่าน ; แจ้งลูกค้านับจากบัญชีโอนเงิน (ผู้ใช้กำหนด 10 ธ.ค. 69) */
+export const SLA = { finance: 3, accounting: 7, inform: 2 };
+
+/* ---------- เวลาที่อยู่ในขั้นปัจจุบัน (กระดานงาน / ออฟฟิศ) ---------- */
+/** เหตุการณ์ที่ไม่เปลี่ยนขั้น (ใส่เลขพัสดุ / ได้รับเอกสารตัวจริง) — ไม่ใช้เป็นเวลาเริ่มขั้น */
+export const NON_STAGE_EVENTS = ["parcel", "docs_received"];
+/**
+ * อายุงานในขั้นปัจจุบัน (วันทำการ) + เกิน SLA หรือไม่
+ * - Finance / บัญชี: ใช้ due_at ที่ระบบคำนวณไว้ตอนเข้าขั้น
+ * - รออนุมัติ: SLA 0 วัน = อนุมัติภายในวันที่ส่ง -> ข้ามวันทำการ = เกิน
+ * - รอแจ้งลูกค้า: เกิน SLA.inform วันทำการหลังโอนเงิน
+ * - รอพนักงานขายแก้ (returned / finance_returned): ไม่นับ SLA (ตามกติกาเดิม)
+ */
+export function refundStageInfo(
+  r: { status: string; due_at: string | null; created_at: string },
+  stageAt: string | null,
+  holidays: Set<string>,
+  now = new Date(),
+): { stageAt: string; ageDays: number; overdue: boolean } {
+  const at = stageAt ?? r.created_at;
+  const ageDays = businessDaysBetween(at, now.toISOString(), holidays) ?? 0;
+  let overdue = false;
+  if (r.status === "pending_finance" || r.status === "finance_working" || r.status === "pending_transfer") overdue = !!r.due_at && new Date(r.due_at) < now;
+  else if (r.status === "pending_approval") overdue = ageDays >= 1;
+  else if (r.status === "transferred") overdue = ageDays > SLA.inform;
+  return { stageAt: at, ageDays, overdue };
+}
 
 /** เอกสารที่ต้องแนบตามประเภทคำขอ (ผู้ใช้กำหนด 20-23 พ.ย. 69) */
 export function requiredDocs(type: RefundType, cust: "company" | "person"): DocKind[] {

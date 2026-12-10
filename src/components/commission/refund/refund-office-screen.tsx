@@ -6,7 +6,7 @@
    - ตัวกรอง: งานของฉัน / เกิน SLA / กลุ่มงาน
    - ข้อมูลมาจาก /api/refund เดิม (ขอบเขตตามสิทธิ์) ไม่มีตารางใหม่ */
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Icon } from "../icon";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/lib/commission/session";
@@ -59,6 +59,8 @@ const POLL_MS = 15000;
 const WALK_MS = 1800;
 const MARK: Partial<Record<RefundStatus, string>> = { returned: "!", finance_returned: "!", transferred: "฿", closed: "✓" };
 const NOT_OVERDUE: RefundStatus[] = ["transferred", "closed", "rejected", "cancelled"];
+/** เกิน SLA: ใช้ค่าที่ server คำนวณ (ตามกติกาเดิม วันทำการ) ; ข้อมูล Mock ไม่มีค่านี้ -> ใช้ dueAt */
+const lateOf = (j: RefundListItem, nowMs: number) => j.overdue ?? (!!j.dueAt && nowMs > 0 && !NOT_OVERDUE.includes(j.status) && new Date(j.dueAt).getTime() < nowMs);
 
 /* ---------- ธีมฉาก ---------- */
 export type ThemeKey = "day" | "evening" | "night";
@@ -251,9 +253,10 @@ export function RefundOfficeScreen({ demo }: { demo?: OfficeSource } = {}) {
   const minute = updated?.getMinutes() ?? 0;
   const theme: ThemeKey = pref === "auto" ? autoTheme(hour) : pref;
   const T = THEMES[theme];
-  const isOverdue = (j: RefundListItem) => !!j.dueAt && nowMs > 0 && !NOT_OVERDUE.includes(j.status) && new Date(j.dueAt).getTime() < nowMs;
+  const isOverdue = (j: RefundListItem) => lateOf(j, nowMs);
 
-  const placed = useMemo(() => {
+  // ไม่ใช้ useMemo: React Compiler memo ให้เอง (useMemo เดิมถูกปฏิเสธ preserve-manual-memoization หลังเพิ่ม lateOf)
+  const placed = (() => {
     const role = data?.role, me = data?.me;
     const cutoff = nowMs - CLOSED_DAYS * 86400000;
     const mine = (j: RefundListItem) =>
@@ -268,7 +271,7 @@ export function RefundOfficeScreen({ demo }: { demo?: OfficeSource } = {}) {
       if (j.status === "closed" && new Date(j.updatedAt).getTime() < cutoff) continue;
       if (mineOnly && !mine(j)) continue;
       if (group && j.group !== group) continue;
-      if (overdueOnly && !(!!j.dueAt && nowMs > 0 && !NOT_OVERDUE.includes(j.status) && new Date(j.dueAt).getTime() < nowMs)) continue;
+      if (overdueOnly && !lateOf(j, nowMs)) continue;
       (groups.get(spot) ?? groups.set(spot, []).get(spot)!).push(j);
     }
     for (const [spot, list] of groups) {
@@ -276,11 +279,11 @@ export function RefundOfficeScreen({ demo }: { demo?: OfficeSource } = {}) {
       list.forEach((j, i) => {
         if (i >= MAX_PER_SPOT) { hidden[spot] = (hidden[spot] ?? 0) + 1; return; }
         const col = i % 5, row = Math.floor(i / 5);
-        out.push({ j, spot, x: SPOTS[spot].x + (col - 2) * 4.2, y: SPOTS[spot].y + 20 + row * 9, overdue: !!j.dueAt && nowMs > 0 && !NOT_OVERDUE.includes(j.status) && new Date(j.dueAt).getTime() < nowMs });
+        out.push({ j, spot, x: SPOTS[spot].x + (col - 2) * 4.2, y: SPOTS[spot].y + 20 + row * 9, overdue: lateOf(j, nowMs) });
       });
     }
     return { out, hidden, groups };
-  }, [data, nowMs, mineOnly, overdueOnly, group]);
+  })();
 
   const selected = sel != null ? (data?.items.find((j) => j.id === sel) ?? null) : null;
   const done = new Set(selected ? DONE[selected.status] : []);
