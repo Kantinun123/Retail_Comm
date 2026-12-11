@@ -10,6 +10,7 @@ import { BottomNav } from "@/components/commission/bottom-nav";
 import { useSession } from "@/lib/commission/session";
 import { cn } from "@/lib/utils";
 import { SalesHeader, baht, glass } from "./shared";
+import { QuotePlanHomeCard } from "@/components/commission/quote-plan/quote-plan-card";
 
 type Col = "today" | "week" | "wait" | "done";
 interface Item { id: string; col: Col; type: string; title: string; sub: string; days: number | null; action: string | null; href: string | null; external?: boolean }
@@ -242,6 +243,7 @@ export function SalesWorkScreen() {
               );
             })}
           </div>
+          <div className="mb-3 empty:hidden"><QuotePlanHomeCard /></div>
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <button onClick={() => router.push("/app/home-staff/perf")} className="inline-flex min-w-0 items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-[12px] shadow-sm ring-1 ring-slate-200 transition hover:-translate-y-0.5">
               <Icon name="trending_up" className="text-indigo-600" style={{ fontSize: 17 }} />

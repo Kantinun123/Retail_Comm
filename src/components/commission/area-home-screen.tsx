@@ -19,6 +19,7 @@ import { RefundHomeCard } from "./refund/refund-home-card";
 import { SalesToolsCard } from "./sales-tools-screen";
 import { LeadHomeCard } from "./lead-tracking-screen";
 import { TimelineHomeCard } from "./customer-timeline-screen";
+import { QuotePlanHomeCard } from "./quote-plan/quote-plan-card";
 import { SearchableSelect, type ComboOption } from "./searchable-select";
 import { doLogout, setAreaStaff, setAreaStore, useSession } from "@/lib/commission/session";
 import { fetchStores, type StoreInfo } from "@/lib/commission/employee-store";
@@ -302,6 +303,7 @@ export function AreaHomeScreen() {
           )}
         </div>
 
+        <QuotePlanHomeCard />
         <LeadHomeCard />
         <TimelineHomeCard />
         <LinkCard href="/app/line-groups" icon="forum" tone="emerald" title="ติดตามกลุ่ม Line ลูกค้า" sub="งาน Roof Service · ลูกค้าที่ยังไม่ลงทะเบียนกลุ่ม" />

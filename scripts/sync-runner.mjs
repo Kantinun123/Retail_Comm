@@ -73,6 +73,8 @@ const JOBS = [
   // ที่อยู่ + พิกัดร้าน (SAP) — หมุดที่ Admin ตั้งเองไม่ถูกเขียนทับ
   // วางแผนการผลิต: คำนวณใหม่เมื่อ Rudy เปลี่ยน (zip Speedy วางมือในเครื่อง) — Win/CRM/NEO อัปเดตตาม
   { id: "production-plan", group: "sharepoint", label: "วางแผนการผลิต (Speedy + Rudy + CRM + NEO)", file: F.rudyAll, args: ["--max-old-space-size=8192", "scripts/sync-production-plan.mjs", "--apply"] },
+  // อัปเดตใบเสนอราคา (แจ้งผลิต): ใช้ผลวางแผนการผลิตล่าสุด + export หน้าเว็บ Speedy + win_contract_deposit — ต้องอยู่หลัง production-plan
+  { id: "quote-plan", group: "sharepoint", label: "อัปเดตใบเสนอราคา (แจ้งผลิต)", file: F.rudyAll, args: ["--max-old-space-size=4096", "scripts/sync-quote-plan.mjs", "--apply"] },
   { id: "dealer-location", group: "sharepoint", label: "ที่อยู่ + พิกัดร้าน (SAP)", file: F.channelModel, args: ["scripts/sync-dealer-location.mjs", "--apply", "--file", F.channelModel] },
 ];
 

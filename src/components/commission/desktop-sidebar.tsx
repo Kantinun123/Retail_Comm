@@ -59,6 +59,7 @@ export function DesktopSidebar() {
     // ทางลัดตามบทบาท (เหมือนการ์ดในหน้าหลัก)
     const work: Item[] = [];
     if (session.isArea) {
+      work.push({ href: "/app/quote-plan", icon: "request_quote", label: "อัปเดตใบเสนอราคา (แจ้งผลิต)", match: under("/app/quote-plan") });
       work.push({ href: "/app/sales-overview", icon: "flag", label: "ยอดขายและเป้า", match: under("/app/sales-overview") });
       work.push({ href: "/app/stores", icon: "groups", label: "ร้านที่ดูแลและทีมงาน", match: (p) => under("/app/stores")(p) || under("/app/store")(p) });
       work.push({ href: "/app/map", icon: "map", label: "แผนที่ร้าน", match: under("/app/map") });
@@ -72,12 +73,14 @@ export function DesktopSidebar() {
       work.push({ href: "/app/sales-overview", icon: "flag", label: "ยอดขายและเป้า", match: under("/app/sales-overview") });
       work.push({ href: "/app/stores", icon: "groups", label: "ร้านค้าและทีมงาน", match: (p) => under("/app/stores")(p) || under("/app/store")(p) });
       work.push({ href: "/app/map", icon: "map", label: "แผนที่ร้าน", match: under("/app/map") });
+      work.push({ href: "/app/quote-plan", icon: "request_quote", label: "อัปเดตใบเสนอราคา (แจ้งผลิต)", match: under("/app/quote-plan") });
       work.push({ href: "/app/production", icon: "factory", label: "วางแผนการผลิต", match: under("/app/production") });
       work.push({ href: "/app/rep-matching", icon: "link", label: "จับคู่ชื่อพนักงานขาย", match: under("/app/rep-matching") });
       work.push({ href: "/app/eval-tracking", icon: "fact_check", label: "ติดตามการตรวจร้าน", match: under("/app/eval-tracking") });
       work.push({ href: "/app/line-groups", icon: "forum", label: "ติดตามกลุ่ม Line", match: under("/app/line-groups") });
       work.push({ href: "/app/leads", icon: "contact_phone", label: "ติดตาม Lead Online", match: under("/app/leads") }); work.push({ href: "/app/timeline", icon: "timeline", label: "Timeline ลูกค้า", match: under("/app/timeline") });
     }
+    if (session.isSales) work.push({ href: "/app/quote-plan", icon: "request_quote", label: "อัปเดตใบเสนอราคา (แจ้งผลิต)", match: under("/app/quote-plan") });
     if (session.isSales || isDealer) {
       work.push({ href: "/app/leads", icon: "contact_phone", label: "ติดตาม Lead Online", match: under("/app/leads") });
       work.push({ href: "/app/timeline", icon: "timeline", label: "Timeline ลูกค้า", match: under("/app/timeline") });
