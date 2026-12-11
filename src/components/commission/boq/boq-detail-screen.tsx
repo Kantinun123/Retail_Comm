@@ -60,6 +60,7 @@ function ChangeEditor({ j, mode, onCancel, onDone }: { j: BoqDetail; mode: "revi
       onDone();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "ส่งไม่สำเร็จ");
+    } finally {
       setSaving(false);
     }
   };
@@ -234,9 +235,11 @@ function ActionPanel({ d, onDone }: { d: Loaded; onDone: () => void }) {
     setErr("");
     try {
       await boqAction(j.id, body);
+      // แผงนี้ไม่ถูกสร้างใหม่หลังโหลดข้อมูลรอบใหม่ -> ต้องปลดสถานะกำลังบันทึกเอง ไม่งั้นปุ่มของขั้นถัดไปกดไม่ได้
       onDone();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "ทำรายการไม่สำเร็จ");
+    } finally {
       setSaving(false);
     }
   };
