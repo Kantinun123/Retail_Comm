@@ -5,15 +5,23 @@ import { fileToResizedBlob } from "./image";
 export type RefundType = "wht" | "full" | "partial";
 export type JobGroup = "roof" | "metal" | "smart";
 export type CustType = "company" | "person";
-export type DocKind = "wht_cert" | "company_cert" | "id_card" | "bookbank" | "slip" | "receipt";
+export type DocKind = "wht_cert" | "company_cert" | "id_card" | "bookbank" | "slip" | "receipt" | "handover";
 export type RefundRole = "sales" | "approver" | "finance" | "accounting" | "admin" | "viewer";
 export type RefundStatus = "pending_approval" | "returned" | "finance_returned" | "pending_finance" | "finance_working" | "pending_transfer" | "transferred" | "closed" | "rejected" | "cancelled";
 
 export const REFUND_TYPES: { key: RefundType; label: string; desc: string; icon: string }[] = [
   { key: "wht", label: "คืนภาษีหัก ณ ที่จ่าย", desc: "ลูกค้าชำระเต็มจำนวน แล้วส่งหนังสือรับรองหัก ณ ที่จ่ายมาภายหลัง", icon: "receipt_long" },
-  { key: "full", label: "คืนเต็มจำนวน", desc: "ลูกค้ายกเลิกงานทั้งหมด", icon: "cancel" },
-  { key: "partial", label: "คืนบางส่วน", desc: "ลูกค้ายกเลิกงานบางส่วน / ลดขอบเขตงาน", icon: "content_cut" },
+  { key: "full", label: "คืนเต็มจำนวน", desc: "ลูกค้ายกเลิกงาน หรือโอนเงินผิดบัญชี", icon: "cancel" },
+  { key: "partial", label: "คืนบางส่วน", desc: "การคืนเงินบางส่วนต้องคืนหลังจากส่งมอบงานเรียบร้อยแล้ว", icon: "content_cut" },
 ];
+/** สาเหตุการคืนเงินให้เลือก (ผู้ใช้กำหนด 11 ธ.ค. 69) ; ต้องตรงกับ REFUND_REASONS ใน src/lib/server/refund.ts
+ *  เก็บใน refund_requests.reason เป็นข้อความตัวเลือก หรือ "อื่นๆ: <ข้อความ>" */
+export const REFUND_REASONS: Record<"full" | "partial", string[]> = {
+  full: ["ลูกค้ายกเลิกงานบริการ / ยกเลิก SO / ยกเลิก Project", "ลูกค้าโอนเงินผิดบัญชี / ไม่มี SO / ไม่มี Project"],
+  partial: ["ยกเลิกงานบางส่วน"],
+};
+export const REASON_OTHER_PREFIX = "อื่นๆ: ";
+export const PARTIAL_CANCEL_REASON = "ยกเลิกงานบางส่วน";
 export const JOB_GROUPS: { key: JobGroup; label: string }[] = [
   { key: "roof", label: "Roof Installation" },
   { key: "metal", label: "Metal Roof" },
@@ -26,6 +34,19 @@ export const CUST_TYPES: { key: CustType; label: string }[] = [
 export const WHT_RATE = 3;
 export const BANKS = ["กสิกรไทย", "ไทยพาณิชย์", "กรุงเทพ", "กรุงไทย", "กรุงศรีอยุธยา", "ทหารไทยธนชาต", "ออมสิน", "ธ.ก.ส.", "ยูโอบี", "ซีไอเอ็มบี ไทย", "เกียรตินาคินภัทร", "แลนด์ แอนด์ เฮ้าส์", "อาคารสงเคราะห์", "อื่นๆ"];
 export const CARRIERS = ["ไปรษณีย์ไทย (EMS)", "Kerry Express", "Flash Express", "J&T Express", "แมสเซนเจอร์ภายใน", "อื่นๆ"];
+/** ลิงก์หน้าติดตามพัสดุของขนส่ง (ตรวจ 11 ธ.ค. 69 ด้วยเบราว์เซอร์):
+ *  prefilled = เปิดแล้วเลขพัสดุติดไปในหน้า (Kerry / Flash) ; false = เปิดหน้าติดตามแล้วต้องวางเลขเอง (J&T, ไปรษณีย์ไทยยืนยันไม่ได้)
+ *  ขนส่งอื่น / แมสเซนเจอร์ -> null (แสดงเลข + ปุ่มคัดลอกอย่างเดียว) */
+export function trackingLink(carrier: string | null | undefined, no: string | null | undefined): { url: string; prefilled: boolean } | null {
+  const n = (no ?? "").trim();
+  if (!n) return null;
+  const q = encodeURIComponent(n);
+  if (carrier === "Kerry Express") return { url: `https://th.kex-express.com/th/track/?track=${q}`, prefilled: true };
+  if (carrier === "Flash Express") return { url: `https://www.flashexpress.co.th/fle/tracking?se=${q}`, prefilled: true };
+  if (carrier === "ไปรษณีย์ไทย (EMS)") return { url: `https://track.thailandpost.co.th/?trackNumber=${q}`, prefilled: false };
+  if (carrier === "J&T Express") return { url: "https://www.jtexpress.co.th/service/track", prefilled: false };
+  return null;
+}
 export const DOC_ADDRESS = [
   "คุณบุษบาศ ซื่อสัตย์ (บัญชี LHS) โทร. 065-719-7915",
   "อาคาร 17 ชั้น 2 สำนักงานใหญ่บางซื่อ บริษัท เอสซีจี ลิฟวิ่ง แอนด์ เฮ้าส์ซิ่ง โซลูชั่น จำกัด",
@@ -38,6 +59,7 @@ export const DOC_META: Record<DocKind, { label: string; hint: string }> = {
   bookbank: { label: "สำเนา Book bank", hint: "เซ็นรับรองสำเนาถูกต้อง ชื่อบัญชีตรงกับชื่อลูกค้า" },
   slip: { label: "สลิปโอนเงินที่ลูกค้าชำระ", hint: "หลักฐานการชำระเงินของลูกค้า" },
   receipt: { label: "ใบเสร็จรับเงิน (CSD)", hint: "ใบเสร็จที่ออกให้ลูกค้า" },
+  handover: { label: "ใบส่งมอบงาน", hint: "ใบส่งมอบงานที่ลูกค้าเซ็นรับแล้ว" },
 };
 export function docHint(key: DocKind, type: RefundType | ""): string {
   if (key === "bookbank" && type === "wht") return "เซ็นรับรองสำเนาถูกต้อง ใช้ชื่อเดียวกันที่ระบุในเอกสารหักภาษี ณ ที่จ่าย";
@@ -45,7 +67,8 @@ export function docHint(key: DocKind, type: RefundType | ""): string {
 }
 export function requiredDocs(type: RefundType, cust: CustType): DocKind[] {
   if (type === "wht") return ["wht_cert", "company_cert", "bookbank", "slip", "receipt"];
-  return cust === "company" ? ["company_cert", "bookbank", "slip", "receipt"] : ["id_card", "bookbank", "slip", "receipt"];
+  const base: DocKind[] = cust === "company" ? ["company_cert", "bookbank", "slip", "receipt"] : ["id_card", "bookbank", "slip", "receipt"];
+  return type === "partial" ? [...base, "handover"] : base;
 }
 export const STATUS_META: Record<RefundStatus, { label: string; cls: string }> = {
   pending_approval: { label: "รออนุมัติ", cls: "bg-amber-100 text-amber-800" },

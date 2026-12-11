@@ -9,7 +9,14 @@ type Sb = ReturnType<typeof createServiceClient>;
 export const REFUND_BUCKET = "refund-files";
 export const REFUND_TYPES = ["wht", "full", "partial"] as const;
 export const JOB_GROUPS = ["roof", "metal", "smart"] as const;
-export const DOC_KINDS = ["wht_cert", "company_cert", "id_card", "bookbank", "slip", "receipt"] as const;
+export const DOC_KINDS = ["wht_cert", "company_cert", "id_card", "bookbank", "slip", "receipt", "handover"] as const;
+/** สาเหตุการคืนเงินให้เลือก (ผู้ใช้กำหนด 11 ธ.ค. 69) ; ต้องตรงกับ REFUND_REASONS ใน src/lib/commission/refund-store.ts */
+export const REFUND_REASONS: Record<"full" | "partial", string[]> = {
+  full: ["ลูกค้ายกเลิกงานบริการ / ยกเลิก SO / ยกเลิก Project", "ลูกค้าโอนเงินผิดบัญชี / ไม่มี SO / ไม่มี Project"],
+  partial: ["ยกเลิกงานบางส่วน"],
+};
+const REASON_OTHER_PREFIX = "อื่นๆ: ";
+const PARTIAL_CANCEL_REASON = "ยกเลิกงานบางส่วน";
 export type RefundType = (typeof REFUND_TYPES)[number];
 export type JobGroup = (typeof JOB_GROUPS)[number];
 export type DocKind = (typeof DOC_KINDS)[number];
@@ -48,7 +55,9 @@ export function refundStageInfo(
 /** เอกสารที่ต้องแนบตามประเภทคำขอ (ผู้ใช้กำหนด 20-23 พ.ย. 69) */
 export function requiredDocs(type: RefundType, cust: "company" | "person"): DocKind[] {
   if (type === "wht") return ["wht_cert", "company_cert", "bookbank", "slip", "receipt"];
-  return cust === "company" ? ["company_cert", "bookbank", "slip", "receipt"] : ["id_card", "bookbank", "slip", "receipt"];
+  const base: DocKind[] = cust === "company" ? ["company_cert", "bookbank", "slip", "receipt"] : ["id_card", "bookbank", "slip", "receipt"];
+  // คืนบางส่วนต้องคืนหลังส่งมอบงานแล้ว -> แนบใบส่งมอบงานด้วย (ผู้ใช้กำหนด 11 ธ.ค. 69)
+  return type === "partial" ? [...base, "handover"] : base;
 }
 
 /* ---------- บทบาท ---------- */
@@ -198,9 +207,13 @@ export function validateRefund(b: RefundInput): { ok: true; row: Record<string, 
   if (!(refund > 0)) return { ok: false, error: "กรุณาใส่ยอดขอคืน" };
   if (refund > paid) return { ok: false, error: "ยอดขอคืนเกินยอดที่ลูกค้าชำระ" };
   const cancelDetail = txt(b.cancelDetail, 500);
-  if (type === "partial" && !cancelDetail) return { ok: false, error: "กรุณาระบุส่วนที่ยกเลิก" };
   const reason = txt(b.reason, 1000) || (type === "wht" ? "ลูกค้าชำระเต็มจำนวน แล้วหักภาษี ณ ที่จ่ายภายหลัง" : "");
-  if (!reason) return { ok: false, error: "กรุณาใส่สาเหตุการคืนเงิน" };
+  if (!reason) return { ok: false, error: "กรุณาเลือกสาเหตุการคืนเงิน" };
+  if (type !== "wht") {
+    const other = reason.startsWith(REASON_OTHER_PREFIX) ? reason.slice(REASON_OTHER_PREFIX.length).trim() : null;
+    if (!REFUND_REASONS[type].includes(reason) && !(other && other.length >= 3)) return { ok: false, error: "กรุณาเลือกสาเหตุการคืนเงิน (ถ้าเลือกอื่นๆ ต้องระบุอย่างน้อย 3 ตัวอักษร)" };
+  }
+  if (type === "partial" && reason === PARTIAL_CANCEL_REASON && !cancelDetail) return { ok: false, error: "กรุณาระบุส่วนที่ยกเลิก" };
   const bankName = txt(b.bankName, 80), accNo = String(b.bankAccountNo ?? "").replace(/\D/g, "").slice(0, 20), accName = txt(b.bankAccountName, 200);
   if (!bankName || accNo.length < 6 || !accName) return { ok: false, error: "กรุณากรอกบัญชีรับเงินคืนให้ครบ" };
   return {
@@ -210,7 +223,7 @@ export function validateRefund(b: RefundInput): { ok: true; row: Record<string, 
       receipt_no: txt(b.receiptNo, 60) || null, project_name: txt(b.projectName, 200) || null,
       cust_type: custType, cust_name: custName, cust_tax_id: taxId, cust_branch: custType === "company" ? txt(b.custBranch, 80) || null : null, cust_phone: txt(b.custPhone, 20) || null,
       paid_amount: paid, wht_base: whtBase, wht_rate: type === "wht" ? WHT_RATE : null, refund_amount: refund,
-      cancel_detail: type === "partial" ? cancelDetail : null, reason,
+      cancel_detail: type === "partial" ? cancelDetail || null : null, reason,
       bank_name: bankName, bank_account_no: accNo, bank_account_name: accName, customer_sends_direct: type === "wht" && !!b.customerSendsDirect,
     },
   };
