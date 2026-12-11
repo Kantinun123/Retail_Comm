@@ -75,9 +75,12 @@ function ActionPanel({ d, caps, role, onDone }: { d: RefundDetail; caps: RefundC
     setErr("");
     try {
       await refundAction(d.id, body);
+      // แผงนี้ไม่ถูกสร้างใหม่หลังโหลดข้อมูลรอบใหม่ -> ต้องปลดสถานะกำลังบันทึกเอง ไม่งั้นปุ่มของขั้นถัดไปกดไม่ได้
+      setText("");
       onDone();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "ทำรายการไม่สำเร็จ");
+    } finally {
       setSaving(false);
     }
   };
