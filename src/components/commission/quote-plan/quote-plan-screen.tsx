@@ -598,7 +598,7 @@ function exportExcel(scope: Q[], ans: Record<string, Ans>, layers: Set<string>, 
     .sort((x, y) => th(x.area && person(x.area)).localeCompare(th(y.area && person(y.area)), "th") || th(x.store).localeCompare(th(y.store), "th") || th(x.owner && person(x.owner)).localeCompare(th(y.owner && person(y.owner)), "th") || x.id.localeCompare(y.id));
   const rows = list.flatMap((q) => { const d = demandOf(q, ans[q.id]); return [...q.items].sort((a, b) => b[1] - a[1]).map(([mat, qty]) => ({
     "สถานะข้อมูล": status, Area: q.area ? person(q.area) : "ไม่ระบุ", "ร้าน": q.store ?? "ไม่ระบุร้าน", "พนักงานขาย": q.owner ? person(q.owner) : "ไม่มีผู้รับผิดชอบ", "ใบเสนอราคา": q.id,
-    ...(o.hideCust ? {} : { "ลูกค้า": q.cust }), "ส่วนงาน": partT(q.part), "สถานะ": d.layer === "A" ? "Win + วันส่ง" : d.layer === "B" ? "Win · ระบุเดือน" : d.layer === "C" ? "คาดว่า Win" : "", "เดือนส่งของ": d.month ? thM(d.month) : "",
+    ...(o.hideCust ? {} : { "ลูกค้า": q.cust }), "จังหวัดหน้างาน": q.prov ?? "", "อำเภอหน้างาน": q.dist ?? "", "ส่วนงาน": partT(q.part), "สถานะ": d.layer === "A" ? "Win + วันส่ง" : d.layer === "B" ? "Win · ระบุเดือน" : d.layer === "C" ? "คาดว่า Win" : "", "เดือนส่งของ": d.month ? thM(d.month) : "",
     "ค่ามัดจำ/ค่าเตรียมการ": depText(o.dep[q.id]), "แก้ไขจากรอบ": o.reo[q.id] ? `แจ้งซ้ำ แก้จากรอบ ${thM(o.reo[q.id])}` : "", mat_code: mat, "ชื่อสินค้า": D.prods[mat]?.n ?? "", "หน่วย": D.prods[mat]?.u ?? "", "จำนวน": qty,
   })); });
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), "รายละเอียด");
@@ -729,7 +729,7 @@ function StoreQuoteList({ list, ans, dep, sent, cols = "store", hideCust = false
   const sorted = !lead ? list : [...list].sort((x, y) => (cols === "head" ? th(x.area && person(x.area)).localeCompare(th(y.area && person(y.area)), "th") : 0) || th(x.store).localeCompare(th(y.store), "th") || th(x.owner && person(x.owner)).localeCompare(th(y.owner && person(y.owner)), "th") || x.id.localeCompare(y.id));
   const show = more ? sorted : sorted.slice(0, 12);
   const tiles = list.reduce((s, q) => s + q.tiles, 0);
-  const nCol = 8 + (cols === "head" ? 1 : 0) + (showRep ? 1 : 0) + (hideCust ? -1 : 0);
+  const nCol = 9 + (cols === "head" ? 1 : 0) + (showRep ? 1 : 0) + (hideCust ? -1 : 0);
   const toggle = (id: string) => setOpen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const allOpen = show.length > 0 && show.every((q) => open.has(q.id));
   return (
@@ -739,8 +739,8 @@ function StoreQuoteList({ list, ans, dep, sent, cols = "store", hideCust = false
         <button onClick={() => setOpen(allOpen ? new Set() : new Set(show.map((q) => q.id)))} className="ml-auto text-[11.5px] font-bold text-indigo-600">{allOpen ? "ซ่อนรายการสินค้าทุกใบ" : "แสดงรายการสินค้าทุกใบ"}</button>
       </div>
       <div className="overflow-x-auto">
-        <table className={cn("w-full text-[12px]", cols === "head" ? "min-w-[1000px]" : "min-w-[880px]")}>
-          <thead className="bg-slate-50 text-[11px] text-slate-500"><tr><th className="w-7" />{cols === "head" && <th className="px-2 py-1.5 text-left">Area</th>}{lead && <><th className="px-2 py-1.5 text-left">ร้าน</th>{showRep && <th className="px-2 text-left">พนักงานขาย</th>}</>}<th className="px-2 py-1.5 text-left">ใบเสนอราคา</th>{!hideCust && <th className="px-2 text-left">ลูกค้า</th>}{!lead && <th className="px-2 text-left">ร้าน</th>}<th className="px-2 text-left">สถานะ</th><th className="px-2 text-left">เดือนส่งของ</th><th className="px-2 text-left">ค่ามัดจำ/ค่าเตรียมการ</th><th className="px-3 text-right">แผ่น</th></tr></thead>
+        <table className={cn("w-full text-[12px]", cols === "head" ? "min-w-[1180px]" : "min-w-[1000px]")}>
+          <thead className="bg-slate-50 text-[11px] text-slate-500"><tr><th className="w-7" />{cols === "head" && <th className="px-2 py-1.5 text-left">Area</th>}{lead && <><th className="px-2 py-1.5 text-left">ร้าน</th>{showRep && <th className="px-2 text-left">พนักงานขาย</th>}</>}<th className="px-2 py-1.5 text-left">ใบเสนอราคา</th>{!hideCust && <th className="px-2 text-left">ลูกค้า</th>}<th className="px-2 text-left">จังหวัดหน้างาน</th>{!lead && <th className="px-2 text-left">ร้าน</th>}<th className="px-2 text-left">สถานะ</th><th className="px-2 text-left">เดือนส่งของ</th><th className="px-2 text-left">ค่ามัดจำ/ค่าเตรียมการ</th><th className="px-3 text-right">แผ่น</th></tr></thead>
           <tbody>
             {show.flatMap((q) => {
               const d = demandOf(q, ans[q.id]), isOpen = open.has(q.id);
@@ -750,7 +750,8 @@ function StoreQuoteList({ list, ans, dep, sent, cols = "store", hideCust = false
                   {cols === "head" && <td className="whitespace-nowrap px-2 py-1.5 font-semibold text-slate-800">{q.area ? person(q.area) : "ไม่ระบุ"}</td>}
                   {lead && <><td className={cn("max-w-[220px] truncate px-2 py-1.5 text-slate-800", cols !== "head" && "font-semibold")}>{q.store ?? "ไม่ระบุร้าน"}</td>{showRep && <td className="whitespace-nowrap px-2 text-slate-700">{q.owner ? person(q.owner) : "ไม่มีผู้รับผิดชอบ"}</td>}</>}
                   <td className="whitespace-nowrap px-2 py-1.5 font-mono text-[11px] text-slate-600">{q.id}{reo[q.id] && <span className="ml-1 rounded bg-amber-100 px-1 font-sans text-[9.5px] font-bold text-amber-800">แจ้งซ้ำ · เคยส่งรอบ {thM(reo[q.id])}</span>}</td>
-                  {!hideCust && <td className="px-2 font-semibold text-slate-800">{q.cust}</td>}
+                  {!hideCust && <td className="min-w-[170px] px-2 font-semibold text-slate-800">{q.cust}</td>}
+                  <td className="whitespace-nowrap px-2 text-slate-700">{q.prov ? <>{q.prov}{q.dist && <span className="block text-[10.5px] text-slate-400">{q.dist}</span>}</> : "–"}</td>
                   {!lead && <td className="max-w-[200px] truncate px-2 text-slate-600">{q.store ?? "–"}</td>}
                   <td className="whitespace-nowrap px-2">{d.layer === "A" ? "Win + วันส่ง" : d.layer === "B" ? "Win · ระบุเดือน" : d.layer === "C" ? "คาดว่า Win" : "–"}</td>
                   <td className="whitespace-nowrap px-2">{d.month ? thM(d.month) : "–"}</td>
