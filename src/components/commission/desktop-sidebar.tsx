@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { AREA_HOME, doLogout, useHomeHref, useSession } from "@/lib/commission/session";
 import { isRefundTeamRole } from "@/lib/commission/types";
 import { useSalesV2 } from "@/lib/commission/sales-v2";
+import { WorkNavSub } from "./work-nav";
 
 type Item = { href: string; icon: string; label: string; match?: (p: string) => boolean };
 type Group = { title?: string; items: Item[] };
@@ -129,7 +130,7 @@ export function DesktopSidebar() {
         {groups.map((g, i) => (
           <div key={i} className="space-y-1">
             {g.title && <p className="px-3 pt-1 text-[10.5px] font-bold text-slate-400 uppercase tracking-wide">{g.title}</p>}
-            {g.items.map(link)}
+            {g.items.map((it) => (salesV2 && it.href === "/app/home-staff" ? <div key={it.href}>{link(it)}<WorkNavSub pathname={pathname} /></div> : link(it)))}
           </div>
         ))}
       </nav>

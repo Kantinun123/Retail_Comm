@@ -11,6 +11,7 @@ import { useSession } from "@/lib/commission/session";
 import { cn } from "@/lib/utils";
 import { SalesHeader, baht, glass } from "./shared";
 import { QuotePlanHomeCard } from "@/components/commission/quote-plan/quote-plan-card";
+import { WorkNavChips } from "@/components/commission/work-nav";
 
 type Col = "today" | "week" | "wait" | "done";
 interface Item { id: string; col: Col; type: string; title: string; sub: string; days: number | null; action: string | null; href: string | null; external?: boolean }
@@ -219,6 +220,7 @@ export function SalesWorkScreen() {
   return (
     <>
       <SalesHeader title="ติดตามงาน" />
+      <WorkNavChips />
       <section className="relative mb-3 overflow-hidden rounded-3xl bg-gradient-to-br from-indigo-600 via-violet-600 to-fuchsia-500 p-5 text-white">
         <div className="pointer-events-none absolute -right-12 -top-16 h-56 w-56 rounded-full bg-white/10 blur-2xl" />
         <div className="relative">
@@ -243,7 +245,7 @@ export function SalesWorkScreen() {
               );
             })}
           </div>
-          <div className="mb-3 empty:hidden"><QuotePlanHomeCard /></div>
+          <div className="mb-3 hidden empty:hidden lg:block"><QuotePlanHomeCard /></div>
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <button onClick={() => router.push("/app/home-staff/perf")} className="inline-flex min-w-0 items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-[12px] shadow-sm ring-1 ring-slate-200 transition hover:-translate-y-0.5">
               <Icon name="trending_up" className="text-indigo-600" style={{ fontSize: 17 }} />
