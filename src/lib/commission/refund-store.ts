@@ -34,6 +34,19 @@ export const CUST_TYPES: { key: CustType; label: string }[] = [
 export const WHT_RATE = 3;
 export const BANKS = ["กสิกรไทย", "ไทยพาณิชย์", "กรุงเทพ", "กรุงไทย", "กรุงศรีอยุธยา", "ทหารไทยธนชาต", "ออมสิน", "ธ.ก.ส.", "ยูโอบี", "ซีไอเอ็มบี ไทย", "เกียรตินาคินภัทร", "แลนด์ แอนด์ เฮ้าส์", "อาคารสงเคราะห์", "อื่นๆ"];
 export const CARRIERS = ["ไปรษณีย์ไทย (EMS)", "Kerry Express", "Flash Express", "J&T Express", "แมสเซนเจอร์ภายใน", "อื่นๆ"];
+/** ลิงก์หน้าติดตามพัสดุของขนส่ง (ตรวจ 11 ธ.ค. 69 ด้วยเบราว์เซอร์):
+ *  prefilled = เปิดแล้วเลขพัสดุติดไปในหน้า (Kerry / Flash) ; false = เปิดหน้าติดตามแล้วต้องวางเลขเอง (J&T, ไปรษณีย์ไทยยืนยันไม่ได้)
+ *  ขนส่งอื่น / แมสเซนเจอร์ -> null (แสดงเลข + ปุ่มคัดลอกอย่างเดียว) */
+export function trackingLink(carrier: string | null | undefined, no: string | null | undefined): { url: string; prefilled: boolean } | null {
+  const n = (no ?? "").trim();
+  if (!n) return null;
+  const q = encodeURIComponent(n);
+  if (carrier === "Kerry Express") return { url: `https://th.kex-express.com/th/track/?track=${q}`, prefilled: true };
+  if (carrier === "Flash Express") return { url: `https://www.flashexpress.co.th/fle/tracking?se=${q}`, prefilled: true };
+  if (carrier === "ไปรษณีย์ไทย (EMS)") return { url: `https://track.thailandpost.co.th/?trackNumber=${q}`, prefilled: false };
+  if (carrier === "J&T Express") return { url: "https://www.jtexpress.co.th/service/track", prefilled: false };
+  return null;
+}
 export const DOC_ADDRESS = [
   "คุณบุษบาศ ซื่อสัตย์ (บัญชี LHS) โทร. 065-719-7915",
   "อาคาร 17 ชั้น 2 สำนักงานใหญ่บางซื่อ บริษัท เอสซีจี ลิฟวิ่ง แอนด์ เฮ้าส์ซิ่ง โซลูชั่น จำกัด",

@@ -7,7 +7,7 @@ import { Icon } from "../icon";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/lib/commission/session";
 import {
-  CARRIERS, DOC_ADDRESS, DOC_META, FINANCE_CHECKS, STATUS_META, STEPS, baht2, dateTh, fetchRefund, fmtTaxId, groupLabel, refundAction, refundFileUrl, stepIndex, typeLabel, uploadRefundDoc,
+  CARRIERS, DOC_ADDRESS, DOC_META, FINANCE_CHECKS, STATUS_META, STEPS, baht2, dateTh, fetchRefund, fmtTaxId, groupLabel, refundAction, refundFileUrl, stepIndex, trackingLink, typeLabel, uploadRefundDoc,
   type UploadedDoc,
   type DocKind, type RefundCaps, type RefundDetail, type RefundRole, type RefundStatus,
 } from "@/lib/commission/refund-store";
@@ -27,6 +27,29 @@ function Row({ k, v }: { k: string; v: React.ReactNode }) {
       <span className="text-slate-500 shrink-0">{k}</span>
       <span className="text-slate-800 font-medium text-right min-w-0 break-words [overflow-wrap:anywhere]">{v || "-"}</span>
     </div>
+  );
+}
+/** ปุ่มติดตามพัสดุ + คัดลอกเลข ; ขนส่งที่หน้าติดตามไม่รับเลขจากลิงก์ -> คัดลอกเลขให้ก่อนเปิดหน้า */
+function ParcelTrack({ carrier, no }: { carrier: string | null; no: string | null }) {
+  const [copied, setCopied] = useState(false);
+  if (!no) return null;
+  const link = trackingLink(carrier, no);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(no); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { /* เบราว์เซอร์ไม่อนุญาต: ผู้ใช้เลือกเลขเองได้ */ }
+  };
+  return (
+    <span className="inline-flex items-center gap-1.5 flex-wrap">
+      {link && (
+        <a href={link.url} target="_blank" rel="noopener noreferrer" onClick={() => { if (!link.prefilled) void copy(); }}
+          className="inline-flex items-center gap-1 rounded-full bg-emerald-600 text-white px-2.5 py-1 text-[10.5px] font-bold hover:bg-emerald-700">
+          <Icon name="open_in_new" style={{ fontSize: 13 }} />ติดตามพัสดุ
+        </a>
+      )}
+      <button type="button" onClick={copy} className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-white text-emerald-700 px-2.5 py-1 text-[10.5px] font-bold">
+        <Icon name={copied ? "check" : "content_copy"} style={{ fontSize: 13 }} />{copied ? "คัดลอกแล้ว" : "คัดลอกเลข"}
+      </button>
+      {link && !link.prefilled && <span className="text-[10px] text-slate-500">หน้าขนส่งนี้ต้องวางเลขเอง (กดแล้วคัดลอกให้)</span>}
+    </span>
   );
 }
 function Stepper({ status }: { status: RefundStatus }) {
@@ -144,6 +167,7 @@ function ActionPanel({ d, caps, role, onDone }: { d: RefundDetail; caps: RefundC
       <div key="rcv" className="space-y-2 rounded-xl border border-slate-200 p-3">
         <p className="text-[12px] font-bold text-slate-800">เอกสารตัวจริง · {d.parcel_carrier} {d.parcel_tracking}</p>
         <p className="text-[11px] text-slate-500">ส่งเมื่อ {dateTh(d.parcel_sent_at, true)}{d.customer_sends_direct ? " · ลูกค้าส่งตรง" : ""}</p>
+        <ParcelTrack carrier={d.parcel_carrier} no={d.parcel_tracking} />
         <button type="button" disabled={saving} onClick={() => run({ action: "docs_received" })} className={cn(btn, "w-full bg-slate-900 text-white")}>ได้รับเอกสารตัวจริงแล้ว</button>
       </div>
     );
@@ -338,6 +362,7 @@ export function RefundDetailScreen({ id }: { id: number }) {
               <span className={cn("rounded px-2 py-1 flex items-center gap-1", r.parcel_tracking ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500")}>
                 <Icon name="local_shipping" style={{ fontSize: 14 }} />{r.parcel_tracking ? `${r.parcel_carrier} ${r.parcel_tracking}` : "ยังไม่ส่งเอกสารตัวจริง"}
               </span>
+              {r.parcel_tracking && <span className="col-span-2 order-last"><ParcelTrack carrier={r.parcel_carrier} no={r.parcel_tracking} /></span>}
               <span className={cn("rounded px-2 py-1 flex items-center gap-1", r.docs_received_at ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500")}>
                 <Icon name="inventory" style={{ fontSize: 14 }} />{r.docs_received_at ? `บัญชีได้รับ ${dateTh(r.docs_received_at)}` : "บัญชียังไม่ได้รับ"}
               </span>
