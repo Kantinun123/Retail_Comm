@@ -286,13 +286,14 @@ export function RefundDetailScreen({ id }: { id: number }) {
     return () => { cancelled = true; };
   }, [ready, id, reload]);
   const refresh = useCallback(() => setReload((n) => n + 1), []);
-  const header = (title: string) => (
-    <header className="flex items-center gap-2 py-3 lg:py-5">
+  const header = (title: string, info?: React.ReactNode) => (
+    <header className="flex flex-wrap items-center gap-2 py-3 lg:flex-nowrap lg:gap-4 lg:py-5">
       <Link href="/app/refund" className="w-9 h-9 rounded-full bg-white border border-slate-200 grid place-items-center shrink-0" aria-label="กลับ"><Icon name="arrow_back" style={{ fontSize: 18 }} /></Link>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 lg:flex-none">
         <p className="text-[10px] text-slate-500 leading-tight">ขอคืนเงินลูกค้า กรณีลูกค้าจ่ายเงินตรง SCG</p>
         <h1 className="font-bold text-[16px] lg:text-[22px] text-[#231313] leading-tight truncate">{title}</h1>
       </div>
+      {info && <div className="order-last w-full lg:order-none lg:w-auto lg:flex-1 lg:min-w-0">{info}</div>}
       {d && <Link href={`/app/refund/${id}/memo`} className="shrink-0 inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[11.5px] font-semibold text-slate-700"><Icon name="print" style={{ fontSize: 16 }} />บันทึกขออนุมัติ</Link>}
     </header>
   );
@@ -303,7 +304,17 @@ export function RefundDetailScreen({ id }: { id: number }) {
   const rounds = [...new Set(r.files.map((f) => f.round))].sort((a, b) => b - a);
   return (
     <>
-      {header(r.req_no)}
+      {header(r.req_no, (
+        // ประเภท + สาเหตุไว้บนสุด ให้ทุกคนใน Flow เห็นทันทีว่าคืนเพราะอะไร
+        <div className="rounded-xl border border-red-200 bg-red-50/70 px-3 py-2 flex items-start gap-2">
+          <Icon name={r.refund_type === "wht" ? "receipt_long" : r.refund_type === "full" ? "cancel" : "content_cut"} className="text-[#d32029] shrink-0 mt-0.5" style={{ fontSize: 18 }} />
+          <div className="min-w-0 text-[12px] leading-snug">
+            <p className="font-bold text-[#b0141c]">{typeLabel(r.refund_type)}</p>
+            <p className="text-slate-800"><span className="text-slate-500">สาเหตุ: </span>{r.reason ?? "-"}</p>
+            {r.refund_type === "partial" && r.cancel_detail && <p className="text-slate-800"><span className="text-slate-500">ส่วนที่ยกเลิก: </span>{r.cancel_detail}</p>}
+          </div>
+        </div>
+      ))}
       <div className="flex flex-col gap-3 pb-6 lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-5 lg:items-start">
         <div className="contents lg:flex lg:flex-col lg:gap-4 lg:col-start-1 lg:min-w-0">
           <section className={cn(card, "p-4 space-y-3 order-1 lg:order-none")}>
@@ -352,8 +363,6 @@ export function RefundDetailScreen({ id }: { id: number }) {
               <Row k="เบอร์ลูกค้า" v={r.cust_phone} />
               <Row k="ยอดที่ลูกค้าชำระ" v={baht2(r.paid_amount)} />
               {r.refund_type === "wht" && <Row k="ยอดก่อน VAT × อัตราภาษี" v={`${baht2(r.wht_base)} × ${r.wht_rate}%`} />}
-              {r.refund_type === "partial" && <Row k="ส่วนที่ยกเลิก" v={r.cancel_detail} />}
-              <Row k="สาเหตุ" v={r.reason} />
               <Row k="บัญชีรับเงินคืน" v={<>{r.bank_name} {r.bank_account_no}<br />{r.bank_account_name}</>} />
             </div>
           </section>
