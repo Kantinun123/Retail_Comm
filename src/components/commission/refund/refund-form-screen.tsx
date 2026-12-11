@@ -8,7 +8,7 @@ import { Icon } from "../icon";
 import { cn } from "@/lib/utils";
 import { formatThaiPhone } from "@/lib/th-provinces";
 import {
-  BANKS, CUST_TYPES, DOC_ADDRESS, DOC_META, JOB_GROUPS, REFUND_TYPES, WHT_RATE,
+  BANKS, CUST_TYPES, DOC_ADDRESS, DOC_META, JOB_GROUPS, PARTIAL_CANCEL_REASON, REASON_OTHER_PREFIX, REFUND_REASONS, REFUND_TYPES, WHT_RATE,
   createRefund, docHint, fetchRefund, fetchRefundOptions, fmt2, fmtTaxId, num, refundAction, refundFileUrl, requiredDocs, uploadRefundDoc, baht2,
   type CustType, type DocKind, type JobGroup, type RefundDetail, type RefundOptions, type RefundType, type RequesterForm, type UploadedDoc,
 } from "@/lib/commission/refund-store";
@@ -77,6 +77,8 @@ export function RefundFormScreen({ editId }: { editId?: number }) {
   const [custType, setCustType] = useState<CustType | "">("");
   const [f, setF] = useState({ projectNo: "", soNo: "", receiptNo: "", projectName: "", custName: "", taxId: "", branch: "สำนักงานใหญ่", custPhone: "", paid: "", whtBase: "", refund: "", cancelDetail: "", reason: "", bank: "", accNo: "", accName: "", note: "" });
   const set = (k: keyof typeof f, v: string) => setF((o) => ({ ...o, [k]: v }));
+  // สาเหตุการคืนเงิน (คืนเต็ม / บางส่วน): ข้อความตัวเลือก หรือ "other" (ข้อความที่พิมพ์อยู่ใน f.reason)
+  const [reasonPick, setReasonPick] = useState("");
   const [slots, setSlots] = useState<Partial<Record<DocKind, Slot>>>({});
   const [direct, setDirect] = useState(false);
   const [approverId, setApproverId] = useState("");
@@ -95,13 +97,18 @@ export function RefundFormScreen({ editId }: { editId?: number }) {
         .then(({ item: r }) => {
           if (cancelled) return;
           setOrig(r);
+          // แยกสาเหตุเดิม: ตรงตัวเลือก / "อื่นๆ: ..." / ข้อความแบบเก่า (ก่อนมีตัวเลือก) -> อื่นๆ
+          const old = r.reason ?? "";
+          const pick = r.refund_type === "wht" || !old ? "" : REFUND_REASONS[r.refund_type].includes(old) ? old : "other";
+          const reasonText = r.refund_type === "wht" ? old : pick === "other" ? (old.startsWith(REASON_OTHER_PREFIX) ? old.slice(REASON_OTHER_PREFIX.length) : old) : "";
           setType(r.refund_type); setGroup(r.job_group); setCustType(r.cust_type); setDirect(r.customer_sends_direct);
           if (r.requester_name) setRq({ name: r.requester_name, nickname: r.requester_nickname ?? "", email: r.requester_email ?? "", phone: formatThaiPhone(r.requester_phone ?? ""), unit: r.requester_unit ?? "" });
           setF({
             projectNo: r.project_no, soNo: r.so_no ?? "", receiptNo: r.receipt_no ?? "", projectName: r.project_name ?? "", custName: r.cust_name, taxId: r.cust_tax_id,
             branch: r.cust_branch ?? "สำนักงานใหญ่", custPhone: r.cust_phone ?? "", paid: fmt2(Number(r.paid_amount)), whtBase: r.wht_base != null ? fmt2(Number(r.wht_base)) : "",
-            refund: fmt2(Number(r.refund_amount)), cancelDetail: r.cancel_detail ?? "", reason: r.reason ?? "", bank: r.bank_name, accNo: r.bank_account_no, accName: r.bank_account_name, note: "",
+            refund: fmt2(Number(r.refund_amount)), cancelDetail: r.cancel_detail ?? "", reason: reasonText, bank: r.bank_name, accNo: r.bank_account_no, accName: r.bank_account_name, note: "",
           });
+          setReasonPick(pick);
         })
         .catch((e) => !cancelled && setLoadErr(e instanceof Error ? e.message : "โหลดไม่สำเร็จ"));
     }
@@ -133,7 +140,8 @@ export function RefundFormScreen({ editId }: { editId?: number }) {
     projectNo: !/^(E?RD|BA)[A-Z0-9-]{4,}$/i.test(f.projectNo.trim()), soNo: group === "roof" && !f.soNo.trim(),
     custName: !f.custName.trim(), taxId: f.taxId.replace(/\D/g, "").length !== 13,
     paid: !(num(f.paid) > 0), refund: !(refund > 0) || refund > num(f.paid),
-    cancelDetail: type === "partial" && !f.cancelDetail.trim(), reason: type !== "wht" && !f.reason.trim(),
+    cancelDetail: type === "partial" && reasonPick === PARTIAL_CANCEL_REASON && !f.cancelDetail.trim(),
+    reason: !!type && type !== "wht" && (!reasonPick || (reasonPick === "other" && f.reason.trim().length < 3)),
     bank: !f.bank || f.accNo.replace(/\D/g, "").length < 6 || !f.accName.trim(),
     docs: needDocs.some((k) => !hasDoc(k)),
     approver: needPick && !approverId,
@@ -169,7 +177,9 @@ export function RefundFormScreen({ editId }: { editId?: number }) {
     const data = {
       refundType: type, jobGroup: group, projectNo: f.projectNo, soNo: f.soNo, receiptNo: f.receiptNo, projectName: f.projectName,
       custType: effCust, custName: f.custName, custTaxId: f.taxId, custBranch: f.branch, custPhone: f.custPhone,
-      paidAmount: num(f.paid), whtBase: type === "wht" && f.whtBase ? num(f.whtBase) : null, refundAmount: refund, cancelDetail: f.cancelDetail, reason: f.reason,
+      paidAmount: num(f.paid), whtBase: type === "wht" && f.whtBase ? num(f.whtBase) : null, refundAmount: refund,
+      cancelDetail: type === "partial" ? f.cancelDetail : "",
+      reason: type === "wht" ? f.reason : reasonPick === "other" ? `${REASON_OTHER_PREFIX}${f.reason.trim()}` : reasonPick,
       bankName: f.bank, bankAccountNo: f.accNo, bankAccountName: f.accName, customerSendsDirect: direct, approverId: approverId || undefined,
       requester: central ? rq : undefined,
     };
@@ -229,15 +239,39 @@ export function RefundFormScreen({ editId }: { editId?: number }) {
         </Section>
         )}
 
-        <Section no="2" title="ประเภทการคืนเงิน *" invalid={show(bad.type)} invalidText="กรุณาเลือกประเภทการคืนเงิน">
+        <Section no="2" title="ประเภทการคืนเงิน *" invalid={show(bad.type || bad.reason || bad.cancelDetail)} invalidText={bad.type ? "กรุณาเลือกประเภทการคืนเงิน" : bad.reason ? "กรุณาเลือกสาเหตุการคืนเงิน (อื่นๆ ต้องระบุ)" : "กรุณาระบุส่วนที่ยกเลิก"}>
           <div className="grid gap-2 lg:grid-cols-3">
             {REFUND_TYPES.map((t) => (
-              <button key={t.key} type="button" onClick={() => setType(t.key)} className={cn("flex items-center gap-3 rounded-xl border p-3 text-left transition", type === t.key ? "border-[#d32029] bg-red-50" : "border-slate-200 bg-white")}>
+              <button key={t.key} type="button" onClick={() => { if (t.key !== type) { setType(t.key); setReasonPick(""); } }} className={cn("flex items-center gap-3 rounded-xl border p-3 text-left transition", type === t.key ? "border-[#d32029] bg-red-50" : "border-slate-200 bg-white")}>
                 <span className={cn("w-9 h-9 rounded-xl grid place-items-center shrink-0", type === t.key ? "bg-[#d32029] text-white" : "bg-slate-100 text-slate-500")}><Icon name={t.icon} style={{ fontSize: 20 }} /></span>
                 <span><span className="block text-[13px] font-bold text-slate-800">{t.label}</span><span className="block text-[11px] text-slate-500">{t.desc}</span></span>
               </button>
             ))}
           </div>
+          {(type === "full" || type === "partial") && (
+            <div className="space-y-2 pt-1">
+              <label className={labelCls}>สาเหตุการคืนเงิน *</label>
+              <div className="grid gap-2">
+                {[...REFUND_REASONS[type], "other"].map((opt) => {
+                  const on = reasonPick === opt;
+                  return (
+                    <button key={opt} type="button" onClick={() => setReasonPick(opt)}
+                      className={cn("w-full text-left rounded-xl border px-3 py-2.5 text-[12.5px] flex items-center gap-2 transition", on ? "border-[#d32029] bg-red-50 font-semibold text-slate-900" : "border-slate-200 bg-white text-slate-700", show(bad.reason) && !reasonPick && "border-red-300")}>
+                      <Icon name={on ? "radio_button_checked" : "radio_button_unchecked"} className={on ? "text-[#d32029]" : "text-slate-400"} style={{ fontSize: 18 }} />
+                      {opt === "other" ? "อื่นๆ (โปรดระบุ)" : opt}
+                    </button>
+                  );
+                })}
+              </div>
+              {reasonPick === "other" && (
+                <textarea rows={2} value={f.reason} onChange={(e) => set("reason", e.target.value)} maxLength={900} placeholder="ระบุสาเหตุการคืนเงิน" className={cn(inputCls, show(bad.reason) && badCls)} />
+              )}
+              {type === "partial" && reasonPick === PARTIAL_CANCEL_REASON && (
+                <div><label className={labelCls}>รายการ / ส่วนที่ยกเลิก *</label><input value={f.cancelDetail} onChange={(e) => set("cancelDetail", e.target.value)} maxLength={500} placeholder="เช่น ยกเลิก 1 จาก 4 จุด" className={cn(inputCls, show(bad.cancelDetail) && badCls)} /></div>
+              )}
+              {type === "partial" && <p className="text-[11px] text-amber-700">ต้องแนบใบส่งมอบงานในส่วนเอกสารแนบด้วย</p>}
+            </div>
+          )}
         </Section>
 
         <Section no="3" title="งานที่ขอคืนเงิน" invalid={show(bad.group || bad.projectNo || bad.soNo)} invalidText={bad.group ? "กรุณาเลือกกลุ่มงาน" : "กรุณากรอกเลข Project / SO ให้ถูกต้อง"}>
@@ -274,7 +308,7 @@ export function RefundFormScreen({ editId }: { editId?: number }) {
         )}
 
         {type && effCust && (
-          <Section no="5" title="ยอดเงิน" invalid={show(bad.paid || bad.refund || bad.cancelDetail || bad.reason)} invalidText="กรุณากรอกยอดเงินและสาเหตุให้ครบ">
+          <Section no="5" title="ยอดเงิน" invalid={show(bad.paid || bad.refund)} invalidText="กรุณากรอกยอดเงินให้ครบ">
             <div><label className={labelCls}>ยอดที่ลูกค้าชำระ (รวม VAT) *</label><MoneyInput value={f.paid} onChange={(v) => set("paid", v)} invalid={show(bad.paid)} /></div>
             {type === "wht" && (
               <div className="grid grid-cols-[1fr_auto] gap-2 items-end">
@@ -283,19 +317,18 @@ export function RefundFormScreen({ editId }: { editId?: number }) {
               </div>
             )}
             {type === "partial" && (
-              <>
-                <div><label className={labelCls}>รายการ / ส่วนที่ยกเลิก *</label><input value={f.cancelDetail} onChange={(e) => set("cancelDetail", e.target.value)} maxLength={500} placeholder="เช่น ยกเลิก 1 จาก 4 จุด" className={cn(inputCls, show(bad.cancelDetail) && badCls)} /></div>
-                <div><label className={labelCls}>ยอดขอคืน *</label><MoneyInput value={f.refund} onChange={(v) => set("refund", v)} invalid={show(bad.refund)} /></div>
-              </>
+              <div><label className={labelCls}>ยอดขอคืน *</label><MoneyInput value={f.refund} onChange={(v) => set("refund", v)} invalid={show(bad.refund)} /></div>
             )}
             <div className={cn("rounded-xl border p-3 flex items-center justify-between", show(bad.refund) ? "bg-red-50 border-red-300" : "bg-red-50 border-red-100")}>
               <span className="text-[12px] font-semibold text-slate-700">ยอดขอคืน{type === "wht" ? ` (${WHT_RATE}% ของยอดก่อน VAT)` : type === "full" ? " (เต็มจำนวน)" : ""}</span>
               <span className="text-[18px] font-bold text-[#d32029]">{baht2(refund)}</span>
             </div>
-            <div>
-              <label className={labelCls}>สาเหตุการคืนเงิน {type !== "wht" && "*"}</label>
-              <textarea rows={2} value={f.reason} onChange={(e) => set("reason", e.target.value)} maxLength={1000} placeholder={type === "wht" ? "ลูกค้าชำระเต็มจำนวน แล้วหักภาษี ณ ที่จ่ายภายหลัง" : "เช่น ลูกค้าเปลี่ยนแผน ยังไม่เริ่มงาน"} className={cn(inputCls, show(bad.reason) && badCls)} />
-            </div>
+            {type === "wht" && (
+              <div>
+                <label className={labelCls}>สาเหตุการคืนเงิน</label>
+                <textarea rows={2} value={f.reason} onChange={(e) => set("reason", e.target.value)} maxLength={1000} placeholder="ลูกค้าชำระเต็มจำนวน แล้วหักภาษี ณ ที่จ่ายภายหลัง" className={inputCls} />
+              </div>
+            )}
           </Section>
         )}
 
