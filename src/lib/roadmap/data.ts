@@ -1,5 +1,6 @@
 /* Project Timeline ของแอป (หน้า /app/roadmap) — ค่าคงที่ใช้ร่วม client / server / สคริปต์ seed
-   SEED_ITEMS / SEED_IDEAS = แผนตั้งต้นปี 2027 (11 ธ.ค. 69) ใส่ลง DB ครั้งเดียวด้วย scripts/seed-roadmap.mjs
+   SEED_ITEMS / SEED_IDEAS = แผนตั้งต้นปี 2027 (11 ธ.ค. 69) ใส่ลง DB แล้วด้วย scripts/seed-roadmap.mjs
+   HISTORY_2026 = งานปี 2026 ที่ขึ้นจริงแล้ว ใส่ด้วย scripts/seed-roadmap-2026.mjs
    ไฟล์นี้ต้องไม่ import อะไรจาก "@/" (สคริปต์ node import ตรง) */
 
 export type StreamKey = 1 | 2 | 3 | 4 | 5;
@@ -44,20 +45,48 @@ export const ROLES: { key: RoleKey; label: string; icon: string }[] = [
 export const PILLARS = ["ตัวเลข / ยอดขายและผลประโยชน์", "กระดานติดตามงาน", "เครื่องมือช่วยงาน", "พัฒนา / สุขภาพ / การเรียนรู้"] as const;
 export type Pillar = 1 | 2 | 3 | 4;
 
+/** start / end = วันที่ ISO "YYYY-MM-DD" (รวมวันจบ) */
 export interface Item {
   id: string; title: string; detail?: string; kind: Kind; stream: StreamKey; roles: RoleKey[]; pillar?: Pillar;
-  start: number; end: number; status: Status; progress: number; slips: number; link?: string;
+  start: string; end: string; status: Status; progress: number; slips: number; link?: string;
 }
-export interface Idea { id: string; text: string; from: string; role: RoleKey | "team"; votes: number; month: number; state: "new" | "accepted" | "rejected"; itemId?: string; voted?: boolean }
+export interface Idea { id: string; text: string; from: string; role: RoleKey | "team"; votes: number; createdAt: string; state: "new" | "accepted" | "rejected"; itemId?: string; voted?: boolean }
 export const KINDS = Object.keys(KIND) as Kind[];
 export const STATUSES = STATUS.map((s) => s.key);
 export const ROLE_KEYS = ROLES.map((r) => r.key);
 
 export const TH_MONTH = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
-export const YEAR = 2027;
+/** ปีที่เลือกดูได้ (ค.ศ.) ; ใส่วันที่ได้ในช่วง DATE_MIN – DATE_MAX */
+export const YEARS = [2026, 2027];
+export const DATE_MIN = "2025-01-01";
+export const DATE_MAX = "2028-12-31";
+export const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/* ---------- วันที่ ---------- */
+const p2 = (n: number) => String(n).padStart(2, "0");
+export const isoOf = (y: number, m: number, d: number) => `${y}-${p2(m)}-${p2(d)}`;
+export const daysIn = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+export const monthStart = (y: number, m: number) => isoOf(y, m, 1);
+export const monthEnd = (y: number, m: number) => isoOf(y, m, daysIn(y, m));
+export const ymOf = (iso: string) => ({ y: Number(iso.slice(0, 4)), m: Number(iso.slice(5, 7)), d: Number(iso.slice(8, 10)) });
+/** ตำแหน่งแบบเดือน (ทศนิยม) นับจาก ม.ค. ของปี y0 ; end=true = สิ้นวันนั้น */
+export function monthPos(iso: string, y0: number, end = false): number {
+  const { y, m, d } = ymOf(iso);
+  return (y - y0) * 12 + (m - 1) + (d - (end ? 0 : 1)) / daysIn(y, m);
+}
+/** วันที่แบบไทยสั้น เช่น 3 พ.ย. 69 */
+export const thDate = (iso: string) => { const { y, m, d } = ymOf(iso); return `${d} ${TH_MONTH[m - 1]} ${String(y + 543).slice(2)}`; };
+export const thMonth = (y: number, m: number) => `${TH_MONTH[m - 1]} ${String(y + 543).slice(2)}`;
+export const spanText = (i: Pick<Item, "start" | "end">) => (i.start === i.end ? thDate(i.start) : `${thDate(i.start)} – ${thDate(i.end)}`);
+/** วันนี้ (เวลาไทย) — เรียกใน event / callback เท่านั้น ห้ามเรียกระหว่าง render */
+export const todayIso = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+/** งานทับช่วงวันที่ [a, b] ไหม */
+export const overlaps = (i: Pick<Item, "start" | "end">, a: string, b: string) => i.start <= b && i.end >= a;
 
 let n = 0;
-const it = (p: Omit<Item, "id" | "slips" | "progress" | "status"> & Partial<Pick<Item, "status" | "progress">>): Item => ({ id: `R${String(++n).padStart(3, "0")}`, slips: 0, status: "planned", progress: 0, ...p });
+/** แผน 2027 ระบุเป็นเดือน -> แปลงเป็นวันที่ 1 ของเดือนเริ่ม ถึงวันสุดท้ายของเดือนจบ */
+const it = (p: Omit<Item, "id" | "slips" | "progress" | "status" | "start" | "end"> & { start: number; end: number } & Partial<Pick<Item, "status" | "progress">>): Item =>
+  ({ slips: 0, status: "planned", progress: 0, ...p, id: `R${String(++n).padStart(3, "0")}`, start: monthStart(2027, p.start), end: monthEnd(2027, p.end) });
 
 export const SEED_ITEMS: Item[] = [
   // ม.ค. เปิดใช้จริง + เก็บกวาด
@@ -104,14 +133,40 @@ export const SEED_ITEMS: Item[] = [
   it({ title: "รายงานผลทั้งปีต่อสายงาน + วางแผน 2028", kind: "add", stream: 1, roles: ["admin", "head"], start: 12, end: 12 }),
 ];
 
-export const SEED_IDEAS: Idea[] = [
-  { id: "I001", text: "ให้ร้านเห็นอันดับของตัวเองเทียบร้านในภาคเดียวกัน (ไม่เปิดชื่อร้านอื่น)", from: "ไอเดียตัวอย่าง", role: "area", votes: 0, month: 1, state: "new" },
-  { id: "I002", text: "แจ้งเตือนวันเกิดพนักงานขายให้ Coach", from: "ไอเดียตัวอย่าง", role: "area", votes: 0, month: 1, state: "new" },
-  { id: "I003", text: "สรุปยอดรายสัปดาห์ส่งเข้า LINE กลุ่มร้านอัตโนมัติ", from: "ไอเดียตัวอย่าง", role: "dealer", votes: 0, month: 1, state: "new" },
+export const SEED_IDEAS: Pick<Idea, "text" | "from" | "role">[] = [
+  { text: "ให้ร้านเห็นอันดับของตัวเองเทียบร้านในภาคเดียวกัน (ไม่เปิดชื่อร้านอื่น)", from: "ไอเดียตัวอย่าง", role: "area" },
+  { text: "แจ้งเตือนวันเกิดพนักงานขายให้ Coach", from: "ไอเดียตัวอย่าง", role: "area" },
+  { text: "สรุปยอดรายสัปดาห์ส่งเข้า LINE กลุ่มร้านอัตโนมัติ", from: "ไอเดียตัวอย่าง", role: "dealer" },
 ];
 
-/** ภาพรวม 4 ข้อของร้านค้า / พนักงานขายที่ขึ้นจริงแล้วตั้งแต่ Q4 2026 (ตามสไลด์) */
-export const DONE_2026: Partial<Record<RoleKey, string>> = {
-  dealer: "ข้อ 1 ยอดขายและผลประโยชน์ ขึ้นจริงแล้ว Q4 2026",
-  sales: "ข้อ 1 ยอดขาย ผลประโยชน์ แต้มกิจกรรม ขึ้นจริงแล้ว Q4 2026",
-};
+/** ประวัติปี 2026 (งานที่ขึ้นจริงแล้ว) จากบันทึกโปรเจกต์ (lessons-learned / product-vision) — ใส่ครั้งเดียวด้วย scripts/seed-roadmap-2026.mjs
+    วันที่ที่ไม่มีบันทึกชัดเจนใส่หมายเหตุ "วันที่โดยประมาณ" ไว้ในรายละเอียด */
+type H = Omit<Item, "id" | "slips" | "progress" | "status"> & Partial<Pick<Item, "status" | "progress">>;
+const h = (p: H): Omit<Item, "id"> => ({ slips: 0, status: "live", progress: 100, ...p });
+const APPROX = "วันที่โดยประมาณ";
+export const HISTORY_2026: Omit<Item, "id">[] = [
+  h({ title: "Hub ผลประโยชน์ร้านค้า + พนักงานขาย (ข้อ 1 ยอดขายและผลประโยชน์)", detail: `Back Margin, LHS Discount, Commission, BA Profit Share, ยอดขาย, เป้า · ${APPROX}`, kind: "add", stream: 4, roles: ["dealer", "sales"], pillar: 1, start: "2026-10-01", end: "2026-11-15" }),
+  h({ title: "Sync ข้อมูลอัตโนมัติ (Google Sheet / SharePoint) + ศูนย์ข้อมูล", detail: "Task Scheduler รอบ gsheet รายชั่วโมง + sharepoint 3 รอบ/วัน", kind: "add", stream: 5, roles: ["admin"], start: "2026-11-08", end: "2026-11-10" }),
+  h({ title: "บัญชีจริงร้านค้า / Area / Coach + เปลี่ยนรหัสครั้งแรก", kind: "add", stream: 5, roles: ["dealer", "area", "admin"], start: "2026-11-12", end: "2026-11-12" }),
+  h({ title: "บัญชีพนักงานขาย SE รายคน", detail: "ชื่อผู้ใช้ = รหัสพนักงาน · 61 คนแรก", kind: "add", stream: 5, roles: ["sales"], start: "2026-11-18", end: "2026-11-18" }),
+  h({ title: "BOQ สินค้า DECAAR (ฟอร์ม + Flow ห้องแบบ + ใบเสนอราคา / Win-Loss)", kind: "add", stream: 3, roles: ["sales", "designer", "marketing"], pillar: 3, start: "2026-11-18", end: "2026-11-20" }),
+  h({ title: "ระบบขอคืนเงินลูกค้า (WHT / เต็มจำนวน / บางส่วน)", detail: "SE → ผู้อนุมัติ → Finance → บัญชี · เปิดใช้จริง 23 พ.ย. 69", kind: "add", stream: 2, roles: ["sales", "area", "finance"], pillar: 3, start: "2026-11-20", end: "2026-11-23" }),
+  h({ title: "ข้อสอบ Competency SE (ระบบสอบ + ความคืบหน้า + Top Rank)", detail: "รอเติมข้อที่ขาด แล้วเปิดใช้จริงในแผน 2027", kind: "add", stream: 5, roles: ["sales", "area"], pillar: 4, start: "2026-11-23", end: "2026-11-24", status: "doing", progress: 90 }),
+  h({ title: "ติดตามการตรวจประเมินร้าน: Coach / Area กดไม่ตรวจร้านพร้อมสาเหตุ", kind: "improve", stream: 1, roles: ["area"], pillar: 2, start: "2026-11-24", end: "2026-11-24" }),
+  h({ title: "เครื่องมือช่วยขาย (การ์ดหน้าหลัก จาก Google Sheet)", kind: "add", stream: 3, roles: ["sales", "area", "dealer"], pillar: 3, start: "2026-11-27", end: "2026-11-27" }),
+  h({ title: "ติดตาม Lead Online (CRM)", kind: "add", stream: 2, roles: ["dealer", "sales", "area"], pillar: 2, start: "2026-11-29", end: "2026-11-29" }),
+  h({ title: "น้องเลขา (สรุปงานเช้านี้ + FAQ + ถามผู้ดูแล)", kind: "add", stream: 2, roles: ["dealer", "sales", "area", "admin"], pillar: 3, start: "2026-11-29", end: "2026-11-29" }),
+  h({ title: "Timeline ลูกค้า (Rudy / BA / NEO)", kind: "add", stream: 2, roles: ["dealer", "sales", "area"], pillar: 2, start: "2026-11-29", end: "2026-12-02" }),
+  h({ title: "ดูในฐานะผู้ใช้ (Admin view-as)", kind: "add", stream: 2, roles: ["admin"], start: "2026-12-01", end: "2026-12-01" }),
+  h({ title: "สัดส่วนผู้ประเมิน Cust Sat (HE / SCG Home)", kind: "add", stream: 1, roles: ["dealer", "area"], pillar: 4, start: "2026-12-02", end: "2026-12-02" }),
+  h({ title: "HSE Rewarding H2/2026 (คำนวณ + รอบตรวจสอบ)", detail: "ร้านค้ายังไม่เห็น รอเผยแพร่ในแผน 2027", kind: "add", stream: 4, roles: ["admin", "area"], pillar: 1, start: "2026-12-02", end: "2026-12-03", status: "doing", progress: 80 }),
+  h({ title: "ที่อยู่ + แผนที่ร้าน", kind: "add", stream: 1, roles: ["admin", "head", "area"], pillar: 1, start: "2026-12-03", end: "2026-12-03" }),
+  h({ title: "วางแผนการผลิตจากใบเสนอราคา Speedy (ทดลอง)", kind: "add", stream: 1, roles: ["production", "admin"], pillar: 1, start: "2026-12-05", end: "2026-12-08", status: "doing", progress: 60 }),
+  h({ title: "ยอดขายและเป้า (Admin / หัวหน้า Area / Area / Coach)", kind: "add", stream: 1, roles: ["admin", "head", "area"], pillar: 1, start: "2026-12-08", end: "2026-12-08" }),
+  h({ title: "ห้องคุยงาน BOQ (1 งาน = 1 ห้อง)", kind: "add", stream: 3, roles: ["sales", "designer", "marketing"], pillar: 2, start: "2026-12-09", end: "2026-12-09" }),
+  h({ title: "กระดิ่งแจ้งเตือนในแอป (บันทึกทุก push)", kind: "add", stream: 2, roles: ["dealer", "sales", "area", "admin"], pillar: 2, start: "2026-12-09", end: "2026-12-09" }),
+  h({ title: "กระดาน / ออฟฟิศ ของคืนเงินและ BOQ", kind: "add", stream: 2, roles: ["area", "finance", "designer", "admin"], pillar: 2, start: "2026-12-10", end: "2026-12-11" }),
+  h({ title: "อัปเดตใบเสนอราคา Speedy (ทีมขายแจ้งผลิต)", kind: "add", stream: 1, roles: ["sales", "area", "production"], pillar: 2, start: "2026-12-11", end: "2026-12-11" }),
+  h({ title: "คืนเงิน: สาเหตุแบบเลือก + ใบส่งมอบงาน + ปุ่มติดตามพัสดุ", kind: "improve", stream: 2, roles: ["sales", "finance"], pillar: 3, start: "2026-12-11", end: "2026-12-11" }),
+  h({ title: "Project Timeline (หน้านี้)", kind: "add", stream: 2, roles: ["admin"], start: "2026-12-14", end: "2026-12-14" }),
+];
