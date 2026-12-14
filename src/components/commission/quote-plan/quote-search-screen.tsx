@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
 import * as XLSX from "xlsx";
 import { Icon } from "@/components/commission/icon";
 import { cn } from "@/lib/utils";
-import { CAT_T, colorOf, type Prod, type Q, type QpData } from "@/lib/commission/quote-plan";
+import { CAT_T, colorOf, QP_OPEN_DAYS, QP_QUIET_DAYS, type Prod, type Q, type QpData } from "@/lib/commission/quote-plan";
 
 type JobStatus = "open" | "quiet" | "won";
 const ST: Record<JobStatus, { label: string; cls: string }> = {
@@ -249,6 +249,9 @@ function Search({ data }: { data: QpData }) {
             return <button key={s} onClick={() => set("status", on ? f.status.filter((x) => x !== s) : [...f.status, s])} className={cn("rounded-full px-3 py-1 text-[12px] font-semibold ring-1", on ? ST[s].cls : "bg-white text-slate-400 ring-slate-200 line-through")}>{ST[s].label}</button>;
           })}
         </div>
+        <p className="-mt-1 text-[11px] leading-relaxed text-slate-500">
+          กำลังเสนอ = ใบล่าสุดไม่เกิน {QP_OPEN_DAYS} วัน · เงียบ = {QP_OPEN_DAYS + 1}–{QP_QUIET_DAYS} วัน · Win = มีสัญญาใน Rudy หรือ Opp ใน CRM เป็น Won · ไม่แสดงใบที่ Lost / ยกเลิก / ไม่ขยับเกิน {QP_QUIET_DAYS} วัน
+        </p>
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-[12px] font-bold text-slate-500">สินค้า:</span>
           <Multi label="กลุ่ม" opts={catOpts} value={f.cat} onChange={(v) => setF((o) => ({ ...o, cat: v, fam: [], color: [] }))} />
