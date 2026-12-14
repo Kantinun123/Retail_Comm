@@ -9,7 +9,7 @@
    ============================================================= */
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "./icon";
 import { EvalRequiredCard } from "./eval-required-card";
@@ -62,12 +62,15 @@ export function StoreDetailScreen({ code }: { code: string }) {
   const router = useRouter();
   const homeHref = useHomeHref();
   const caps = getStoreTeamCaps(session);
+  // มาจากการค้นพนักงาน: ?emp=<รหัสพนักงาน> -> เลื่อนไปที่การ์ดคนนั้น + ไฮไลต์ (ถ้าพักงานอยู่ จะแสดงพักงานให้เอง)
+  const focusEmp = useSearchParams().get("emp");
 
   const [store, setStore] = useState<StoreInfo | null>(null);
   const [stores, setStores] = useState<StoreInfo[]>([]);
   const [roster, setRoster] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(true);
   const [showInactive, setShowInactive] = useState(false);
+  const focusedRef = useRef(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   // modal แก้ไขพนักงาน: undefined = ปิด, null = เพิ่มใหม่, Employee = แก้
@@ -119,7 +122,12 @@ export function StoreDetailScreen({ code }: { code: string }) {
   const allMembers = useMemo(() => roster.filter((r) => !r.isSupervisor), [roster]);
   const activeMembers = allMembers.filter((r) => r.isActive);
   const inactiveCount = allMembers.length - activeMembers.length;
-  const members = showInactive ? allMembers : activeMembers;
+  const members = showInactive || allMembers.some((r) => r.repCode === focusEmp && !r.isActive) ? allMembers : activeMembers;
+  useEffect(() => {
+    if (!focusEmp || focusedRef.current || loading) return;
+    const el = document.getElementById(`emp-${focusEmp}`);
+    if (el) { focusedRef.current = true; el.scrollIntoView({ block: "center", behavior: "smooth" }); }
+  }, [focusEmp, loading, roster, members.length]);
 
   if (!ready || !session || blocked) return null;
 
@@ -395,6 +403,7 @@ export function StoreDetailScreen({ code }: { code: string }) {
                 {members.map((e) => (
                   <StaffCard
                     key={e.repCode}
+                    highlight={e.repCode === focusEmp}
                     emp={e}
                     busy={busy === e.repCode}
                     onEdit={caps.canEditEmployee ? () => setEditing(e) : undefined}
@@ -565,11 +574,13 @@ function SupervisorSection({
 function StaffCard({
   emp,
   busy,
+  highlight,
   onEdit,
   onToggle,
 }: {
   emp: Employee;
   busy: boolean;
+  highlight?: boolean;
   onEdit?: () => void;
   onToggle?: () => void;
 }) {
@@ -578,9 +589,11 @@ function StaffCard({
   const tenure = tenureFromStartDate(emp.startDate);
   return (
     <div
+      id={`emp-${emp.repCode}`}
       className={cn(
         "bg-white rounded-2xl border shadow-sm p-3.5 flex gap-3 relative",
-        emp.isActive ? "border-slate-100" : "border-slate-200 opacity-60"
+        emp.isActive ? "border-slate-100" : "border-slate-200 opacity-60",
+        highlight && "ring-2 ring-[#d32029] border-[#d32029]"
       )}
     >
       {onEdit && (

@@ -269,6 +269,35 @@ export async function fetchStoreRoster(dealerCode: string): Promise<Employee[]> 
   return raw.ok && Array.isArray(raw.roster) ? raw.roster.map(mapEmployee) : [];
 }
 
+/** ผลค้นหาพนักงาน (หน้า ร้านค้าและทีมงาน) — admin เท่านั้นที่ได้เบอร์ / Line / อีเมล */
+export interface EmployeeHit {
+  repCode: string;
+  name: string | null;
+  nickname: string | null;
+  position: PositionKey | null;
+  level: LevelKey | null;
+  isActive: boolean;
+  photoUrl: string | null;
+  /** Area / Coach = ดูแลหลายร้าน (ไม่มีร้านสังกัดเดียว) */
+  supervisor: boolean;
+  dealerCode: string | null;
+  storeName: string | null;
+  model: string | null;
+  region: string | null;
+  stores: { code: string; name: string }[];
+  phone?: string | null;
+  lineId?: string | null;
+  email?: string | null;
+}
+export async function searchEmployees(q: string, signal?: AbortSignal): Promise<{ results: EmployeeHit[]; total: number; full: boolean } | null> {
+  try {
+    const res = await fetch(`/api/employees/search?q=${encodeURIComponent(q)}`, { cache: "no-store", signal });
+    const j = (await res.json()) as { ok?: boolean; results?: EmployeeHit[]; total?: number; full?: boolean };
+    return j.ok ? { results: j.results ?? [], total: j.total ?? 0, full: !!j.full } : null;
+  } catch {
+    return null;
+  }
+}
 /** ข้อมูลร้านเดียว */
 export async function fetchStore(dealerCode: string): Promise<StoreInfo | null> {
   const stores = await fetchStores();

@@ -24,6 +24,7 @@ import {
 import { cn } from "@/lib/utils";
 import { modelBadgeClass } from "@/lib/commission/store-models";
 import { StoreCreateModal } from "./store-create-modal";
+import { EmployeeSearchResults } from "./employee-search-results";
 
 const ALL = "__all__";
 
@@ -238,7 +239,7 @@ export function StoresScreen() {
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="ค้นชื่อร้าน / รหัส"
+              placeholder="ค้นชื่อร้าน / รหัสร้าน / ชื่อพนักงาน / รหัสพนักงาน"
               className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-[13px] focus:outline-none focus:border-[#d32029]"
             />
           </div>
@@ -274,6 +275,7 @@ export function StoresScreen() {
           </div>
         </section>
 
+        <EmployeeSearchResults query={query} model={model} region={region} />
         {msg && (
           <p className="text-[12px] font-semibold rounded-lg px-3 py-2 bg-red-50 text-[#a11119] border border-red-200">
             {msg.text}
