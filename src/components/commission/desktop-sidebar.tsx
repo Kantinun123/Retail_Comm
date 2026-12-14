@@ -76,6 +76,7 @@ export function DesktopSidebar() {
       work.push({ href: "/app/map", icon: "map", label: "แผนที่ร้าน", match: under("/app/map") });
       work.push({ href: "/app/quote-plan", icon: "request_quote", label: "อัปเดตใบเสนอราคา (แจ้งผลิต)", match: under("/app/quote-plan") });
       work.push({ href: "/app/production", icon: "factory", label: "วางแผนการผลิต", match: under("/app/production") });
+      work.push({ href: "/app/roadmap", icon: "view_timeline", label: "Project Timeline", match: under("/app/roadmap") });
       work.push({ href: "/app/rep-matching", icon: "link", label: "จับคู่ชื่อพนักงานขาย", match: under("/app/rep-matching") });
       work.push({ href: "/app/eval-tracking", icon: "fact_check", label: "ติดตามการตรวจร้าน", match: under("/app/eval-tracking") });
       work.push({ href: "/app/line-groups", icon: "forum", label: "ติดตามกลุ่ม Line", match: under("/app/line-groups") });
