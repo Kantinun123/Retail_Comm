@@ -13,6 +13,10 @@ export interface Q {
 /** cat = กลุ่ม (tile / ridge / acc) ; fam = รุ่น ; color = สี (ว่าง / "–" ในฐานข้อมูล -> แกะจากชื่อสินค้า ดู colorOf) */
 export interface Prod { n: string; u: string; cat: string; mto: boolean; fam?: string; color?: string }
 export const CAT_T: Record<string, string> = { tile: "กระเบื้อง", ridge: "ครอบ", acc: "อุปกรณ์" };
+/** เกณฑ์สถานะใบที่ยังไม่ปิดขาย (อายุเวอร์ชันล่าสุด) : <= OPEN = กำลังเสนอ, <= QUIET = เงียบ, เกิน = ถือว่าไม่ปิด
+    ใช้ทั้งใน scripts/sync-production-plan.mjs (ตัดสินสถานะ) และหน้าจอ (คำอธิบาย) — แก้ที่นี่ที่เดียว */
+export const QP_OPEN_DAYS = 45;
+export const QP_QUIET_DAYS = 90;
 export const NO_COLOR = "ไม่ระบุสี";
 /** สีของสินค้า: ใช้ค่าในฐานข้อมูลก่อน ; ไม่มี -> แกะจากชื่อ "...สี<ชื่อสี> XS / HB / *P ..."
     ชื่อที่ไม่มีคำว่า "สี" (เช่น "กระเบื้องเพรสทีจ มิสที เกรย์*P") -> ใช้ข้อความหลังชื่อรุ่น */

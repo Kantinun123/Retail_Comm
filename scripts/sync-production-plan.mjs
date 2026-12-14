@@ -13,6 +13,7 @@ import { join } from "node:path";
 import * as XLSX from "xlsx";
 import { createClient } from "@supabase/supabase-js";
 import { streamXlsxRows } from "./lib/xlsx-stream.mjs";
+import { QP_OPEN_DAYS, QP_QUIET_DAYS } from "../src/lib/commission/quote-plan.ts";
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > -1 ? process.argv[i + 1] : d; };
 const BASE = "commission-app/ใบเสนอราคา Speedy/";
@@ -25,7 +26,7 @@ const WEB_DIR = BASE + "Speedy วันที่ ดึงจากหน้า
 const SP = "D:/OneDrive - The Siam Cement Public Company Limited/";
 const TODAY = new Date(arg("--today", new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10)) + "T00:00:00");
 const DAY = 864e5;
-const OPEN_DAYS = 45, QUIET_DAYS = 90, NEED_AFTER_WIN = 11, BIG_QTY = 10000;
+const OPEN_DAYS = QP_OPEN_DAYS, QUIET_DAYS = QP_QUIET_DAYS, NEED_AFTER_WIN = 11, BIG_QTY = 10000;
 
 /* ---------- แตกไฟล์ zip ---------- */
 const dirOf = new Map(); // quotation_number -> โฟลเดอร์ที่แตก zip
