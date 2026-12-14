@@ -74,7 +74,7 @@ export async function loadQuotePlan(sb: Sb, ctx: AuthContext, view: QpView): Pro
     pageAll<{ quote_id: string; paid: boolean; at: string; by_name: string | null }>((f) => sb.from("qp_deposits").select("quote_id, paid, at, by_name").order("quote_id").range(f, f + 999)),
     pageAll<{ month: string; confirmed_at: string; by_name: string | null }>((f) => sb.from("qp_rounds").select("month, confirmed_at, by_name").order("month").range(f, f + 999)),
     pageAll<{ month: string; quote_id: string; answer: Ans | null; reopened_from: string | null }>((f) => sb.from("qp_round_items").select("month, quote_id, answer, reopened_from").order("month").order("quote_id").range(f, f + 999)),
-    pageAll<{ mat: string; name: string | null; unit: string | null; cat: string | null; mto: boolean }>((f) => sb.from("qp_products").select("mat, name, unit, cat, mto").order("mat").range(f, f + 999)),
+    pageAll<{ mat: string; name: string | null; unit: string | null; cat: string | null; mto: boolean; fam: string | null; color: string | null }>((f) => sb.from("qp_products").select("mat, name, unit, cat, mto, fam, color").order("mat").range(f, f + 999)),
   ]);
   const answers: Record<string, Ans> = {}, reopened: Record<string, string> = {};
   for (const r of aRows) if (ids.has(r.quote_id)) { answers[r.quote_id] = toAns(r, modOf.get(r.quote_id)); if (r.reopened_from) reopened[r.quote_id] = r.reopened_from; }
@@ -90,7 +90,7 @@ export async function loadQuotePlan(sb: Sb, ctx: AuthContext, view: QpView): Pro
   });
   const used = new Set(quotes.flatMap((q) => q.items.map(([m]) => m)));
   const prods: Record<string, Prod> = {};
-  for (const p of pRows) if (used.has(p.mat)) prods[p.mat] = { n: p.name ?? p.mat, u: p.unit ?? "", cat: p.cat ?? "", mto: !!p.mto };
+  for (const p of pRows) if (used.has(p.mat)) prods[p.mat] = { n: p.name ?? p.mat, u: p.unit ?? "", cat: p.cat ?? "", mto: !!p.mto, fam: p.fam ?? undefined, color: p.color ?? undefined };
   const reps = [...new Set(quotes.flatMap((q) => [q.owner, q.coach, q.area]).filter(Boolean) as string[])];
   const people: QpData["people"] = {};
   for (let i = 0; i < reps.length; i += 300) {

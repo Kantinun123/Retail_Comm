@@ -27,7 +27,7 @@ export async function buildWorkNav(sb: Sb, ctx: AuthContext): Promise<NavItem[]>
     const c = quotePlanCard(qp);
     const daysLeft = Math.round((Date.parse(c.close) - Date.parse(qp.today)) / 864e5);
     const t: NavTone = !c.todo ? "grey" : daysLeft <= 2 ? "red" : "amber";
-    out.push({ k: "quote", icon: "request_quote", t: "อัปเดตใบเสนอราคา", n: c.todo, tone: t, href: "/app/quote-plan",
+    out.push({ k: "quote", icon: "request_quote", t: "ใบเสนอราคาแจ้งแผนผลิต", n: c.todo, tone: t, href: "/app/quote-plan",
       hint: !c.todo ? "อัปเดตครบแล้ว" : daysLeft >= 0 ? `ปิดรับอีก ${daysLeft} วัน · ส่งทีมผลิต ${thD(c.send)}` : "เปิดรับจนกว่า Admin ยืนยันยอด" });
   }
   // 2) คำขอ BOQ

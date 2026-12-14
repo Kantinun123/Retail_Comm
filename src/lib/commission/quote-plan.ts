@@ -10,7 +10,31 @@ export interface Q {
   owner: string | null; ownerRole: string | null; coach: string | null; area: string | null; cust: string; amount: number | null; tiles: number; status: string | null;
   items: [string, number][]; sol: string | null; pkg: string | null; prov: string | null; dist: string | null; depSys: { at: string | null; amount: number | null } | null;
 }
-export interface Prod { n: string; u: string; cat: string; mto: boolean }
+/** cat = กลุ่ม (tile / ridge / acc) ; fam = รุ่น ; color = สี (ว่าง / "–" ในฐานข้อมูล -> แกะจากชื่อสินค้า ดู colorOf) */
+export interface Prod { n: string; u: string; cat: string; mto: boolean; fam?: string; color?: string }
+export const CAT_T: Record<string, string> = { tile: "กระเบื้อง", ridge: "ครอบ", acc: "อุปกรณ์" };
+export const NO_COLOR = "ไม่ระบุสี";
+/** สีของสินค้า: ใช้ค่าในฐานข้อมูลก่อน ; ไม่มี -> แกะจากชื่อ "...สี<ชื่อสี> XS / HB / *P ..."
+    ชื่อที่ไม่มีคำว่า "สี" (เช่น "กระเบื้องเพรสทีจ มิสที เกรย์*P") -> ใช้ข้อความหลังชื่อรุ่น */
+export function colorOf(p: Pick<Prod, "n" | "color" | "fam"> | undefined): string {
+  if (!p) return NO_COLOR;
+  if (p.color && p.color !== "–" && p.color !== "-") return p.color.trim();
+  const clean = (s: string | undefined) => {
+    const c = s?.replace(/\s+/g, " ").trim();
+    return c && c.length >= 2 && /^[\p{L}\p{M} ]+$/u.test(c) ? c : null;
+  };
+  const m = p.n.match(/สี\s*([^*()\d]+?)(?=\s+(?:XS|HB|TPT|ทน|ลอน|แบบ)\b|\s*\*|\s*\(|\s*\d|$)/);
+  const a = clean(m?.[1]);
+  if (a) return a;
+  const fam = p.fam && p.fam !== "อื่น ๆ" ? p.fam.split(/[ /]/)[0] : null;
+  const at = fam ? p.n.indexOf(fam) : -1;
+  if (at >= 0) {
+    const rest = p.n.slice(at + fam!.length).replace(/^\s*(?:สลิม|Slim|รุ่น)\s*/i, "").split(/\*|\(|\d| XS\b| HB\b/)[0];
+    const b = clean(rest);
+    if (b) return b;
+  }
+  return NO_COLOR;
+}
 export interface Round { month: string; at: string; by: string; ids: string[]; snap: Record<string, Ans>; reo: Record<string, string> }
 export type QpView = "se" | "coach" | "area" | "head" | "admin";
 export interface QpData {

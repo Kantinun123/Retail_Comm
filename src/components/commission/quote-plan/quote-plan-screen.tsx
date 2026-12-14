@@ -3,6 +3,7 @@
    A = Win + มีวันส่งของ (NEO) · B = Win ยังไม่มีวันส่งของ (ทีมขายระบุเดือน) · C = ยังไม่ Win (เลือกใบหลักต่อ Opp + ส่วนงาน แล้วบอกผล)
    ข้อมูล: /api/quote-plan (qp_* ; sync โดย scripts/sync-quote-plan.mjs) ; บันทึกทุกการกดผ่าน POST /api/quote-plan
    Admin ยืนยันยอดสรุปรอบ -> ใบที่นับได้ถูกตัดยอด ไม่ถูกนับซ้ำรอบหน้า ; Excel 2 ชีต (ข้อมูลสรุป / รายละเอียด) */
+import Link from "next/link";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import * as XLSX from "xlsx";
 import { Icon } from "@/components/commission/icon";
@@ -184,7 +185,10 @@ function QuotePlanInner({ data, onReload }: { data: QpData; onReload: () => void
     <div className="min-h-screen bg-[#f6f5f8] pb-16">
       <div className="mx-auto max-w-6xl px-3 pt-4 md:px-5">
         <div className="mb-3">
-          <h1 className="text-[20px] font-bold text-slate-900">{keyRole ? "อัปเดตใบเสนอราคา" : "ติดตามการอัปเดตใบเสนอราคา"}</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-[20px] font-bold text-slate-900">ใบเสนอราคาแจ้งแผนผลิต</h1>
+            <Link href="/app/quote-plan/search" className="ml-auto inline-flex items-center gap-1 rounded-xl bg-white px-3 py-1.5 text-[12.5px] font-bold text-indigo-700 ring-1 ring-indigo-200 hover:ring-indigo-400"><Icon name="manage_search" style={{ fontSize: 17 }} />ค้นหาตามสินค้า (กลุ่ม / รุ่น / สี)</Link>
+          </div>
           <p className="text-[12px] text-slate-500">ใบเสนอราคา Speedy (งานหลังคา) · ส่งทีมวางแผนผลิตทุกวันที่ 11 · ใบที่แจ้งผลิตแล้วจะถูกตัดออก เหลือเฉพาะใบคงค้างให้รอบถัดไป{D.syncedAt ? ` · ข้อมูลใบเสนอราคา ณ ${thDT(new Date(Date.parse(D.syncedAt) + 7 * 3600e3).toISOString().slice(0, 16))}` : ""}</p>
         </div>
         <CycleBanner confirmed={confirmed} pending={pendingAll} ans={ans} />

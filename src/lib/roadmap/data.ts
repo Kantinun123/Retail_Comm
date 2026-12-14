@@ -166,7 +166,7 @@ export const HISTORY_2026: Omit<Item, "id">[] = [
   h({ title: "ห้องคุยงาน BOQ (1 งาน = 1 ห้อง)", kind: "add", stream: 3, roles: ["sales", "designer", "marketing"], pillar: 2, start: "2026-12-09", end: "2026-12-09" }),
   h({ title: "กระดิ่งแจ้งเตือนในแอป (บันทึกทุก push)", kind: "add", stream: 2, roles: ["dealer", "sales", "area", "admin"], pillar: 2, start: "2026-12-09", end: "2026-12-09" }),
   h({ title: "กระดาน / ออฟฟิศ ของคืนเงินและ BOQ", kind: "add", stream: 2, roles: ["area", "finance", "designer", "admin"], pillar: 2, start: "2026-12-10", end: "2026-12-11" }),
-  h({ title: "อัปเดตใบเสนอราคา Speedy (ทีมขายแจ้งผลิต)", kind: "add", stream: 1, roles: ["sales", "area", "production"], pillar: 2, start: "2026-12-11", end: "2026-12-11" }),
+  h({ title: "ใบเสนอราคาแจ้งแผนผลิต (ใบเสนอราคา Speedy · ทีมขายแจ้งผลิต)", kind: "add", stream: 1, roles: ["sales", "area", "production"], pillar: 2, start: "2026-12-11", end: "2026-12-11" }),
   h({ title: "คืนเงิน: สาเหตุแบบเลือก + ใบส่งมอบงาน + ปุ่มติดตามพัสดุ", kind: "improve", stream: 2, roles: ["sales", "finance"], pillar: 3, start: "2026-12-11", end: "2026-12-11" }),
   h({ title: "Project Timeline (หน้านี้)", kind: "add", stream: 2, roles: ["admin"], start: "2026-12-14", end: "2026-12-14" }),
 ];
