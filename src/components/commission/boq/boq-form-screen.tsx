@@ -146,6 +146,8 @@ export function BoqFormScreen() {
   const [tried, setTried] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveErr, setSaveErr] = useState("");
+  const [denied, setDenied] = useState(false);
+  useEffect(() => { fetch("/api/boq?mode=access").then((r) => r.json()).then((j) => setDenied(j.ok && !j.canCreate)).catch(() => {}); }, []);
 
   useEffect(() => {
     if (ready && session && !session.isSales) router.replace("/app/boq");
@@ -248,7 +250,13 @@ export function BoqFormScreen() {
     <>
       <div className="w-full lg:max-w-3xl lg:mx-auto">
       <BoqHeader title="สร้างคำขอ BOQ DECAAR" back="/app/boq" />
-      <div className="space-y-3 pb-6">
+      {denied && (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-[12.5px] text-amber-900">
+          <p className="font-bold">ร้านของคุณยังไม่ได้เปิดสิทธิ์ขอ BOQ DECAAR</p>
+          <p className="mt-1">ตอนนี้เปิดให้เฉพาะร้านที่อยู่ในรายชื่อ Focus · ถ้าต้องการใช้งาน ติดต่อ Area / Coach หรือผู้ดูแลระบบเพื่อขอเปิดสิทธิ์ · คำขอที่เคยส่งแล้วยังดูได้ที่ &quot;BOQ ของฉัน&quot;</p>
+        </div>
+      )}
+      <div className={cn("space-y-3 pb-6", denied && "pointer-events-none opacity-40")}>
         {loadErr && <p className="rounded-xl bg-red-50 border border-red-200 p-3 text-[12px] text-red-700">โหลดรายการสินค้าไม่สำเร็จ: {loadErr}</p>}
 
         <Section no="1-3" title="ผู้บันทึกข้อมูล" hint="ระบบดึงจากบัญชีพนักงานที่เข้าระบบ">

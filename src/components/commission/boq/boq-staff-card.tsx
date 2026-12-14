@@ -18,6 +18,7 @@ function Chip({ n, label, tone }: { n: number; label: string; tone: string }) {
 export function BoqStaffCard() {
   const [items, setItems] = useState<BoqListItem[] | null>(null);
   const [enabled, setEnabled] = useState(false);
+  const [canCreate, setCanCreate] = useState(false);
   const [now] = useState(() => Date.now());
   useEffect(() => {
     let cancelled = false;
@@ -25,6 +26,7 @@ export function BoqStaffCard() {
       .then((d) => {
         if (cancelled) return;
         setEnabled(d.enabled);
+        setCanCreate(!!d.canCreate);
         setItems(d.items);
       })
       .catch(() => {});
@@ -85,11 +87,11 @@ export function BoqStaffCard() {
             ))}
           </div>
         )}
-        <div className="p-3.5">
+        {canCreate && <div className="p-3.5">
           <Link href="/app/boq/new" className="w-full py-2.5 rounded-xl bg-[#d32029] text-white text-[13px] font-bold flex items-center justify-center gap-1.5">
             <Icon name="add_circle" style={{ fontSize: 18 }} /> ขอ BOQ DECAAR ใหม่
           </Link>
-        </div>
+        </div>}
       </div>
     </section>
   );

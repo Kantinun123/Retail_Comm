@@ -136,7 +136,7 @@ export interface BoqRecorder { name: string; email: string | null; dealerCode: s
 export const fetchBoqProducts = () =>
   getJson<{ products: BoqProduct[]; lossReasons: LossReason[]; recorder: BoqRecorder | null }>("/api/boq/products");
 export const fetchBoqList = (dealerCode?: string | null) =>
-  getJson<{ role: BoqRole; me: string; enabled: boolean; items: BoqListItem[] }>(`/api/boq${dealerCode ? `?dealerCode=${encodeURIComponent(dealerCode)}` : ""}`);
+  getJson<{ role: BoqRole; me: string; enabled: boolean; canCreate?: boolean; items: BoqListItem[] }>(`/api/boq${dealerCode ? `?dealerCode=${encodeURIComponent(dealerCode)}` : ""}`);
 export const fetchBoq = (id: number) => getJson<{ role: BoqRole; me: string; caps: BoqCaps; lossReasons: LossReason[]; winReasons: LossReason[]; item: BoqDetail }>(`/api/boq/${id}`);
 export const boqAction = (id: number, body: Record<string, unknown>) =>
   getJson<{ ok: true }>(`/api/boq/${id}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });

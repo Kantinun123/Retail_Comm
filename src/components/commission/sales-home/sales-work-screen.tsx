@@ -15,7 +15,7 @@ import { WorkNavChips } from "@/components/commission/work-nav";
 
 type Col = "today" | "week" | "wait" | "done";
 interface Item { id: string; col: Col; type: string; title: string; sub: string; days: number | null; action: string | null; href: string | null; external?: boolean }
-interface WorkData { ok: boolean; error?: string; today: string; items: Item[]; monthNow: { period: string; product: number; service: number }; flags: { boq: boolean; refund: boolean } }
+interface WorkData { ok: boolean; error?: string; today: string; items: Item[]; monthNow: { period: string; product: number; service: number }; flags: { boq: boolean; boqCreate: boolean; refund: boolean } }
 
 const COLS: { k: Col; t: string; s: string; tone: string }[] = [
   { k: "today", t: "ด่วนวันนี้", s: "เกินกำหนด / ต้องตอบ", tone: "bg-rose-500" },
@@ -214,7 +214,7 @@ export function SalesWorkScreen() {
   const all = d?.ok ? d.items : [];
   const urgent = all.filter((b) => b.col === "today").length;
   const forms = [
-    ...(d?.flags.boq ? [{ i: "design_services", t: "ขอ BOQ DECAAR", s: "ให้ห้องแบบทำ BOQ / 3D", href: "/app/boq/new" }] : []),
+    ...(d?.flags.boqCreate ? [{ i: "design_services", t: "ขอ BOQ DECAAR", s: "ให้ห้องแบบทำ BOQ / 3D", href: "/app/boq/new" }] : []),
     ...(d?.flags.refund ? [{ i: "currency_exchange", t: "ขอคืนเงินลูกค้า", s: "WHT / คืนเต็ม / คืนบางส่วน", href: "/app/refund/new" }] : []),
   ];
   return (

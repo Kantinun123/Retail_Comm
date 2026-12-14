@@ -2,6 +2,7 @@
    - buildWorklist : งานทีละชิ้นสำหรับกระดาน / รายการ (แท็บติดตามงาน)
    - buildPerf     : ยอดรายเดือน (ของฉัน + ของร้าน + เป้าร้าน) สำหรับแท็บผลงานของฉัน
    ขอบเขต = พนักงานคนนี้ (ctx.repCode) และร้านที่สังกัด (ctx.dealerCode) เท่านั้น */
+import { boqCreateAllowed } from "@/lib/server/boq-stores";
 import type { AuthContext } from "@/lib/supabase/auth-context";
 import type { createServiceClient } from "@/lib/supabase/service";
 import { bangkokToday } from "@/lib/server/eval-tracking";
@@ -129,7 +130,7 @@ export async function buildWorklist(sb: Sb, ctx: AuthContext) {
   if (neg.length) items.push({ id: "csat", col: "week", type: "csat", title: `รีวิวเชิงลบของร้าน ${neg.length} รีวิว`, sub: "30 วันล่าสุด · มีหัวข้อได้ต่ำกว่า 7 · ระดับร้าน", days: null, action: "อ่านรีวิว", href: "/app/cust-sat" });
 
   const sum = (rows: { amount: number | string }[] | null) => Math.round((rows ?? []).reduce((a, r) => a + (Number(r.amount) || 0), 0));
-  return { today, items, monthNow: { period, product: sum(myProd.data), service: sum(mySvc.data) }, flags: { boq: boqOn, refund: refundOn } };
+  return { today, items, monthNow: { period, product: sum(myProd.data), service: sum(mySvc.data) }, flags: { boq: boqOn, boqCreate: boqOn && (await boqCreateAllowed(sb, ctx)), refund: refundOn } };
 }
 
 /* ---------- ผลงานของฉัน: ยอดรายเดือน ปีนี้ + ปีก่อน ---------- */

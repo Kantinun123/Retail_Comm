@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { BOQ_STORE_DENIED, boqCreateAllowed } from "@/lib/server/boq-stores";
 import { getAuthContext } from "@/lib/supabase/auth-context";
 import { createServiceClient } from "@/lib/supabase/service";
 import { countsUnread } from "@/lib/server/boq-chat";
@@ -14,6 +15,8 @@ export async function GET(req: Request) {
   if (!ctx) return NextResponse.json({ ok: false, error: "unauthenticated" }, { status: 401 });
   const sb = createServiceClient();
   const role = boqRoleOf(ctx);
+  // ทางลัดเบา ๆ ให้เมนู/ปุ่ม "ขอ BOQ" เช็คว่าร้านเปิดสิทธิ์สร้างคำขอใหม่หรือยัง
+  if (new URL(req.url).searchParams.get("mode") === "access") return NextResponse.json({ ok: true, canCreate: role === "sales" ? await boqCreateAllowed(sb, ctx) : false });
   const dealerFilter = new URL(req.url).searchParams.get("dealerCode");
 
   let q = sb
@@ -80,6 +83,8 @@ export async function GET(req: Request) {
     me: ctx.userId,
     // เปิดให้ทุกคน: ตั้ง BOQ_ENABLED=1 ใน Vercel ; ก่อนเปิด = เห็นเฉพาะบัญชีทดสอบ / admin / ห้องแบบ / Marketing
     enabled: process.env.BOQ_ENABLED === "1" || ctx.isTest || role !== "sales",
+    // สร้างคำขอใหม่ได้ไหม (พนักงานขาย: ร้านต้องถูก Admin เปิดสิทธิ์) — คำขอเดิมยังเห็นเสมอ
+    canCreate: role === "sales" ? await boqCreateAllowed(sb, ctx) : false,
     items: rows.map((x) => {
       const quotes = ((x.boq_quotes as { quote_no: string; amount: number; created_at: string }[] | null) ?? []).sort((a, b) => a.created_at.localeCompare(b.created_at));
       return {
@@ -142,6 +147,7 @@ export async function POST(req: Request) {
   if (!ctx) return NextResponse.json({ ok: false, error: "unauthenticated" }, { status: 401 });
   if (ctx.role !== "sales" || !ctx.repCode || !ctx.dealerCode) return NextResponse.json({ ok: false, error: "เฉพาะพนักงานขายสร้างคำขอได้" }, { status: 403 });
   if (process.env.BOQ_ENABLED !== "1" && !ctx.isTest) return NextResponse.json({ ok: false, error: "ระบบขอ BOQ ยังไม่เปิดใช้งาน" }, { status: 403 });
+  if (!(await boqCreateAllowed(createServiceClient(), ctx))) return NextResponse.json({ ok: false, error: BOQ_STORE_DENIED }, { status: 403 });
   const b = (await req.json().catch(() => null)) as CreateBody | null;
   if (!b) return bad("ข้อมูลไม่ถูกต้อง");
 

@@ -87,7 +87,7 @@ export function DesktopSidebar() {
       work.push({ href: "/app/timeline", icon: "timeline", label: "Timeline ลูกค้า", match: under("/app/timeline") });
     }
     if (session.isSales || session.isAdmin || session.isArea) {
-      work.push({ href: "/app/boq", icon: "architecture", label: session.isSales ? "คำขอ BOQ ของฉัน" : "รายการงาน BOQ", match: (p) => under("/app/boq")(p) && p !== "/app/boq/overview" && p !== "/app/boq/holidays" });
+      work.push({ href: "/app/boq", icon: "architecture", label: session.isSales ? "คำขอ BOQ ของฉัน" : "รายการงาน BOQ", match: (p) => under("/app/boq")(p) && p !== "/app/boq/overview" && p !== "/app/boq/holidays" && p !== "/app/boq/stores" });
       if (!session.isSales) work.push({ href: "/app/boq/overview", icon: "insights", label: "ภาพรวม BOQ", match: (p) => p === "/app/boq/overview" });
       work.push({ href: "/app/refund", icon: "currency_exchange", label: session.isSales ? "ขอคืนเงินลูกค้า" : "คำขอคืนเงิน", match: under("/app/refund") });
       work.push({ href: "/app/tools", icon: "construction", label: "เครื่องมือช่วยขาย", match: under("/app/tools") });
@@ -102,6 +102,7 @@ export function DesktopSidebar() {
           { href: "/app/admin-users", icon: "manage_accounts", label: "บัญชีผู้ใช้", match: under("/app/admin-users") },
           { href: "/app/employee-requests", icon: "person_add", label: "คำขอเพิ่มพนักงาน", match: under("/app/employee-requests") },
           { href: "/app/redemptions", icon: "redeem", label: "อนุมัติแลกของรางวัล", match: under("/app/redemptions") },
+          { href: "/app/boq/stores", icon: "storefront", label: "ร้านที่ขอ BOQ ได้", match: (p) => p === "/app/boq/stores" },
           { href: "/app/boq/holidays", icon: "event_busy", label: "วันหยุด (SLA)", match: (p) => p === "/app/boq/holidays" },
         ],
       });

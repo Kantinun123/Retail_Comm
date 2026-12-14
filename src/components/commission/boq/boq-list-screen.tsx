@@ -139,7 +139,7 @@ const VIEW_TABS: Tab[] = [
 export function BoqListScreen() {
   const { session, ready } = useSession();
   const router = useRouter();
-  const [data, setData] = useState<{ role: BoqRole; me: string; enabled: boolean; items: BoqListItem[] } | null>(null);
+  const [data, setData] = useState<{ role: BoqRole; me: string; enabled: boolean; canCreate?: boolean; items: BoqListItem[] } | null>(null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState("");
   const [q, setQ] = useState("");
@@ -211,9 +211,19 @@ export function BoqListScreen() {
         {data && !data.enabled && (
           <p className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-[12px] text-amber-800">ระบบขอ BOQ DECAAR ยังไม่เปิดใช้งาน</p>
         )}
-        {role === "sales" && data?.enabled && (
+        {role === "sales" && data?.enabled && !data.canCreate && (
+          <p className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-[12px] text-slate-600">ร้านของคุณยังไม่ได้เปิดสิทธิ์ขอ BOQ DECAAR ใหม่ · คำขอที่เคยส่งยังดูและคุยกับห้องแบบได้ตามปกติ · ติดต่อ Area / ผู้ดูแลระบบเพื่อขอเปิดสิทธิ์</p>
+        )}
+        {role === "sales" && data?.enabled && data.canCreate && (
           <Link href="/app/boq/new" className={cn(btn, "w-full lg:w-auto lg:px-6 bg-[#d32029] text-white flex items-center justify-center gap-1.5 py-3")}>
             <Icon name="add_circle" style={{ fontSize: 20 }} /> ขอ BOQ DECAAR ใหม่
+          </Link>
+        )}
+        {role === "admin" && (
+          <Link href="/app/boq/stores" className={cn(card, "flex items-center gap-2 px-3.5 py-2.5 text-[12px] font-semibold text-slate-700")}>
+            <Icon name="storefront" className="text-[#d32029]" style={{ fontSize: 18 }} />
+            <span className="flex-1">ร้านที่ขอ BOQ DECAAR ได้ (เปิด / ปิดรายร้าน)</span>
+            <Icon name="chevron_right" className="text-slate-300" style={{ fontSize: 18 }} />
           </Link>
         )}
         {role === "admin" && (

@@ -41,6 +41,8 @@ export function SalesToolsHub() {
   const router = useRouter();
   const [items, setItems] = useState<SalesTool[] | null>(null);
   const [err, setErr] = useState("");
+  const [boqCan, setBoqCan] = useState(false);
+  useEffect(() => { fetch("/api/boq?mode=access").then((r) => r.json()).then((j) => setBoqCan(!!j.canCreate)).catch(() => {}); }, []);
   const [cat, setCat] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [tq, setTq] = useState("");
@@ -59,7 +61,7 @@ export function SalesToolsHub() {
       <SalesHeader title="เครื่องมือ" />
       <SectionTitle icon="assignment" title="แบบฟอร์ม / คำขอ" />
       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-        {FORMS.map((x) => (
+        {FORMS.filter((x) => x.href !== "/app/boq/new" || boqCan).map((x) => (
           <Link key={x.t} href={x.href} className={cn(glass, "flex items-center gap-3 p-3 transition hover:-translate-y-0.5")}>
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-indigo-50 text-indigo-600"><Icon name={x.i} /></span>
             <div className="min-w-0 flex-1"><p className="text-[13px] font-bold text-slate-800">{x.t}</p><p className="truncate text-[11.5px] text-slate-500">{x.s}</p></div>
