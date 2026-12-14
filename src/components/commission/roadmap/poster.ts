@@ -1,8 +1,9 @@
-/* วาดโปสเตอร์ PNG ธีมเดียวกับสไลด์ (พื้นน้ำเงินเข้ม + น้องเลขา) ด้วย Canvas 2D (ใช้ฟอนต์ Prompt ของแอปได้) */
-import { KIND, STATUS, STREAMS, TH_MONTH, YEAR, type Item, type StreamKey } from "@/lib/roadmap/data";
+/* วาดโปสเตอร์ PNG ธีมเดียวกับสไลด์ (พื้นน้ำเงินเข้ม + น้องเลขา) ด้วย Canvas 2D (ใช้ฟอนต์ Prompt ของแอปได้)
+   แถบงานวางตามวันที่จริง (ทศนิยมของเดือน) ; ตัดบรรทัดภาษาไทยที่ขอบคำด้วย Intl.Segmenter */
+import { KIND, STATUS, STREAMS, monthPos, thMonth, todayIso, type Item, type StreamKey } from "@/lib/roadmap/data";
 
 const W = 1600;
-const BG = "#071a33", PANEL = "#0c2747", LINE = "#1e3a5f", TEXT = "#e2f1ff", MUTED = "#8fb3d9", CYAN = "#5eead4";
+const BG = "#071a33", PANEL = "#0c2747", TEXT = "#e2f1ff", MUTED = "#8fb3d9", CYAN = "#5eead4";
 
 async function setup(h: number) {
   const fam = getComputedStyle(document.body).fontFamily;
@@ -13,7 +14,6 @@ async function setup(h: number) {
   g.scale(2, 2);
   const font = (w: number, px: number) => (g.font = `${w} ${px}px ${fam}`);
   g.fillStyle = BG; g.fillRect(0, 0, W, h);
-  // ลายเส้นวงจรจาง ๆ
   g.strokeStyle = "rgba(94,234,212,0.06)"; g.lineWidth = 1;
   for (let x = 0; x < W; x += 48) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
   for (let y = 0; y < h; y += 48) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
@@ -22,21 +22,18 @@ async function setup(h: number) {
 function loadImg(src: string) {
   return new Promise<HTMLImageElement | null>((r) => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; });
 }
-function rr(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  g.beginPath(); g.roundRect(x, y, w, h, r);
-}
+function rr(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) { g.beginPath(); g.roundRect(x, y, w, h, r); }
 function fit(g: CanvasRenderingContext2D, s: string, max: number) {
   if (g.measureText(s).width <= max) return s;
   let t = s;
   while (t.length > 1 && g.measureText(t + "…").width > max) t = t.slice(0, -1);
   return t + "…";
 }
-/** แบ่ง 2 บรรทัดที่ขอบคำ (ตัดคำไทยด้วย Intl.Segmenter) ; บรรทัดที่ 2 ย่อด้วย … */
+/** แบ่ง 2 บรรทัดที่ขอบคำ ; บรรทัดที่ 2 ย่อด้วย … */
 function wrap2(g: CanvasRenderingContext2D, s: string, max: number): [string, string] {
   if (g.measureText(s).width <= max) return [s, ""];
   const words = [...new Intl.Segmenter("th", { granularity: "word" }).segment(s)].map((x) => x.segment);
-  let a = "";
-  let k = 0;
+  let a = "", k = 0;
   for (; k < words.length && g.measureText(a + words[k]).width <= max; k++) a += words[k];
   if (!a) return [fit(g, s, max), ""];
   return [a, fit(g, words.slice(k).join("").trimStart(), max)];
@@ -56,33 +53,45 @@ function download(c: HTMLCanvasElement, name: string) {
   a.href = c.toDataURL("image/png"); a.download = name; a.click();
 }
 
-/** Timeline แบบ Gantt ตามสายงาน ; range = เดือนเริ่ม-จบ (1-12) */
-export async function posterTimeline(items: Item[], range: [number, number], label: string) {
-  const [m0, m1] = range;
-  const months = m1 - m0 + 1;
-  const list = items.filter((i) => i.status !== "paused" && i.end >= m0 && i.start <= m1);
-  // จัดแถวต่อสายงาน ไม่ให้แถบทับกัน
+/** Timeline แบบ Gantt ตามสายงาน ; ช่วง = เดือนแรก (y0,m0) ถึงเดือนสุดท้าย (y1,m1) */
+export async function posterTimeline(items: Item[], from: { y: number; m: number }, to: { y: number; m: number }, label: string) {
+  const y0 = from.y;
+  const p0 = (from.y - y0) * 12 + from.m - 1, p1 = (to.y - y0) * 12 + to.m; // [p0, p1)
+  const months = p1 - p0;
+  const list = items.filter((i) => i.status !== "paused" && monthPos(i.end, y0, true) > p0 && monthPos(i.start, y0) < p1);
+  const RH = 66, LW = 250, TOP = 200, gx = LW + 60, gw = W - gx - 40, cw = gw / months, MINW = 110;
+  // ตำแหน่งบนรูป (งานสั้นขยายเป็น MINW) แล้วจัดแถวตามตำแหน่งนี้ ไม่ให้ทับกัน
+  const geo = new Map<string, { x: number; w: number }>();
+  for (const i of list) {
+    const a = Math.max(monthPos(i.start, y0), p0) - p0, b = Math.min(monthPos(i.end, y0, true), p1) - p0;
+    let x = gx + a * cw, w = Math.max(MINW, (b - a) * cw);
+    if (x + w > gx + gw) x = Math.max(gx, gx + gw - w);
+    geo.set(i.id, { x, w });
+  }
   const lanes = ([1, 2, 3, 4, 5] as StreamKey[]).map((s) => {
-    const rows: Item[][] = [];
-    for (const i of list.filter((x) => x.stream === s).sort((a, b) => a.start - b.start || b.end - a.end)) {
-      const row = rows.find((r) => r.every((x) => Math.max(x.start, m0) > Math.min(i.end, m1) || Math.min(x.end, m1) < Math.max(i.start, m0)));
-      if (row) row.push(i); else rows.push([i]);
+    const rows: { items: Item[]; end: number }[] = [];
+    for (const i of list.filter((x) => x.stream === s).sort((a, b) => a.start.localeCompare(b.start) || b.end.localeCompare(a.end))) {
+      const gi = geo.get(i.id)!;
+      const row = rows.find((r) => r.end <= gi.x);
+      if (row) { row.items.push(i); row.end = gi.x + gi.w + 4; } else rows.push({ items: [i], end: gi.x + gi.w + 4 });
     }
-    return { s, rows };
+    return { s, rows: rows.map((r) => r.items) };
   });
-  const RH = 66, LW = 250, TOP = 200, gx = LW + 60, gw = W - gx - 40, cw = gw / months;
   const h = TOP + 44 + lanes.reduce((t, l) => t + Math.max(1, l.rows.length) * RH + 18, 0) + 90;
   const { c, g, font } = await setup(h);
-  await header(g, font, `Project Timeline ${YEAR} · ${label}`, `${list.length} งาน · 5 สายงาน · อัปเดต ${new Date().toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "2-digit" })}`);
-  // หัวเดือน
-  font(700, 15);
+  const today = todayIso();
+  await header(g, font, `Project Timeline · ${label}`, `${list.length} งาน · 5 สายงาน · อัปเดต ${new Date().toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "2-digit" })}`);
+  font(700, months > 15 ? 12 : 15);
   for (let k = 0; k < months; k++) {
-    const x = gx + k * cw;
+    const x = gx + k * cw, abs = p0 + k, y = y0 + Math.floor(abs / 12), m = (abs % 12) + 1;
     g.fillStyle = k % 2 ? "rgba(255,255,255,0.03)" : "rgba(255,255,255,0.06)";
     g.fillRect(x, TOP + 30, cw, h - TOP - 110);
-    g.fillStyle = TEXT; g.textAlign = "center"; g.fillText(`${TH_MONTH[m0 + k - 1]} ${String(YEAR + 543).slice(2)}`, x + cw / 2, TOP + 20);
+    g.fillStyle = m === 1 && k > 0 ? CYAN : TEXT; g.textAlign = "center"; g.fillText(thMonth(y, m), x + cw / 2, TOP + 20);
   }
   g.textAlign = "left";
+  // เส้นวันนี้
+  const tp = monthPos(today, y0);
+  if (tp >= p0 && tp < p1) { const tx = gx + (tp - p0) * cw; g.strokeStyle = CYAN; g.lineWidth = 2; g.setLineDash([6, 5]); g.beginPath(); g.moveTo(tx, TOP + 30); g.lineTo(tx, h - 80); g.stroke(); g.setLineDash([]); }
   let y = TOP + 44;
   for (const { s, rows } of lanes) {
     const st = STREAMS[s];
@@ -93,14 +102,14 @@ export async function posterTimeline(items: Item[], range: [number, number], lab
     font(400, 13); g.fillStyle = MUTED; g.fillText(fit(g, st.short, LW - 30), 58, y + 46);
     rows.forEach((row, ri) => {
       for (const i of row) {
-        const a = Math.max(i.start, m0) - m0, b = Math.min(i.end, m1) - m0;
-        const x = gx + a * cw + 4, w = (b - a + 1) * cw - 8, yy = y + ri * RH + 6;
+        const gi = geo.get(i.id)!;
+        const x = gi.x + 2, w = gi.w - 4, yy = y + ri * RH + 6;
         rr(g, x, yy, w, RH - 12, 10);
         g.fillStyle = i.status === "live" ? st.color : `${st.color}33`; g.fill();
         g.strokeStyle = st.color; g.lineWidth = 1.5; g.stroke();
+        if (w < 40) continue;
         g.fillStyle = i.status === "live" ? BG : TEXT;
-        font(700, 11); g.fillText(KIND[i.kind].label, x + 8, yy + 15);
-        // ชื่องาน 2 บรรทัด
+        font(700, 11); g.fillText(fit(g, KIND[i.kind].label, w - 16), x + 8, yy + 15);
         font(600, 13);
         const [l1, l2] = wrap2(g, i.title, w - 16);
         g.fillText(l1, x + 8, yy + 32);
@@ -109,24 +118,23 @@ export async function posterTimeline(items: Item[], range: [number, number], lab
     });
     y += lh + 18;
   }
-  // คำอธิบาย
   font(400, 13);
   let lx = 40;
   for (const s of STATUS.filter((x) => x.key !== "paused")) {
     g.fillStyle = s.color; rr(g, lx, h - 52, 14, 14, 4); g.fill();
     g.fillStyle = MUTED; g.fillText(s.label, lx + 20, h - 40); lx += g.measureText(s.label).width + 50;
   }
-  g.fillStyle = MUTED; g.textAlign = "right"; g.fillText("แถบทึบ = ขึ้นจริงแล้ว · แถบโปร่ง = วางแผน / กำลังทำ", W - 40, h - 40); g.textAlign = "left";
-  download(c, `RetailComm_Timeline_${YEAR}_${label.replace(/\s+/g, "")}.png`);
+  g.fillStyle = MUTED; g.textAlign = "right"; g.fillText("แถบทึบ = ขึ้นจริงแล้ว · แถบโปร่ง = วางแผน / กำลังทำ · เส้นประ = วันนี้", W - 40, h - 40); g.textAlign = "left";
+  download(c, `RetailComm_Timeline_${label.replace(/\s+/g, "")}.png`);
 }
 
 /** อัปเดตประจำเดือน : ขึ้นจริง / กำลังทำ / เลื่อน / ไอเดียใหม่ */
-export async function posterUpdate(month: number, groups: { title: string; color: string; lines: { text: string; stream?: StreamKey }[] }[]) {
+export async function posterUpdate(label: string, file: string, groups: { title: string; color: string; lines: { text: string; stream?: StreamKey }[] }[]) {
   const colW = (W - 80 - 3 * 24) / 4;
   const maxLines = Math.max(1, ...groups.map((x) => x.lines.length));
   const h = 200 + 60 + Math.min(maxLines, 12) * 58 + 110;
   const { c, g, font } = await setup(h);
-  await header(g, font, `อัปเดตประจำเดือน ${TH_MONTH[month - 1]} ${YEAR + 543}`, "สรุปความคืบหน้าแอป Retail Comm ให้ทีมงาน");
+  await header(g, font, `อัปเดตประจำเดือน ${label}`, "สรุปความคืบหน้าแอป Retail Comm ให้ทีมงาน");
   groups.forEach((grp, k) => {
     const x = 40 + k * (colW + 24), y0 = 200;
     rr(g, x, y0, colW, h - y0 - 60, 16); g.fillStyle = PANEL; g.fill();
@@ -136,13 +144,12 @@ export async function posterUpdate(month: number, groups: { title: string; color
       const yy = y0 + 70 + i * 58;
       if (l.stream) { g.fillStyle = STREAMS[l.stream].color; rr(g, x + 18, yy, 8, 40, 3); g.fill(); }
       font(500, 14); g.fillStyle = TEXT;
-      const max = colW - 50;
-      const [l1, l2] = wrap2(g, l.text, max);
+      const [l1, l2] = wrap2(g, l.text, colW - 50);
       g.fillText(l1, x + 34, yy + 16);
       g.fillStyle = MUTED; g.fillText(l2, x + 34, yy + 36);
     });
     if (!grp.lines.length) { font(400, 14); g.fillStyle = MUTED; g.fillText("–", x + 18, y0 + 80); }
     if (grp.lines.length > 12) { font(400, 13); g.fillStyle = MUTED; g.fillText(`และอีก ${grp.lines.length - 12} รายการ`, x + 18, h - 80); }
   });
-  download(c, `RetailComm_Update_${YEAR}_${String(month).padStart(2, "0")}.png`);
+  download(c, `RetailComm_Update_${file}.png`);
 }

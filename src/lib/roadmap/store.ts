@@ -1,7 +1,7 @@
 /* Project Timeline (client) — เรียก /api/roadmap */
 import type { Idea, Item } from "./data";
 
-export interface RoadmapData { year: number; items: (Item & { updatedAt?: string })[]; ideas: Idea[]; canEdit: boolean }
+export interface RoadmapData { items: (Item & { updatedAt?: string })[]; ideas: Idea[]; canEdit: boolean }
 
 export async function fetchRoadmap(): Promise<RoadmapData> {
   const r = await fetch("/api/roadmap", { cache: "no-store" });
