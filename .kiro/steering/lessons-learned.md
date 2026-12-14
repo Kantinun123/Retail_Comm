@@ -1945,3 +1945,5 @@ console.log(JSON.stringify({ dealer: out.dealer.name, se: out.sales.name, area: 
 - ❌ ESLint `react-hooks/refs` ใน `board-mobile.tsx` (อ่าน ref ตอน render) → ✅ ใช้ `useId` + `getElementById` / `data-col` ใน event handler
 
 - (คืนเงิน 11 ธ.ค. 69) ❌ ปุ่มขั้นถัดไปกดไม่ได้หลังทำขั้นก่อนสำเร็จ: `ActionPanel` ใช้ key = status+round+parcel ; action ที่ไม่เปลี่ยนสถานะ (เช่น docs_received) ไม่ remount แผง และ `run()` คืน saving=false เฉพาะตอน error → ✅ `finally { setSaving(false) }` (แก้ทั้งคืนเงินและ BOQ) ; ลิงก์ติดตามพัสดุตรวจด้วย Edge headless: Kerry (`th.kex-express.com/th/track/?track=`) และ Flash (`flashexpress.co.th/fle/tracking?se=`) ใส่เลขให้เอง ; J&T ไม่รับเลขจากลิงก์ ; ไปรษณีย์ไทยติดหน้า cookie ยืนยันไม่ได้ → สองเจ้านี้คัดลอกเลขให้ก่อนเปิดหน้า
+
+- (Project Timeline 14 ธ.ค. 69) ทดสอบสิทธิ์ผู้แก้ด้วยบัญชีทดสอบ: ตั้ง `ROADMAP_EDITORS` ใน `.env.development.local` ชั่วคราว + เปลี่ยน role บัญชีทดสอบเป็น admin ชั่วคราว (คืนค่าใน finally) แล้วลบไฟล์ env + restart dev ; รูปจาก Canvas ตัดบรรทัดภาษาไทยด้วย `Intl.Segmenter('th', { granularity: 'word' })` ไม่งั้นคำขาดกลางคำ ; Canvas 2D ใช้ฟอนต์เว็บของหน้าได้ (ต่างจาก SVG ใน <img>) ต้อง `document.fonts.load` ก่อนวาด
