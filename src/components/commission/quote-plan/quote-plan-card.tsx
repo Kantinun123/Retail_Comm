@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/commission/icon";
 import { cn } from "@/lib/utils";
-/* การ์ดหน้าหลัก: อัปเดตใบเสนอราคา (ส่งทีมวางแผนผลิตวันที่ 11) — แสดงเมื่อมีสิทธิ์และมีใบในขอบเขต */
+/* การ์ดหน้าหลัก: ใบเสนอราคาแจ้งแผนผลิต (ส่งทีมวางแผนผลิตวันที่ 11) — แสดงเมื่อมีสิทธิ์และมีใบในขอบเขต */
 interface CardData { ok: boolean; view: string; todo: number; need: number; round: string; close: string; send: string }
 const TH_M = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
 const thD = (s: string) => `${+s.slice(8, 10)} ${TH_M[+s.slice(5, 7) - 1]} ${String(+s.slice(0, 4) + 543).slice(2)}`;
@@ -23,7 +23,7 @@ export function QuotePlanHomeCard() {
       <div className="flex items-center gap-3">
         <div className="w-11 h-11 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0"><Icon name="request_quote" className="text-2xl" /></div>
         <div className="flex-1 min-w-0">
-          <p className="text-[14px] font-bold text-slate-900">{key ? "อัปเดตใบเสนอราคา" : "ติดตามการอัปเดตใบเสนอราคา"}</p>
+          <p className="text-[14px] font-bold text-slate-900">ใบเสนอราคาแจ้งแผนผลิต</p>
           <p className="text-[11px] text-slate-500 truncate">แจ้งความต้องการสินค้าให้ทีมวางแผนผลิต · ปิดรับ {thD(d.close)} · ส่ง {thD(d.send)}</p>
         </div>
         <Icon name="chevron_right" className="text-slate-300 text-xl" />

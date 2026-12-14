@@ -143,7 +143,7 @@ export async function POST(req: NextRequest) {
       const n = per.get(p.rep_code as string) ?? 0;
       if (!n) continue;
       reached.add(p.rep_code as string);
-      devices += await pushToUser(sb, p.id as string, { title: "อัปเดตใบเสนอราคา", body: `มีใบเสนอราคารออัปเดต ${n} ใบ ก่อนส่งทีมวางแผนผลิต รอบ ${round}`, url: "/app/quote-plan", tag: "quote-plan" });
+      devices += await pushToUser(sb, p.id as string, { title: "ใบเสนอราคาแจ้งแผนผลิต", body: `มีใบเสนอราคารออัปเดต ${n} ใบ ก่อนส่งทีมวางแผนผลิต รอบ ${round}`, url: "/app/quote-plan", tag: "quote-plan" });
     }
     return json({ ok: true, people: reached.size, devices, noAccount: per.size - reached.size });
   }
