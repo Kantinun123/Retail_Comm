@@ -8,7 +8,7 @@ type Sb = ReturnType<typeof createServiceClient>;
 
 export const REFUND_BUCKET = "refund-files";
 export const REFUND_TYPES = ["wht", "full", "partial"] as const;
-export const JOB_GROUPS = ["roof", "metal", "smart"] as const;
+export const JOB_GROUPS = ["roof", "metal", "reno", "smart"] as const;
 export const DOC_KINDS = ["wht_cert", "company_cert", "id_card", "bookbank", "slip", "receipt", "handover"] as const;
 /** สาเหตุการคืนเงินให้เลือก (ผู้ใช้กำหนด 11 ธ.ค. 69) ; ต้องตรงกับ REFUND_REASONS ใน src/lib/commission/refund-store.ts */
 export const REFUND_REASONS: Record<"full" | "partial", string[]> = {
@@ -21,7 +21,7 @@ export type RefundType = (typeof REFUND_TYPES)[number];
 export type JobGroup = (typeof JOB_GROUPS)[number];
 export type DocKind = (typeof DOC_KINDS)[number];
 export const TYPE_LABEL: Record<RefundType, string> = { wht: "คืนภาษีหัก ณ ที่จ่าย", full: "คืนเต็มจำนวน", partial: "คืนบางส่วน" };
-export const GROUP_LABEL: Record<JobGroup, string> = { roof: "Roof Installation", metal: "Metal Roof", smart: "Smart Solution" };
+export const GROUP_LABEL: Record<JobGroup, string> = { roof: "Roof Installation", metal: "Metal Roof", reno: "Roof Reno", smart: "Solar & AAF & AAQ" };
 /** อัตราภาษีหัก ณ ที่จ่าย (คงที่) */
 export const WHT_RATE = 3;
 /** SLA (วันทำการ) : Finance นับจากอนุมัติ ; บัญชีนับจาก Finance ผ่าน ; แจ้งลูกค้านับจากบัญชีโอนเงิน (ผู้ใช้กำหนด 10 ธ.ค. 69) */
@@ -150,7 +150,7 @@ export async function areaApprovers(sb: Sb, isTest: boolean): Promise<Person[]> 
   const { data } = await sb.from("profiles").select("id, full_name, rep_code").eq("role", "area").eq("status", "approved").eq("is_test", isTest).order("full_name");
   return (data ?? []).map((p) => ({ id: p.id as string, name: (p.full_name as string | null) ?? "Area", title: "Area Manager" }));
 }
-/** ผู้อนุมัติตามกลุ่มงาน: roof = Area ของร้าน (rep_store_assignments role manager) ; metal / smart = refund_approvers
+/** ผู้อนุมัติตามกลุ่มงาน: roof = Area ของร้าน (rep_store_assignments role manager) ; metal / reno / smart = refund_approvers
  *  บัญชีทดสอบ: ใช้บัญชี Area ทดสอบทุกกลุ่ม (กันงานทดสอบไปถึงผู้อนุมัติจริง) */
 export async function autoApprover(sb: Sb, ctx: AuthContext, group: JobGroup): Promise<Person | null> {
   if (ctx.isTest) return (await areaApprovers(sb, true))[0] ?? null;

@@ -10,11 +10,12 @@ export async function GET() {
   const central = isCentralSales(ctx);
   if (refundRoleOf(ctx) !== "sales" || (!ctx.repCode && !central)) return NextResponse.json({ ok: false, error: "เฉพาะพนักงานขาย" }, { status: 403 });
   const sb = createServiceClient();
-  const [rep, dealer, roof, metal, smart, areas] = await Promise.all([
+  const [rep, dealer, roof, metal, reno, smart, areas] = await Promise.all([
     ctx.repCode && !central ? sb.from("sale_reps").select("name, nickname, email, phone").eq("rep_code", ctx.repCode).maybeSingle() : Promise.resolve({ data: null }),
     ctx.dealerCode && !central ? sb.from("dealers").select("name").eq("code", ctx.dealerCode).maybeSingle() : Promise.resolve({ data: null }),
     autoApprover(sb, ctx, "roof"),
     autoApprover(sb, ctx, "metal"),
+    autoApprover(sb, ctx, "reno"),
     autoApprover(sb, ctx, "smart"),
     areaApprovers(sb, ctx.isTest),
   ]);
@@ -30,7 +31,7 @@ export async function GET() {
           unit: (dealer.data?.name as string | undefined) ?? null,
           dealerCode: ctx.dealerCode,
         },
-    approvers: { roof, metal, smart },
+    approvers: { roof, metal, reno, smart },
     areas,
     enabled: process.env.REFUND_ENABLED === "1" || ctx.isTest,
   });

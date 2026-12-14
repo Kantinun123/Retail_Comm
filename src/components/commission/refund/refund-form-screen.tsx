@@ -378,7 +378,7 @@ export function RefundFormScreen({ editId }: { editId?: number }) {
             ) : approverName ? (
               <div className="rounded-xl bg-slate-50 p-3 flex items-center gap-3">
                 <span className="w-9 h-9 rounded-full bg-white border border-slate-200 grid place-items-center text-slate-500"><Icon name="verified_user" /></span>
-                <div><p className="text-[13px] font-bold text-slate-800">{approverName}</p><p className="text-[10.5px] text-slate-500">{group === "roof" ? "Area ที่ดูแลร้านของคุณ" : group === "metal" ? "ผู้อนุมัติงาน Metal Roof" : "Head of Smart Solutions Business"}</p></div>
+                <div><p className="text-[13px] font-bold text-slate-800">{approverName}</p><p className="text-[10.5px] text-slate-500">{group === "roof" ? "Area ที่ดูแลร้านของคุณ" : group === "metal" || group === "reno" ? "ผู้อนุมัติงาน Metal Roof / Roof Reno" : "Head of Smart Solutions Business"}</p></div>
               </div>
             ) : <p className="text-[12px] text-amber-700">ยังไม่ได้ตั้งผู้อนุมัติของกลุ่มงานนี้ ติดต่อผู้ดูแลระบบ</p>}
           </Section>
