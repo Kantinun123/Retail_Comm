@@ -111,7 +111,7 @@ export async function POST(req: Request, { params }: Ctx) {
         if (rq && !rq.ok) return bad(rq.error);
         const fromFinance = r.status === "finance_returned";
         const round = fromFinance ? r.round + 1 : r.round;
-        // ผู้อนุมัติ: คนเดิม เว้นแต่เปลี่ยนกลุ่มงาน (metal/smart -> ตามตาราง ; roof -> Area ของร้าน หรือคนเดิม)
+        // ผู้อนุมัติ: คนเดิม เว้นแต่เปลี่ยนกลุ่มงาน (metal/reno/smart -> ตามตาราง ; roof -> Area ของร้าน หรือคนเดิม)
         let approverId = r.approver_id;
         if (v.row.job_group !== r.job_group) {
           const a = await autoApprover(sb, ctx, v.row.job_group as "roof");

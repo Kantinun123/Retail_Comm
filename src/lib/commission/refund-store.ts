@@ -3,7 +3,8 @@ import { createClient } from "@/lib/supabase/client";
 import { fileToResizedBlob } from "./image";
 
 export type RefundType = "wht" | "full" | "partial";
-export type JobGroup = "roof" | "metal" | "smart";
+/** กลุ่มงาน (ผู้ใช้กำหนด 14 ธ.ค. 69): roof = Area ของร้าน ; metal + reno = อานนท์ (ทิ้ว) ; smart (Solar & AAF & AAQ) = ภควันต์ (แบค) */
+export type JobGroup = "roof" | "metal" | "reno" | "smart";
 export type CustType = "company" | "person";
 export type DocKind = "wht_cert" | "company_cert" | "id_card" | "bookbank" | "slip" | "receipt" | "handover";
 export type RefundRole = "sales" | "approver" | "finance" | "accounting" | "admin" | "viewer";
@@ -25,7 +26,8 @@ export const PARTIAL_CANCEL_REASON = "ยกเลิกงานบางส่
 export const JOB_GROUPS: { key: JobGroup; label: string }[] = [
   { key: "roof", label: "Roof Installation" },
   { key: "metal", label: "Metal Roof" },
-  { key: "smart", label: "Smart Solution" },
+  { key: "reno", label: "Roof Reno" },
+  { key: "smart", label: "Solar & AAF & AAQ" },
 ];
 export const CUST_TYPES: { key: CustType; label: string }[] = [
   { key: "company", label: "นิติบุคคล" },
