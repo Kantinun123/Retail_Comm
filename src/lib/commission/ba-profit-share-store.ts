@@ -15,7 +15,8 @@ export interface ProfitShareMonth {
   margin: number;
   sales: number;
   lineCount: number;
-  paidDate: string | null;
+  paidDate: string | null; // วันที่จ่ายร้านแล้ว (ปฏิทินวันจ่าย)
+  dueDate: string | null;  // กำหนดจ่าย (ยังไม่ถึง)
 }
 
 export interface ProfitShareSummary {
@@ -82,7 +83,15 @@ type RawMonth = {
   sales: number | string;
   line_count: number | string;
   paid_date: string | null;
+  pay_date?: string | null;
 };
+/** วันจ่ายจากปฏิทิน (pay_date) มีก่อน: ถึงแล้ว = จ่ายแล้ว, ยังไม่ถึง = รอจ่าย · กำหนด ; ไม่มีปฏิทิน = paid_date เดิม (วันที่ลูกค้าชำระ) */
+const todayBkk = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+function payOf(r: { paid_date: string | null; pay_date?: string | null }): { paidDate: string | null; dueDate: string | null } {
+  if (r.pay_date === undefined) return { paidDate: r.paid_date, dueDate: null };
+  const t = todayBkk();
+  return { paidDate: r.pay_date && r.pay_date <= t ? r.pay_date : null, dueDate: r.pay_date && r.pay_date > t ? r.pay_date : null };
+}
 
 function mapMonth(r: RawMonth): ProfitShareMonth {
   return {
@@ -91,7 +100,7 @@ function mapMonth(r: RawMonth): ProfitShareMonth {
     margin: Number(r.margin ?? 0),
     sales: Number(r.sales ?? 0),
     lineCount: Number(r.line_count ?? 0),
-    paidDate: r.paid_date,
+    ...payOf(r),
   };
 }
 

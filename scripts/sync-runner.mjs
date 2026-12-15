@@ -41,9 +41,12 @@ const F = {
   lhsCommHe: SP + "RSS  System - commission/summaryData_HousingExpert_2026.xlsx",
   lhsCommScg: SP + "RSS  System - commission/summaryData_SCGHome_2026.xlsx",
   channelModel: SP + "RSS  System - master_import/rept_gp_channelmodel.xlsx",
+  baPayCal: "commission-app/BA Profit Share_ร้านค้า/B2C Offline_Commission 2026.xlsx",
 };
 const JOBS = [
   { id: "ba", group: "gsheet", label: "ยอดขาย BA", args: ["scripts/sync-ba-service-sales-gsheet.mjs", "--apply"] },
+  // ปฏิทินวันจ่าย BA: ไฟล์วางมือในเครื่อง (ทีม BA ส่งมา) — รันเมื่อไฟล์เปลี่ยน
+  { id: "ba-pay-calendar", group: "sharepoint", label: "ปฏิทินวันจ่าย BA", file: F.baPayCal, args: ["scripts/import-ba-pay-calendar.mjs", "--apply", "--file", F.baPayCal] },
   { id: "cust-sat", group: "gsheet", label: "ความพึงพอใจ (บริการ)", args: ["scripts/sync-cust-sat-gsheet.mjs", "--apply"] },
   { id: "scghome-sat", group: "gsheet", label: "ความพึงพอใจ SCG Home", args: ["scripts/sync-scghome-sat-gsheet.mjs", "--apply"] },
   { id: "store-eval", group: "gsheet", label: "ผลตรวจประเมินร้าน", args: ["scripts/sync-store-eval-gsheet.mjs", "--apply"] },
