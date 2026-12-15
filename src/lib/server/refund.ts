@@ -3,6 +3,7 @@ import type { AuthContext } from "@/lib/supabase/auth-context";
 import { canAccessDealer } from "@/lib/supabase/auth-context";
 import type { createServiceClient } from "@/lib/supabase/service";
 import { pushToUser } from "@/lib/server/push";
+import { emailEnabled, emailUsers, type MailContent } from "@/lib/server/email";
 import { businessDaysBetween } from "@/lib/server/boq";
 type Sb = ReturnType<typeof createServiceClient>;
 
@@ -233,7 +234,7 @@ export function validateRefund(b: RefundInput): { ok: true; row: Record<string, 
 export async function addRefundEvent(sb: Sb, requestId: number, ctx: AuthContext | null, name: string, kind: string, text: string, tone?: "warn" | "ok" | "bad", data?: unknown) {
   await sb.from("refund_events").insert({ request_id: requestId, actor_id: ctx?.userId ?? null, actor_name: name, kind, text, tone: tone ?? null, data: data ?? null });
 }
-async function safePush(sb: Sb, ids: (string | null | undefined)[], title: string, body: string, url: string) {
+async function pushIds(sb: Sb, ids: (string | null | undefined)[], title: string, body: string, url: string) {
   const list = [...new Set(ids.filter((x): x is string => !!x))];
   await Promise.all(list.map((u) => pushToUser(sb, u, { title, body, url, tag: url }).catch(() => 0)));
 }
@@ -242,9 +243,49 @@ export async function roleIds(sb: Sb, role: string, isTest: boolean): Promise<st
   return (data ?? []).map((r) => r.id as string);
 }
 export type RefundEvent = "new" | "approved" | "returned" | "rejected" | "resubmitted" | "parcel" | "cancelled" | "claimed" | "released" | "finance_pass" | "finance_return" | "docs_received" | "transferred";
+/** อีเมลคู่กับ push แต่ละขั้น (ผู้รับชุดเดียวกับ push) ; ไม่ส่งเมื่อ EMAIL_ENABLED != 1 */
+type RefundMail = Omit<MailContent, "flow" | "rows" | "cta" | "subject"> & { tag: string; cta: string; rows?: [string, string][] };
+const REFUND_MAIL: Partial<Record<RefundEvent, (x: { extra?: string; r: RefundRow; due: string | null; tracking: string | null }) => RefundMail>> = {
+  new: () => ({ tag: "รออนุมัติ", badge: "รออนุมัติ", tone: "info", title: "มีคำขอคืนเงินรอคุณอนุมัติ", lead: "กรุณาตรวจและอนุมัติในแอป", cta: "เปิดคำขอเพื่ออนุมัติ" }),
+  resubmitted: ({ r }) => ({ tag: "แก้ไขแล้ว รออนุมัติ", badge: `รออนุมัติ (รอบที่ ${r.round})`, tone: "info", title: "คำขอคืนเงินแก้ไขแล้ว รออนุมัติใหม่", lead: "ทีมขายแก้ไขตามที่แจ้งแล้ว กรุณาตรวจอีกครั้ง", cta: "เปิดคำขอเพื่ออนุมัติ" }),
+  approved: ({ r, due }) => r.finance_id
+    ? { tag: "อนุมัติใหม่แล้ว", badge: "อนุมัติแล้ว", tone: "ok", title: "คำขอคืนเงินอนุมัติใหม่แล้ว", lead: "Finance ผู้รับงานเดิมตรวจต่อได้", cta: "เปิดคำขอ" }
+    : { tag: "อนุมัติแล้ว · รอ Finance รับงาน", badge: "อนุมัติแล้ว", tone: "ok", title: "คำขอคืนเงินอนุมัติแล้ว รอ Finance รับงาน", lead: "Finance คนแรกที่กดรับงานในแอปจะเป็นผู้รับผิดชอบ", rows: due ? [["กำหนด Finance", due]] : [], cta: "เปิดคำขอ" },
+  returned: ({ extra }) => ({ tag: "ตีกลับให้แก้", badge: "ตีกลับ", tone: "warn", title: "ผู้อนุมัติขอให้แก้ไขคำขอ", lead: "แก้ไขแล้วกดส่งใหม่ในแอปได้เลย", box: { title: "ความเห็นผู้อนุมัติ", items: [extra || "กรุณาแก้ไข"] }, cta: "แก้ไขคำขอ" }),
+  rejected: ({ extra }) => ({ tag: "ไม่อนุมัติ", badge: "ไม่อนุมัติ", tone: "bad", title: "คำขอคืนเงินไม่ได้รับการอนุมัติ", lead: "คำขอนี้ถูกปิดแล้ว ถ้าต้องการขอใหม่ให้สร้างคำขอใบใหม่", box: extra ? { title: "เหตุผล", items: [extra] } : undefined, cta: "ดูรายละเอียด" }),
+  parcel: ({ extra }) => ({ tag: "มีเอกสารตัวจริงส่งมา", badge: "เอกสารกำลังมา", tone: "info", title: "มีเอกสารตัวจริงส่งมาที่บัญชี", lead: "ได้รับแล้วกด \"ได้รับเอกสารตัวจริง\" ในแอป", rows: extra ? [["พัสดุ", extra]] : [], cta: "เปิดคำขอ" }),
+  cancelled: () => ({ tag: "ยกเลิก", badge: "ยกเลิก", tone: "bad", title: "คำขอคืนเงินถูกยกเลิก", lead: "ทีมขายยกเลิกคำขอนี้ ไม่ต้องดำเนินการต่อ", cta: "ดูรายละเอียด" }),
+  claimed: () => ({ tag: "Finance รับงานแล้ว", badge: "Finance กำลังตรวจ", tone: "info", title: "Finance รับงานคำขอของคุณแล้ว", lead: "Finance กำลังตรวจข้อมูลและเอกสาร", cta: "ดูสถานะคำขอ" }),
+  released: () => ({ tag: "รอ Finance รับงาน", badge: "รอรับงาน", tone: "warn", title: "มีคำขอคืนเงินถูกคืนงาน รอ Finance รับ", lead: "Finance คนเดิมคืนงาน กดรับงานในแอปได้", cta: "เปิดเพื่อรับงาน" }),
+  finance_pass: ({ tracking }) => ({ tag: "Finance ตรวจผ่าน · รอโอน", badge: "Finance ผ่าน", tone: "ok", title: "เอกสารครบ ส่งต่อบัญชีเพื่อโอนเงิน", lead: "โอนได้เมื่อได้รับเอกสารตัวจริงแล้ว", rows: [["เอกสารตัวจริง", tracking ? `กำลังส่ง · ${tracking}` : "ยังไม่มีเลขพัสดุ"]], cta: "เปิดคำขอ" }),
+  finance_return: ({ extra }) => ({ tag: "Finance แจ้งแก้", badge: "รอทีมขายแก้", tone: "warn", title: "Finance ตรวจแล้ว พบรายการที่ต้องแก้", lead: "ระหว่างนี้ไม่นับเวลาของ Finance แก้แล้วผู้อนุมัติคนเดิมจะอนุมัติอีกครั้ง", box: { title: "รายละเอียดจาก Finance", items: [extra || "กรุณาแก้ไข"] }, cta: "แก้ไขและส่งใหม่" }),
+  docs_received: () => ({ tag: "ได้รับเอกสารแล้ว", badge: "ได้รับเอกสาร", tone: "info", title: "บัญชีได้รับเอกสารตัวจริงแล้ว", lead: "ขั้นถัดไป บัญชีโอนเงินคืนลูกค้า", cta: "ดูสถานะคำขอ" }),
+  transferred: ({ extra }) => ({ tag: "โอนแล้ว · กรุณาแจ้งลูกค้า", badge: "โอนแล้ว", tone: "ok", title: "โอนเงินคืนลูกค้าเรียบร้อย", lead: "กรุณาแจ้งลูกค้า แล้วกด \"แจ้งลูกค้าแล้ว\" ในแอปเพื่อปิดคำขอ", rows: extra ? [["วันที่โอน", extra]] : [], cta: "เปิดคำขอ", note: "ไม่แสดงเลขบัญชีในอีเมล ดูได้ในแอปเท่านั้น" }),
+};
+const thDate = (iso: string | null | undefined) => (iso ? new Date(new Date(iso).getTime() + 7 * 3600e3).toISOString().slice(0, 10).split("-").reverse().join("/") : null);
+async function emailRefund(sb: Sb, r: RefundRow, event: RefundEvent, ids: (string | null | undefined)[], extra?: string) {
+  const make = REFUND_MAIL[event];
+  if (!make || !emailEnabled()) return;
+  const { data: d } = await sb.from("refund_requests").select("project_no, so_no, dealer_code, requester_id, requester_email, due_at, parcel_tracking").eq("id", r.id).maybeSingle();
+  const m = make({ extra, r, due: thDate(d?.due_at as string | null), tracking: (d?.parcel_tracking as string | null) ?? null });
+  const amount = `฿${Number(r.refund_amount).toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const proj = d?.so_no ? `${d.project_no} / ${d.so_no}` : ((d?.project_no as string | null) ?? "-");
+  const { data: store } = d?.dealer_code ? await sb.from("dealers").select("name").eq("code", d.dealer_code).maybeSingle() : { data: null };
+  const rows: [string, string][] = [["เลขคำขอ", r.req_no], ["ประเภท", `${TYPE_LABEL[r.refund_type]} · ${GROUP_LABEL[r.job_group]}`], ["ลูกค้า", r.cust_name], ["ยอดขอคืน", amount], ["Project / SO", proj], ...(store?.name ? [["ร้าน", store.name as string] as [string, string]] : []), ...(m.rows ?? [])];
+  // ผู้ขอเป็นบัญชีพนักงานขายส่วนกลาง (ใช้ร่วมกัน) -> ส่งถึงอีเมลที่กรอกในคำขอแทนอีเมลบัญชี
+  const central = !!d?.requester_email && ids.includes(r.requester_id);
+  await emailUsers(sb, central ? ids.filter((x) => x !== r.requester_id) : ids, {
+    flow: "คำขอคืนเงินลูกค้า", subject: `[${m.tag}] ${r.req_no} · ${r.cust_name} · ${amount}`, badge: m.badge, tone: m.tone, title: m.title, lead: m.lead,
+    rows, box: m.box, note: m.note, cta: { label: m.cta, url: `/app/refund/${r.id}` },
+  }, central ? [d?.requester_email as string] : [], r.is_test);
+}
 export async function notifyRefund(sb: Sb, r: RefundRow, event: RefundEvent, extra?: string) {
   const who = `${r.req_no} · ${r.cust_name} · ฿${Number(r.refund_amount).toLocaleString("th-TH")}`;
   const url = `/app/refund/${r.id}`;
+  // push + อีเมล ไปหาคนกลุ่มเดียวกัน
+  const safePush = async (s: Sb, ids: (string | null | undefined)[], title: string, body: string, u: string) => {
+    await Promise.all([pushIds(s, ids, title, body, u), emailRefund(s, r, event, ids, extra)]);
+  };
   switch (event) {
     case "new":
     case "resubmitted":
