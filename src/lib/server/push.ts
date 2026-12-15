@@ -71,13 +71,20 @@ export async function saveNotification(sb: Sb, userId: string, msg: PushMessage)
 export async function pushToUser(sb: Sb, userId: string, msg: PushMessage): Promise<number> {
   await saveNotification(sb, userId, msg);
   if (!pushConfigured()) return 0;
+  // จำนวนที่ยังไม่อ่าน แนบไปกับ push เพื่อให้ไอคอนแอปแสดงตัวเลข (Badging API)
+  let unread: number | undefined;
+  try {
+    const { count } = await sb.from("user_notifications").select("id", { count: "exact", head: true }).eq("user_id", userId).is("read_at", null);
+    unread = count ?? undefined;
+  } catch { /* ไม่มีตัวเลขก็ส่ง push ได้ */ }
+  const payload = JSON.stringify({ ...msg, unread });
   const { data: subs } = await sb.from("push_subscriptions").select("id, endpoint, p256dh, auth").eq("user_id", userId);
   let sent = 0;
   for (const s of subs ?? []) {
     try {
       await webpush.sendNotification(
         { endpoint: s.endpoint as string, keys: { p256dh: s.p256dh as string, auth: s.auth as string } },
-        JSON.stringify(msg),
+        payload,
         { TTL: 12 * 3600 }
       );
       sent++;

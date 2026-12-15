@@ -23,6 +23,17 @@ interface ServerNotif { id: number; title: string; body: string | null; url: str
 const tagIcon = (t: string | null, url: string | null) =>
   t?.startsWith("boq-chat") ? "forum" : url?.startsWith("/app/boq") ? "architecture" : url?.startsWith("/app/refund") ? "currency_exchange" : url?.startsWith("/app/exam") ? "quiz" : url?.startsWith("/app/eval") ? "fact_check" : url?.startsWith("/app/hse") ? "military_tech" : url?.startsWith("/app/chat") ? "smart_toy" : "notifications";
 const toItem = (n: ServerNotif): NotifItem => ({ id: `s${n.id}`, title: n.title, detail: n.body ?? "", icon: tagIcon(n.tag, n.url), link: n.url ?? undefined, time: new Date(n.created_at).getTime(), read: !!n.read_at });
+/** ตัวเลขบนไอคอนแอป (PWA ที่ติดตั้งแล้ว) — เบราว์เซอร์ที่ไม่รองรับจะข้ามไปเงียบ ๆ */
+export function setIconBadge(n: number) {
+  try {
+    const nav = navigator as Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
+    if (n > 0) nav.setAppBadge?.(n)?.catch(() => {});
+    else nav.clearAppBadge?.()?.catch(() => {});
+  } catch {
+    /* ignore */
+  }
+}
+
 /** เวลาแบบย่อ "x นาทีที่แล้ว" / วันเวลา */
 function timeAgo(ms: number): string {
   const diff = Date.now() - ms;
@@ -81,6 +92,7 @@ export function NotificationBell({
           }
           srvTop.current = top;
           setSrv({ items, unread: j.unread });
+          setIconBadge(j.unread);
         })
         .catch(() => {});
     };
@@ -365,6 +377,13 @@ export function NotificationBell({
                 </ul>
               )}
             </div>
+            <button
+              type="button"
+              onClick={() => { setOpen(false); router.push("/app/notifications"); }}
+              className="shrink-0 border-t border-slate-100 py-2.5 text-center text-[12px] font-semibold text-[#d32029] hover:bg-red-50 transition"
+            >
+              ดูทั้งหมด / ย้อนดูข้อความเก่า
+            </button>
           </div>
         )}
       </div>
