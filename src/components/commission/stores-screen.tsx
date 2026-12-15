@@ -43,7 +43,7 @@ export function StoresScreen() {
   const [query, setQuery] = useState("");
   const [model, setModel] = useState(ALL);
   const [region, setRegion] = useState(ALL);
-  const [showInactive, setShowInactive] = useState(true);
+  const [showInactive, setShowInactive] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [creating, setCreating] = useState(false);
@@ -85,14 +85,26 @@ export function StoresScreen() {
     }
   }, [ready, session, caps.canViewAllStores, ownCode, router]);
 
-  const models = useMemo(() => countBy(stores, (s) => s.model), [stores]);
+  // ตัวเลขบนชิปนับเฉพาะร้านที่เปิดใช้งาน (ร้านที่ปิดแสดงเป็นโน้ตใต้ตัวกรอง)
+  const activeStores = useMemo(() => stores.filter((s) => s.isActive), [stores]);
+  const models = useMemo(() => countBy(activeStores, (s) => s.model), [activeStores]);
   const regions = useMemo(
     () =>
       countBy(
-        model === ALL ? stores : stores.filter((s) => (s.model ?? "") === model),
+        model === ALL ? activeStores : activeStores.filter((s) => (s.model ?? "") === model),
         (s) => s.region
       ),
-    [stores, model]
+    [activeStores, model]
+  );
+  const hiddenInactive = useMemo(
+    () =>
+      stores.filter(
+        (s) =>
+          !s.isActive &&
+          (model === ALL || (s.model ?? "") === model) &&
+          (region === ALL || (s.region ?? "") === region)
+      ).length,
+    [stores, model, region]
   );
 
   const filtered = useMemo(() => {
@@ -247,7 +259,7 @@ export function StoresScreen() {
             label="Model"
             items={models}
             value={model}
-            total={stores.length}
+            total={activeStores.length}
             onChange={(v) => {
               setModel(v);
               setRegion(ALL);
@@ -257,21 +269,25 @@ export function StoresScreen() {
             label="ภาค"
             items={regions}
             value={region}
-            total={model === ALL ? stores.length : regions.reduce((a, r) => a + r.count, 0)}
+            total={model === ALL ? activeStores.length : regions.reduce((a, r) => a + r.count, 0)}
             onChange={setRegion}
           />
           <div className="mt-2 flex items-center justify-between px-0.5">
             <span className="text-[10.5px] text-slate-400">พบ {filtered.length} ร้าน</span>
-            <button
-              onClick={() => setShowInactive((v) => !v)}
-              className="text-[11px] font-semibold text-slate-500 inline-flex items-center gap-1 active:scale-95"
-            >
-              <Icon
-                name={showInactive ? "visibility" : "visibility_off"}
-                style={{ fontSize: 15 }}
-              />
-              {showInactive ? "แสดงทั้งหมด" : "เฉพาะเปิดใช้งาน"}
-            </button>
+            {(hiddenInactive > 0 || showInactive) && (
+              <button
+                onClick={() => setShowInactive((v) => !v)}
+                className="text-[11px] font-semibold text-slate-500 inline-flex items-center gap-1 active:scale-95"
+              >
+                <Icon
+                  name={showInactive ? "visibility_off" : "visibility"}
+                  style={{ fontSize: 15 }}
+                />
+                {showInactive
+                  ? `ซ่อนร้านที่ปิด/ยกเลิก (${hiddenInactive})`
+                  : `ไม่รวมร้านที่ปิด/ยกเลิก ${hiddenInactive} ร้าน · แสดง`}
+              </button>
+            )}
           </div>
         </section>
 
