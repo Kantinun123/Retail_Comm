@@ -73,7 +73,11 @@ async function resolveRecipient(sb: Sb, userId: string): Promise<{ email: string
 
 /** ส่งอีเมลถึงผู้ใช้ในระบบ (user id) + อีเมลเพิ่มเติม (เช่น ผู้ขอที่เป็นบัญชีพนักงานขายส่วนกลาง) ; ไม่ throw (อีเมลพังต้องไม่ทำให้ขั้นตอนงานพัง) */
 export async function emailUsers(sb: Sb, userIds: (string | null | undefined)[], mail: MailContent, extraEmails: (string | null | undefined)[] = [], isTestRequest = false): Promise<number> {
-  if (!emailEnabled()) return 0;
+  if (!emailEnabled()) {
+    // บอกเหตุผลใน log (ไม่พิมพ์ค่า key / อีเมล)
+    console.info(`email skipped: ${clean(process.env.EMAIL_ENABLED) !== "1" ? "EMAIL_ENABLED is not 1" : "RESEND_API_KEY missing"}`);
+    return 0;
+  }
   try {
     const ids = [...new Set(userIds.filter((x): x is string => !!x))];
     const found = await Promise.all(ids.map((id) => resolveRecipient(sb, id)));
@@ -82,7 +86,10 @@ export async function emailUsers(sb: Sb, userIds: (string | null | undefined)[],
     // คำขอทดสอบ / บัญชีทดสอบ -> ส่งที่ EMAIL_TEST_TO เท่านั้น (ไม่ส่งถึงคนจริง)
     if ((isTestRequest || found.some((f) => f.isTest)) && testTo) to.push(testTo);
     to = [...new Set(to.map((e) => e.toLowerCase()))];
-    if (!to.length) return 0;
+    if (!to.length) {
+      console.info(`email skipped: no deliverable recipient (${ids.length} user(s)${isTestRequest ? ", test request" : ""}${testTo ? "" : ", EMAIL_TEST_TO not set"})`);
+      return 0;
+    }
     const redirect = clean(process.env.EMAIL_REDIRECT_TO);
     const subject = redirect ? `[ทดสอบ → ${to.join(", ")}] ${mail.subject}` : mail.subject;
     const { html, text } = renderEmail(mail);
