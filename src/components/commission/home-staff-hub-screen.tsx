@@ -1,6 +1,7 @@
 "use client";
 import { BoqStaffCard } from "./boq/boq-staff-card";
 import { RefundHomeCard } from "./refund/refund-home-card";
+import { StoreAuditHomeCard } from "./store-audit/home-card";
 import { SalesToolsCard } from "./sales-tools-screen";
 import { LeadHomeCard } from "./lead-tracking-screen";
 import { TimelineHomeCard } from "./customer-timeline-screen";
@@ -274,6 +275,7 @@ export function HomeStaffHubScreen() {
 
         {/* BOQ DECAAR: เฉพาะพนักงานที่ login เอง (ไม่แสดงในมุมมองพนักงานของ admin/Area) */}
         {session.isSales && <BoqStaffCard />}
+        {session.isSales && <StoreAuditHomeCard />}
         {session.isSales && <RefundHomeCard variant="sales" />}
         {session.isSales && <LeadHomeCard />}
         {session.isSales && <TimelineHomeCard />}

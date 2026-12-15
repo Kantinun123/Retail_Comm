@@ -35,6 +35,7 @@ import { ViewModeBar } from "./view-mode-bar";
 import { BoqSummaryCard } from "./boq/boq-summary-card";
 import { HseHomeCard } from "./hse/hse-home-card";
 import { LeadHomeCard } from "./lead-tracking-screen";
+import { StoreAuditHomeCard } from "./store-audit/home-card";
 import { TimelineHomeCard } from "./customer-timeline-screen";
 import { EmployeeRequestCard } from "./employee-request-card";
 import { AttentionList, MonthOverview, PerformanceCards, buildAttention, perfStatus, useLatestEvalFails } from "./home-performance";
@@ -745,6 +746,7 @@ export function HomeHubScreen() {
         )}
 
         {session.role === "dealer" && <HseHomeCard />}
+        {!adminAllStores && dealerCode && <StoreAuditHomeCard dealer={dealerCode} />}
         {!adminAllStores && dealerCode && <LeadHomeCard dealer={dealerCode} />}
         {session.role === "dealer" && <TimelineHomeCard />}
         {/* ข้อสอบ Competency ของ SE: แสดงเฉพาะ Admin (การ์ดอยู่ในหน้า admin) — ร้านค้าไม่เห็น */}

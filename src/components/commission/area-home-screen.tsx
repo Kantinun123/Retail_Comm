@@ -16,6 +16,7 @@ import { BoqSummaryCard } from "./boq/boq-summary-card";
 import { HseHomeCard } from "./hse/hse-home-card";
 import { SalesOverviewCard } from "./sales-overview/sales-overview-screen";
 import { RefundHomeCard } from "./refund/refund-home-card";
+import { StoreAuditHomeCard } from "./store-audit/home-card";
 import { SalesToolsCard } from "./sales-tools-screen";
 import { LeadHomeCard } from "./lead-tracking-screen";
 import { TimelineHomeCard } from "./customer-timeline-screen";
@@ -303,6 +304,7 @@ export function AreaHomeScreen() {
           )}
         </div>
 
+        <StoreAuditHomeCard />
         <QuotePlanHomeCard />
         <LeadHomeCard />
         <TimelineHomeCard />
