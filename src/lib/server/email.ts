@@ -95,6 +95,7 @@ export async function emailUsers(sb: Sb, userIds: (string | null | undefined)[],
       console.error("email send failed", res.status, (await res.text().catch(() => "")).slice(0, 300));
       return 0;
     }
+    console.info(`email sent: ${to.length} recipient(s) · ${mail.subject.slice(0, 80)}`);
     return redirect ? 1 : to.length;
   } catch (e) {
     console.error("email send error", e instanceof Error ? e.message : e);
