@@ -2,7 +2,7 @@
    env:
    - RESEND_API_KEY   (secret, server เท่านั้น)
    - EMAIL_ENABLED=1  ส่งจริง ; ไม่ตั้ง = ไม่ส่งอะไรเลย (push / กระดิ่งในแอปทำงานตามเดิม)
-   - EMAIL_FROM       ค่าเริ่มต้น "Retail Comm <noreply@mail.retail-com.com>" (ต้องเป็นโดเมนที่ยืนยันใน Resend)
+   - EMAIL_FROM       ค่าเริ่มต้น "Retail Comm <noreply@retail-com.com>" (ต้องเป็นโดเมนที่ยืนยันใน Resend)
    - EMAIL_REDIRECT_TO  (ทดสอบ) ส่งทุกฉบับไปที่อีเมลนี้แทนผู้รับจริง ใส่ผู้รับจริงไว้ในหัวเรื่อง
    - EMAIL_TEST_TO      อีเมลรับแทนบัญชีทดสอบ (is_test) ; ไม่ตั้ง = บัญชีทดสอบไม่ได้รับอีเมล
    หาอีเมลผู้รับ: auth.users.email ; บัญชีที่ใช้ชื่อผู้ใช้ภายใน (@retail-comm.local เช่น พนักงานขาย) -> sale_reps.email ของ rep_code
@@ -12,7 +12,7 @@ import type { createServiceClient } from "@/lib/supabase/service";
 type Sb = ReturnType<typeof createServiceClient>;
 const clean = (v: string | undefined) => (v ?? "").trim().replace(/^["']|["']$/g, "");
 export const emailEnabled = () => clean(process.env.EMAIL_ENABLED) === "1" && !!clean(process.env.RESEND_API_KEY);
-const FROM = () => clean(process.env.EMAIL_FROM) || "Retail Comm <noreply@mail.retail-com.com>";
+const FROM = () => clean(process.env.EMAIL_FROM) || "Retail Comm <noreply@retail-com.com>";
 const APP_URL = "https://retail-comm.vercel.app";
 const INTERNAL = /@retail-comm\.local$/i;
 const VALID = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
