@@ -8,6 +8,7 @@
                        sale_rep_name = assignee_sales_team จาก Google Sheet BA (job_code) เหมือน backfill-ps-sales
    --period YYYY-MM (ไม่ใส่ = เดาจากชื่อไฟล์) ; --dir <โฟลเดอร์> (อ่านโฟลเดอร์ย่อยด้วย)
    บันทึกประวัติลง data_uploads (uploaded_by = script) ; เตือนถ้ายอดต่างจากเดือนก่อนเกิน ±40%
+   --guard = หยุด (exit 2) ถ้ามีไฟล์อ่านไม่ได้ หรือยอด/แถวของเดือนเดิมลดเกิน 30% (ใช้กับ sync-ba-monthly.mjs)
 
    DRY RUN: node scripts/import-ba-monthly.mjs --kind incentive --dir "commission-app/BA Incentive_พนักงาน/OCT"
    APPLY:   ... --apply
@@ -149,6 +150,16 @@ if (KIND === "incentive") console.log(`ผูกพนักงานในร�
 else console.log(`sale_rep_name (assignee) ${rows.filter((r) => r.sale_rep_name).length}/${rows.length}`);
 if (prevAmt && Math.abs(amount - prevAmt) / prevAmt > 0.4) console.log("⚠ ยอดต่างจากเดือนก่อนเกิน 40% — ตรวจว่าไฟล์ครบ/ถูกเดือน");
 
+// --guard (ใช้ตอนนำเข้าอัตโนมัติ): ไม่บันทึกถ้ามีไฟล์อ่านไม่ได้ หรือยอดเดือนเดิมลดลงเกิน 30% / แถวลดเกิน 30% -> exit 2 (ข้อมูลเดิมไม่ถูกแก้)
+if (process.argv.includes("--guard")) {
+  const bad = fileReport.filter((r) => r.status === "error").map((r) => r.name);
+  const oldAmt = sum(before);
+  const why = bad.length ? `ไฟล์อ่านไม่ได้ ${bad.length} ไฟล์: ${bad.slice(0, 3).join(", ")}`
+    : before.length && rows.length < before.length * 0.7 ? `แถวลดจาก ${before.length} เหลือ ${rows.length}`
+    : oldAmt > 0 && amount < oldAmt * 0.7 ? `ยอดลดจาก ${f2(oldAmt)} เหลือ ${f2(amount)}`
+    : null;
+  if (why) { console.error(`GUARD: ${why} — ไม่นำเข้า ตรวจไฟล์แล้วรันเองด้วย --apply (ไม่ใส่ --guard)`); process.exit(2); }
+}
 if (!APPLY) { console.log("\n(DRY RUN) เพิ่ม --apply เพื่อนำเข้าจริง"); process.exit(0); }
 if (!rows.length) { console.error("ไม่มีรายการให้บันทึก"); process.exit(1); }
 

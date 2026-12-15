@@ -47,6 +47,8 @@ const JOBS = [
   { id: "ba", group: "gsheet", label: "ยอดขาย BA", args: ["scripts/sync-ba-service-sales-gsheet.mjs", "--apply"] },
   // ปฏิทินวันจ่าย BA: ไฟล์วางมือในเครื่อง (ทีม BA ส่งมา) — รันเมื่อไฟล์เปลี่ยน
   { id: "ba-pay-calendar", group: "sharepoint", label: "ปฏิทินวันจ่าย BA", file: F.baPayCal, args: ["scripts/import-ba-pay-calendar.mjs", "--apply", "--file", F.baPayCal] },
+  // BA Incentive / Profit Share รายเดือน: วางโฟลเดอร์เดือนใน commission-app แล้วนำเข้าเอง (ตรวจลายเซ็นไฟล์ต่อโฟลเดอร์ ไม่เปลี่ยน = ไม่ทำอะไร)
+  { id: "ba-monthly", group: "gsheet", label: "BA Incentive / Profit Share รายเดือน", args: ["scripts/sync-ba-monthly.mjs", "--apply"] },
   { id: "cust-sat", group: "gsheet", label: "ความพึงพอใจ (บริการ)", args: ["scripts/sync-cust-sat-gsheet.mjs", "--apply"] },
   { id: "scghome-sat", group: "gsheet", label: "ความพึงพอใจ SCG Home", args: ["scripts/sync-scghome-sat-gsheet.mjs", "--apply"] },
   { id: "store-eval", group: "gsheet", label: "ผลตรวจประเมินร้าน", args: ["scripts/sync-store-eval-gsheet.mjs", "--apply"] },
