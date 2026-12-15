@@ -10,7 +10,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "./icon";
 import { BottomNav } from "./bottom-nav";
 import { useSession, useHomeHref, setAreaStore, doLogout } from "@/lib/commission/session";
@@ -43,7 +43,8 @@ export function StoresScreen() {
   const [query, setQuery] = useState("");
   const [model, setModel] = useState(ALL);
   const [region, setRegion] = useState(ALL);
-  const [showInactive, setShowInactive] = useState(false);
+  const [status, setStatus] = useState<"active" | "all" | "inactive">("active");
+  const listRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [creating, setCreating] = useState(false);
@@ -85,8 +86,14 @@ export function StoresScreen() {
     }
   }, [ready, session, caps.canViewAllStores, ownCode, router]);
 
-  // ตัวเลขบนชิปนับเฉพาะร้านที่เปิดใช้งาน (ร้านที่ปิดแสดงเป็นโน้ตใต้ตัวกรอง)
-  const activeStores = useMemo(() => stores.filter((s) => s.isActive), [stores]);
+  // ตัวเลขบนชิปนับตามสถานะที่เลือก (ค่าเริ่มต้น = เฉพาะร้านที่เปิดใช้งาน)
+  const activeStores = useMemo(
+    () =>
+      status === "all"
+        ? stores
+        : stores.filter((s) => (status === "active" ? s.isActive : !s.isActive)),
+    [stores, status]
+  );
   const models = useMemo(() => countBy(activeStores, (s) => s.model), [activeStores]);
   const regions = useMemo(
     () =>
@@ -96,6 +103,17 @@ export function StoresScreen() {
       ),
     [activeStores, model]
   );
+  // จำนวนร้านในกล่องสรุป นับตาม Model/ภาคที่เลือก
+  const scoped = useMemo(
+    () =>
+      stores.filter(
+        (s) =>
+          (model === ALL || (s.model ?? "") === model) &&
+          (region === ALL || (s.region ?? "") === region)
+      ),
+    [stores, model, region]
+  );
+  const scopedActive = scoped.filter((s) => s.isActive).length;
   const hiddenInactive = useMemo(
     () =>
       stores.filter(
@@ -112,11 +130,12 @@ export function StoresScreen() {
     return stores.filter((s) => {
       if (model !== ALL && (s.model ?? "") !== model) return false;
       if (region !== ALL && (s.region ?? "") !== region) return false;
-      if (!showInactive && !s.isActive) return false;
+      if (status === "active" && !s.isActive) return false;
+      if (status === "inactive" && s.isActive) return false;
       if (q && !s.name.toLowerCase().includes(q) && !s.code.includes(q)) return false;
       return true;
     });
-  }, [stores, model, region, showInactive, query]);
+  }, [stores, model, region, status, query]);
 
   if (!ready || !session) return null;
 
@@ -173,6 +192,11 @@ export function StoresScreen() {
     router.push("/app/home");
   }
 
+  function pickStatus(v: "active" | "all" | "inactive") {
+    setStatus(v);
+    setTimeout(() => listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  }
+
   async function onToggle(s: StoreInfo) {
     setBusy(s.code);
     setMsg(null);
@@ -194,12 +218,12 @@ export function StoresScreen() {
       <div className="space-y-4 pb-4">
         {/* ตัวนับร้าน — Area/Coach เห็นเฉพาะร้านที่เปิดอยู่ จึงแสดงจำนวนที่ตรวจเดือนนี้แทน "ปิด/ยกเลิก" */}
         <section className="grid grid-cols-3 gap-2">
-          <Stat label="ร้านทั้งหมด" value={stores.length} tone="slate" />
-          <Stat label="เปิดใช้งาน" value={activeCount} tone="emerald" />
+          <Stat label="ร้านทั้งหมด" value={scoped.length} tone="slate" selected={status === "all"} onClick={() => pickStatus("all")} />
+          <Stat label="เปิดใช้งาน" value={scopedActive} tone="emerald" selected={status === "active"} onClick={() => pickStatus("active")} />
           {session.isArea ? (
             <Stat label="ตรวจแล้วเดือนนี้" value={stores.filter((s) => { const e = evalMap?.map.get(s.code); return !!e?.required && e.status === "done"; }).length} tone="slate" />
           ) : (
-            <Stat label="ปิด/ยกเลิก" value={inactiveCount} tone="red" />
+            <Stat label="ปิด/ยกเลิก" value={scoped.length - scopedActive} tone="red" selected={status === "inactive"} onClick={() => pickStatus("inactive")} />
           )}
         </section>
 
@@ -274,17 +298,17 @@ export function StoresScreen() {
           />
           <div className="mt-2 flex items-center justify-between px-0.5">
             <span className="text-[10.5px] text-slate-400">พบ {filtered.length} ร้าน</span>
-            {(hiddenInactive > 0 || showInactive) && (
+            {(hiddenInactive > 0 || status !== "active") && (
               <button
-                onClick={() => setShowInactive((v) => !v)}
+                onClick={() => setStatus((v) => (v === "active" ? "all" : "active"))}
                 className="text-[11px] font-semibold text-slate-500 inline-flex items-center gap-1 active:scale-95"
               >
                 <Icon
-                  name={showInactive ? "visibility_off" : "visibility"}
+                  name={status !== "active" ? "visibility_off" : "visibility"}
                   style={{ fontSize: 15 }}
                 />
-                {showInactive
-                  ? `ซ่อนร้านที่ปิด/ยกเลิก (${hiddenInactive})`
+                {status !== "active"
+                  ? "กลับไปดูเฉพาะร้านที่เปิดใช้งาน"
                   : `ไม่รวมร้านที่ปิด/ยกเลิก ${hiddenInactive} ร้าน · แสดง`}
               </button>
             )}
@@ -299,6 +323,7 @@ export function StoresScreen() {
         )}
 
         {/* การ์ดร้าน */}
+        <div ref={listRef} className="scroll-mt-16" />
         {loading ? (
           <div className="py-10 text-center">
             <Icon name="progress_activity" className="animate-spin text-3xl text-[#d32029]" />
@@ -494,10 +519,14 @@ function Stat({
   label,
   value,
   tone,
+  selected,
+  onClick,
 }: {
   label: string;
   value: number;
   tone: "slate" | "emerald" | "red";
+  selected?: boolean;
+  onClick?: () => void;
 }) {
   const toneMap = {
     slate: "text-slate-700",
@@ -505,10 +534,20 @@ function Stat({
     red: "text-[#d32029]",
   };
   return (
-    <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-3 text-center">
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={!onClick}
+      aria-pressed={selected}
+      className={cn(
+        "bg-white rounded-2xl border shadow-sm p-3 text-center transition",
+        onClick && "hover:-translate-y-0.5 active:scale-95",
+        selected ? "border-[#d32029] ring-1 ring-[#d32029]" : "border-slate-100"
+      )}
+    >
       <p className={cn("tnum text-[20px] font-bold", toneMap[tone])}>{value}</p>
       <p className="text-[10.5px] text-slate-400">{label}</p>
-    </div>
+    </button>
   );
 }
 
