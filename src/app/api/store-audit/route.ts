@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthContext } from "@/lib/supabase/auth-context";
 import { createServiceClient } from "@/lib/supabase/service";
 import { ITEM_BY_ID, SIDE_OF, closesOn, type EvalRole } from "@/lib/commission/store-audit-items";
+import { todayTH } from "@/lib/commission/store-audit-items";
 import { computeScore, ensureSubmission, isClosed, loadAnswers, periodOf, prevPeriod, sideOf, storeEmps, validateSubmit, validPeriod, visibility } from "@/lib/server/store-audit";
 
 /**
@@ -28,6 +29,25 @@ export async function GET(req: NextRequest) {
   const aAns = v.showA && v.aSub ? await loadAnswers(sb, v.aSub.id) : null;
   const absent = new Map((aAns?.emps ?? (v.aSub && v.side !== "dealer" ? (await loadAnswers(sb, v.aSub.id)).emps : [])).map((e) => [e.rep_code, e]));
   const score = v.resultsOk ? await computeScore(sb, dealer, period, v.trial) : null;
+  // ข้อที่คนนอกพบ (รอแก้ไข) + คำแนะนำข้อพฤติกรรม (เฉพาะ Area/Admin)
+  let findings: unknown[] = [];
+  let coachNotes: { item: string; comment: string | null }[] = [];
+  if (v.side !== "se") {
+    await sb.from("sa_findings").update({ status: "expired" }).eq("dealer_code", dealer).eq("period", period).eq("is_trial", v.trial).eq("status", "open").lt("due_on", todayTH());
+    const { data: fs } = await sb.from("sa_findings").select("id, item_id, status, due_on, store_note, evidence_at, decided_name, decided_at, decision_note, third_submission_id").eq("dealer_code", dealer).eq("period", period).eq("is_trial", v.trial).order("id");
+    const ids = (fs ?? []).map((f) => f.id as number), subIds = [...new Set((fs ?? []).map((f) => f.third_submission_id as number))];
+    const { data: ph } = ids.length ? await sb.from("sa_photos").select("id, item_id, submission_id, finding_id").in("submission_id", subIds) : { data: [] as { id: number; item_id: string; submission_id: number; finding_id: number | null }[] };
+    findings = (fs ?? []).map((f) => ({ ...f, third_submission_id: undefined, foundPhotos: (ph ?? []).filter((p) => p.submission_id === f.third_submission_id && p.item_id === f.item_id && p.finding_id == null).map((p) => p.id), evidencePhotos: (ph ?? []).filter((p) => p.finding_id === f.id).map((p) => p.id) }));
+    if (v.side === "area" || v.side === "admin") {
+      const { data: ts } = await sb.from("sa_submissions").select("id").eq("dealer_code", dealer).eq("period", period).eq("is_trial", v.trial).eq("source", "third").eq("status", "submitted");
+      const tid = (ts ?? []).map((t) => t.id as number);
+      if (tid.length) {
+        const { data: fa } = await sb.from("sa_answers").select("item_id, comment").in("submission_id", tid).eq("ans", "f");
+        const inF = new Set((fs ?? []).map((f) => f.item_id as string));
+        coachNotes = (fa ?? []).filter((a) => !inF.has(a.item_id as string)).map((a) => ({ item: a.item_id as string, comment: (a.comment as string | null) ?? null }));
+      }
+    }
+  }
   // พนักงานขาย (SE) เห็นเฉพาะผลของตัวเอง
   const onlyMe = v.side === "se" ? ctx.repCode : null;
   const filt = <T extends { emp_rep: string }>(rows: T[]) => (onlyMe ? rows.filter((r) => r.emp_rep === onlyMe) : rows);
@@ -41,6 +61,7 @@ export async function GET(req: NextRequest) {
     areaSub: v.aSub ? { id: v.aSub.id, status: v.aSub.status, by: v.aSub.submitter_name, role: v.aSub.submitter_role, at: v.aSub.submitted_at, mine: v.aSub.submitted_by === ctx.userId } : null,
     dealerData: dAns && v.side !== "se" ? { answers: dAns.answers, photos: dAns.photos } : null,
     areaData: aAns ? { answers: filt(aAns.answers), photos: filt(aAns.photos) } : null,
+    findings, coachNotes,
     score: score && v.side !== "se" ? { total: score.total, storePts: score.storePts, staffPts: score.staffPts, byItem: score.byItem, areaMissing: score.areaMissing, dealerMissing: score.dealerMissing } : null,
   }, { headers: { "Cache-Control": "private, no-store" } });
 }

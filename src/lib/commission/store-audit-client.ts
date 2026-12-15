@@ -14,8 +14,10 @@ export interface AuditData {
   dealerSub: AuditSubInfo | null; areaSub: AuditSubInfo | null;
   dealerData: { answers: AuditAnsRow[]; photos: AuditPhotoRow[] } | null;
   areaData: { answers: AuditAnsRow[]; photos: AuditPhotoRow[] } | null;
+  findings: AuditFinding[]; coachNotes: { item: string; comment: string | null }[];
   score: { total: number; storePts: number; staffPts: number; byItem: Record<string, number>; areaMissing: boolean; dealerMissing: boolean } | null;
 }
+export interface AuditFinding { id: number; item_id: string; status: "open" | "evidence" | "approved" | "rejected" | "expired"; due_on: string; store_note: string | null; evidence_at: string | null; decided_name: string | null; decided_at: string | null; decision_note: string | null; foundPhotos: number[]; evidencePhotos: number[] }
 export interface AuditListStore { code: string; name: string; model: string | null; region: string | null; dealerStatus: string | null; areaStatus: string | null; areaBy: string | null; thirdCount: number; openFindings: number; total: number | null }
 export interface AuditList { ok: boolean; error?: string; mode: "trial" | "live"; trial: boolean; period: string; closesOn: string; closed: boolean; prevPeriod: string | null; stores: AuditListStore[] }
 
@@ -62,6 +64,17 @@ export async function uploadAuditPhoto(p: { dealer: string; period: string; sour
 export const deleteAuditPhoto = async (id: number) => (await (await fetch(`/api/store-audit/photo?id=${id}`, { method: "DELETE" })).json().catch(() => ({ ok: false }))) as { ok: boolean };
 export const auditPhotoUrl = (id: number) => `/api/store-audit/photo?id=${id}`;
 
-export const fetchAuditAdmin = () => j<{ ok: boolean; error?: string; mode: "trial" | "live"; liveFrom: string; trial: { submissions: number; photos: number; findings: number } }>("/api/store-audit/admin");
-export const auditAdminAction = (action: "cleanup" | "go-live" | "back-to-trial") => j<{ ok: boolean; error?: string; deleted?: { submissions: number; files: number }; mode?: string }>("/api/store-audit/admin", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action }) });
+export const fetchAuditAdmin = () => j<{ ok: boolean; error?: string; mode: "trial" | "live"; thirdPass: string; liveFrom: string; trial: { submissions: number; photos: number; findings: number } }>("/api/store-audit/admin");
+export const auditAdminAction = (action: "cleanup" | "go-live" | "back-to-trial" | "rotate-pass") => j<{ ok: boolean; error?: string; deleted?: { submissions: number; files: number }; mode?: string; thirdPass?: string }>("/api/store-audit/admin", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action }) });
 export const monthTH = (period: string) => new Date(`${period}-01T00:00:00`).toLocaleDateString("th-TH", { month: "long", year: "numeric" });
+
+export async function uploadFindingPhoto(findingId: number, file: File) {
+  const blob = await resizeForUpload(file);
+  const f = new FormData();
+  f.set("finding", String(findingId));
+  f.set("file", new File([blob], "photo.jpg", { type: "image/jpeg" }));
+  const r = await fetch("/api/store-audit/photo", { method: "POST", body: f });
+  return (await r.json().catch(() => ({ ok: false, error: "อัปโหลดไม่สำเร็จ" }))) as { ok: boolean; id?: number; error?: string };
+}
+export const findingAction = (id: number, action: "evidence" | "approve" | "reject", note?: string) =>
+  j<{ ok: boolean; error?: string; status?: string }>("/api/store-audit/finding", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, action, note }) });

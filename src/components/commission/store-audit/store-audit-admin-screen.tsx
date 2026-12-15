@@ -22,6 +22,13 @@ export function StoreAuditAdminScreen() {
     return () => { stop = true; };
   }, [tick]);
 
+  async function rotate() {
+    setBusy(true); setMsg(null);
+    const r = await auditAdminAction("rotate-pass");
+    setBusy(false);
+    setMsg(r.ok ? { ok: true, text: `สร้างรหัสใหม่แล้ว: ${r.thirdPass}` } : { ok: false, text: r.error ?? "ไม่สำเร็จ" });
+    setTick((n) => n + 1);
+  }
   async function run(a: "cleanup" | "go-live" | "back-to-trial") {
     setBusy(true); setMsg(null);
     const r = await auditAdminAction(a);
@@ -44,6 +51,13 @@ export function StoreAuditAdminScreen() {
         <p className="mt-1 text-[12px] text-slate-600">{trial ? `ทุกบทบาทคีย์ทดลองได้ · ข้อมูลไม่นับคะแนนจริง · ลบก่อนเริ่มใช้จริง ${info.liveFrom.split("-").reverse().join("/")}` : "ข้อมูลที่คีย์นับเป็นผลจริง"}</p>
       </div>
       {msg && <Banner tone={msg.ok ? "emerald" : "rose"}>{msg.text}</Banner>}
+
+      <section className="space-y-2 rounded-2xl bg-white p-4 shadow-sm">
+        <h2 className="text-[14px] font-bold">ทีมส่วนกลาง (ตรวจแบบไม่ระบุตัว · QR กลาง)</h2>
+        <p className="text-[12px] text-slate-500">ลิงก์สำหรับทำ QR: <b className="break-all text-slate-700">/audit</b> (เช่น https://retail-comm.vercel.app/audit) · แจกรหัสนี้ให้ทีมเท่านั้น แนะนำเปลี่ยนทุกต้นเดือน เมื่อเปลี่ยนรหัส โทเค็นเดิมใช้ไม่ได้ทันที</p>
+        <div className="flex items-center gap-2 rounded-xl bg-slate-50 p-3"><span className="text-[12px] text-slate-500">รหัสปัจจุบัน</span><b className="text-[18px] tracking-widest">{info.thirdPass || "— ยังไม่ได้สร้าง —"}</b></div>
+        <button disabled={busy} onClick={rotate} className="w-full rounded-xl bg-slate-800 py-2.5 text-[13px] font-bold text-white">{info.thirdPass ? "สร้างรหัสใหม่ (เปลี่ยนรหัส)" : "สร้างรหัสผ่านทีมส่วนกลาง"}</button>
+      </section>
 
       <section className="space-y-2 rounded-2xl bg-white p-4 shadow-sm">
         <h2 className="text-[14px] font-bold">ข้อมูลทดลองที่มีอยู่</h2>

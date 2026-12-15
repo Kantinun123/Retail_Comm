@@ -9,6 +9,7 @@ import { fetchAudit, monthTH, saveAudit, type AuditData } from "@/lib/commission
 import { Banner } from "./ui";
 import { AuditForm } from "./audit-form";
 import { AuditResult } from "./audit-result";
+import { FindingsPanel } from "./findings-panel";
 
 
 export function StoreAuditScreen({ code }: { code: string }) {
@@ -59,6 +60,8 @@ export function StoreAuditScreen({ code }: { code: string }) {
         {periods.map((p) => <button key={p} type="button" onClick={() => { setPeriod(p); setTab(null); }} className={cn("rounded-full px-3 py-1.5 text-[12px] font-semibold ring-1", data.period === p ? "bg-slate-800 text-white ring-slate-800" : "bg-white text-slate-600 ring-slate-200")}>{monthTH(p)}</button>)}
         <span className="ml-auto text-[11.5px] text-slate-500">ปิดรับ {data.closesOn.split("-").reverse().join("/")}{data.closed ? " (ปิดแล้ว)" : ""}</span>
       </div>
+
+      {side !== "se" && <FindingsPanel data={data} onChanged={() => setTick((n) => n + 1)} />}
 
       {side !== "se" && (
         <div className="flex gap-1.5">

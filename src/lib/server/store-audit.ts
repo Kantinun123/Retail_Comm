@@ -168,7 +168,7 @@ export function periodOf(d = new Date()) { return new Intl.DateTimeFormat("sv-SE
 
 /** คะแนนของหลายร้านพร้อมกัน (ใช้ในหน้ารายการ / ภาพรวม) */
 export async function scoresForStores(sb: Sb, dealers: string[], period: string, trial: boolean) {
-  const out: Record<string, { dealerStatus: string | null; areaStatus: string | null; areaBy: string | null; total: number | null; storePts: number; staffPts: number; thirdCount: number; openFindings: number }> = {};
+  const out: Record<string, { dealerStatus: string | null; areaStatus: string | null; areaBy: string | null; total: number | null; storePts: number; staffPts: number; thirdCount: number; openFindings: number; byItem: Record<string, number> | null }> = {};
   if (dealers.length === 0) return out;
   const { data: subs } = await sb.from("sa_submissions").select("id, dealer_code, source, status, submitter_name").in("dealer_code", dealers).eq("period", period).eq("is_trial", trial);
   const list = (subs ?? []) as { id: number; dealer_code: string; source: string; status: string; submitter_name: string | null }[];
@@ -183,16 +183,31 @@ export async function scoresForStores(sb: Sb, dealers: string[], period: string,
     const as = list.find((s) => s.dealer_code === d && s.source === "area");
     const thirds = list.filter((s) => s.dealer_code === d && s.source === "third" && s.status === "submitted").length;
     const f = (fnd ?? []).filter((x) => x.dealer_code === d);
-    let total: number | null = null, storePts = 0, staffPts = 0;
+    let total: number | null = null, storePts = 0, staffPts = 0, byItem: Record<string, number> | null = null;
     if (ds?.status === "submitted" || as?.status === "submitted") {
       const rows = (id?: number) => (ans ?? []).filter((r) => r.submission_id === id).map((r) => ({ item_id: r.item_id, emp_rep: r.emp_rep, ans: r.ans as "p" | "f" | null, comment: null }));
       const aRows = as?.status === "submitted" ? rows(as.id) : null;
       const dRows = ds?.status === "submitted" ? rows(ds.id) : null;
       const em: AuditEmp[] = as?.status === "submitted" ? (emps ?? []).filter((e) => e.submission_id === as.id).map((e) => ({ rep: e.rep_code, name: e.name, nickname: e.nickname, role: e.eval_role, absent: e.absent })) : [];
       const r = scoreOf({ dealer: dRows ? toStoreAns(dRows) : null, area: aRows ? toStoreAns(aRows) : null, areaGrid: aRows ? toGrid(aRows) : {}, emps: em, thirdFail: new Set(f.filter((x) => x.status !== "approved").map((x) => x.item_id as string)), restored: new Set(f.filter((x) => x.status === "approved").map((x) => x.item_id as string)) });
-      total = r.total; storePts = r.storePts; staffPts = r.staffPts;
+      total = r.total; storePts = r.storePts; staffPts = r.staffPts; byItem = r.byItem;
     }
-    out[d] = { dealerStatus: ds?.status ?? null, areaStatus: as?.status ?? null, areaBy: as?.submitter_name ?? null, total, storePts, staffPts, thirdCount: thirds, openFindings: f.filter((x) => x.status === "open" || x.status === "evidence").length };
+    out[d] = { dealerStatus: ds?.status ?? null, areaStatus: as?.status ?? null, areaBy: as?.submitter_name ?? null, total, storePts, staffPts, thirdCount: thirds, openFindings: f.filter((x) => x.status === "open" || x.status === "evidence").length, byItem };
   }
   return out;
+}
+/** ตรวจความครบของฉบับคนนอก: ตอบครบ 17 ข้อ + รูปหน้าร้าน + รูปหลักฐานข้อกายภาพ (ข้อพฤติกรรมไม่ต้องมีรูป) */
+export async function validateThirdSubmit(sb: Sb, subId: number): Promise<string[]> {
+  const { answers, photos } = await loadAnswers(sb, subId);
+  const { data: front } = await sb.from("sa_photos").select("id").eq("submission_id", subId).eq("item_id", "front").limit(1);
+  const errs: string[] = [];
+  if (!front?.length) errs.push("ยังไม่แนบรูปหน้าร้าน");
+  const ans = new Set(answers.filter((a) => a.ans).map((a) => a.item_id));
+  const ph = new Set(photos.map((p) => p.item_id));
+  for (const it of ITEMS.filter((i) => i.third)) {
+    if (!ans.has(it.id)) errs.push(`ยังไม่ตอบข้อ: ${it.text.slice(0, 40)}`);
+    const need = it.photoThird === undefined ? it.photo : it.photoThird;
+    if (need && !ph.has(it.id)) errs.push(`ยังไม่แนบรูป: ${it.text.slice(0, 40)}`);
+  }
+  return errs;
 }

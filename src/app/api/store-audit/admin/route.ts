@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthContext } from "@/lib/supabase/auth-context";
 import { createServiceClient } from "@/lib/supabase/service";
 import { SA_BUCKET, getMode } from "@/lib/server/store-audit";
+import { getPass, newPass } from "@/lib/server/store-audit-third";
 
 /** ตั้งค่า (Admin): โหมดทดลอง/ใช้จริง + ล้างข้อมูลทดลอง */
 export async function GET() {
@@ -15,7 +16,7 @@ export async function GET() {
     sb.from("sa_findings").select("id", { count: "exact", head: true }).eq("is_trial", true),
   ]);
   const { data: lf } = await sb.from("sa_config").select("value").eq("key", "live_from").maybeSingle();
-  return NextResponse.json({ ok: true, mode, liveFrom: lf?.value ?? "2027-01-01", trial: { submissions: a.count ?? 0, photos: b.count ?? 0, findings: c.count ?? 0 } });
+  return NextResponse.json({ ok: true, mode, thirdPass: await getPass(sb), liveFrom: lf?.value ?? "2027-01-01", trial: { submissions: a.count ?? 0, photos: b.count ?? 0, findings: c.count ?? 0 } });
 }
 
 export async function POST(req: NextRequest) {
@@ -37,6 +38,11 @@ export async function POST(req: NextRequest) {
     for (let i = 0; i < ids.length; i += 200) await sb.from("sa_submissions").delete().in("id", ids.slice(i, i + 200));
     await sb.from("sa_findings").delete().eq("is_trial", true);
     return NextResponse.json({ ok: true, deleted: { submissions: ids.length, files } });
+  }
+  if (body.action === "rotate-pass") {
+    const pass = newPass();
+    await sb.from("sa_config").upsert({ key: "third_pass", value: pass, updated_at: new Date().toISOString(), updated_by: ctx.userId });
+    return NextResponse.json({ ok: true, thirdPass: pass });
   }
   if (body.action === "go-live") {
     const { count } = await sb.from("sa_submissions").select("id", { count: "exact", head: true }).eq("is_trial", true);

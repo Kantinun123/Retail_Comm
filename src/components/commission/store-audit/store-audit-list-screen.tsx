@@ -43,7 +43,10 @@ export function StoreAuditListScreen() {
 
   return (
     <div className="space-y-3 pb-8">
-      <header className="py-2"><h1 className="text-[18px] font-bold text-[#231313]">ตรวจมาตรฐานร้าน</h1><p className="text-[12px] text-slate-500">{monthTH(data.period)} · ปิดรับ {data.closesOn.split("-").reverse().join("/")}</p></header>
+      <header className="flex items-start gap-2 py-2"><div className="flex-1"><h1 className="text-[18px] font-bold text-[#231313]">ตรวจมาตรฐานร้าน</h1><p className="text-[12px] text-slate-500">{monthTH(data.period)} · ปิดรับ {data.closesOn.split("-").reverse().join("/")}</p></div>
+        {(session?.isAdmin || session?.areaKind === "area_head") && <Link href="/app/store-audit/overview" className="inline-flex items-center gap-1 rounded-xl bg-white px-3 py-2 text-[12px] font-semibold text-slate-700 ring-1 ring-slate-200"><Icon name="insights" style={{ fontSize: 16 }} />ภาพรวม</Link>}
+        {session?.isAdmin && <Link href="/app/store-audit/admin" className="inline-flex items-center gap-1 rounded-xl bg-white px-3 py-2 text-[12px] font-semibold text-slate-700 ring-1 ring-slate-200"><Icon name="settings" style={{ fontSize: 16 }} />ตั้งค่า</Link>}
+      </header>
       {data.trial && <Banner tone="amber"><b>โหมดทดลอง</b> · ข้อมูลที่คีย์ตอนนี้จะถูกลบก่อนเริ่มใช้จริง 1 ม.ค. 2570</Banner>}
       <div className="flex flex-wrap gap-2">
         {[data.prevPeriod, data.period].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).map((p) => <button key={p as string} type="button" onClick={() => setPeriod(p as string)} className={cn("rounded-full px-3 py-1.5 text-[12px] font-semibold ring-1", data.period === p ? "bg-slate-800 text-white ring-slate-800" : "bg-white text-slate-600 ring-slate-200")}>{monthTH(p as string)}</button>)}

@@ -70,7 +70,7 @@ export function CommentField({ value, onChange, placeholder, disabled }: { value
 }
 
 /** แนบรูปหลักฐาน: ถ่าย/เลือกรูป -> ย่อ -> อัปโหลดทันที (1-3 รูป) */
-export function PhotoField({ hint, photos, onUpload, onDelete, compact, disabled }: { hint: string; photos: AuditPhotoRow[]; onUpload: (f: File) => Promise<string | null>; onDelete: (id: number) => void; compact?: boolean; disabled?: boolean }) {
+export function PhotoField({ hint, photos, onUpload, onDelete, compact, disabled, srcOf, noDelete }: { hint: string; photos: AuditPhotoRow[]; onUpload: (f: File) => Promise<string | null>; onDelete: (id: number) => void; compact?: boolean; disabled?: boolean; srcOf?: (p: AuditPhotoRow) => string; noDelete?: boolean }) {
   const ref = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -85,8 +85,8 @@ export function PhotoField({ hint, photos, onUpload, onDelete, compact, disabled
   }
   const thumbs = photos.map((p) => (
     <span key={p.id} className="relative inline-block">
-      <a href={auditPhotoUrl(p.id)} target="_blank" rel="noreferrer"><img src={auditPhotoUrl(p.id)} alt="รูปหลักฐาน" loading="lazy" className={cn("rounded-lg object-cover ring-1 ring-slate-300", compact ? "h-9 w-9" : "h-12 w-12")} /></a>
-      {!disabled && <button type="button" onClick={() => onDelete(p.id)} aria-label="ลบรูป" className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-slate-700 text-[10px] leading-none text-white">×</button>}
+      <a href={(srcOf ?? ((x) => auditPhotoUrl(x.id)))(p)} target="_blank" rel="noreferrer"><img src={(srcOf ?? ((x) => auditPhotoUrl(x.id)))(p)} alt="รูปหลักฐาน" loading="lazy" className={cn("rounded-lg object-cover ring-1 ring-slate-300", compact ? "h-9 w-9" : "h-12 w-12")} /></a>
+      {!disabled && !noDelete && <button type="button" onClick={() => onDelete(p.id)} aria-label="ลบรูป" className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-slate-700 text-[10px] leading-none text-white">×</button>}
     </span>
   ));
   const btn = !disabled && n < 3 && (

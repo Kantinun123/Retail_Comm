@@ -29,8 +29,8 @@ export function StoreAuditHomeCard({ dealer }: { dealer?: string | null }) {
   } else if (staffLike) {
     href = mine ? `/app/store-audit/${mine.code}` : href;
     const st = mine?.dealerStatus;
-    urgent = st !== "submitted";
-    line = st === "submitted" ? `ส่งผลตรวจแล้ว ✓${mine?.total != null ? ` · คะแนน ${Math.round(mine.total * 10) / 10}/100` : ""}` : `${st === "draft" ? "กำลังกรอก" : "ยังไม่ได้ตรวจเดือนนี้"} · ปิดรับ ${dmy(d.closesOn)}`;
+    urgent = st !== "submitted" || (mine?.openFindings ?? 0) > 0;
+    line = st === "submitted" ? `ส่งผลตรวจแล้ว ✓${mine?.total != null ? ` · คะแนน ${Math.round(mine.total * 10) / 10}/100` : ""}${(mine?.openFindings ?? 0) > 0 ? ` · รอแก้ไข ${mine?.openFindings} ข้อ` : ""}` : `${st === "draft" ? "กำลังกรอก" : "ยังไม่ได้ตรวจเดือนนี้"} · ปิดรับ ${dmy(d.closesOn)}`;
   } else if (session.isAdmin) {
     line = `ร้านตรวจเองแล้ว ${dealerDone}/${n} · Area/Coach ตรวจแล้ว ${areaDone}/${n} · ปิดรับ ${dmy(d.closesOn)}`;
   } else {
@@ -47,6 +47,7 @@ export function StoreAuditHomeCard({ dealer }: { dealer?: string | null }) {
         </div>
         <Icon name="chevron_right" className="text-slate-300" />
       </Link>
+      {(session.isAdmin || session.areaKind === "area_head") && <Link href="/app/store-audit/overview" className="flex items-center gap-1 border-t border-slate-100 px-3.5 py-2 text-[11.5px] font-semibold text-slate-500"><Icon name="insights" style={{ fontSize: 15 }} />ภาพรวมเครือข่าย (คะแนนร้าน × หมวด · เทียบ Area กับคนนอก)</Link>}
       {session.isAdmin && <Link href="/app/store-audit/admin" className="flex items-center gap-1 border-t border-slate-100 px-3.5 py-2 text-[11.5px] font-semibold text-slate-500"><Icon name="settings" style={{ fontSize: 15 }} />ตั้งค่า (โหมดทดลอง / ล้างข้อมูลทดลอง)</Link>}
     </div>
   );
