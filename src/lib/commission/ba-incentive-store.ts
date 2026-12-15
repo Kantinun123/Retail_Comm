@@ -16,7 +16,8 @@ export interface BaMonth {
   gmv: number;             // รวม gmv_service
   lineCount: number;
   empCount: number;        // จำนวนพนักงานขาย (distinct emp_id)
-  paidDate: string | null; // วันที่ทำจ่ายล่าสุดของเดือน
+  paidDate: string | null; // วันที่ทำจ่ายแล้ว (ปฏิทินวันจ่าย หรือวันที่ทำจ่ายล่าสุดในไฟล์)
+  dueDate: string | null;  // กำหนดจ่าย (ยังไม่ถึง) จากปฏิทินวันจ่าย
 }
 
 export interface BaSummary {
@@ -74,7 +75,15 @@ type RawMonth = {
   line_count: number | string;
   emp_count: number | string;
   paid_date: string | null;
+  pay_date?: string | null;
 };
+/** วันจ่ายจากปฏิทิน (pay_date) มีก่อน: ถึงแล้ว = จ่ายแล้ว, ยังไม่ถึง = รอจ่าย · กำหนด ; ไม่มีปฏิทิน = paid_date เดิม */
+const todayBkk = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+function payOf(r: { paid_date: string | null; pay_date?: string | null }): { paidDate: string | null; dueDate: string | null } {
+  if (r.pay_date === undefined) return { paidDate: r.paid_date, dueDate: null };
+  const t = todayBkk();
+  return { paidDate: r.pay_date && r.pay_date <= t ? r.pay_date : null, dueDate: r.pay_date && r.pay_date > t ? r.pay_date : null };
+}
 
 function mapMonth(r: RawMonth): BaMonth {
   return {
@@ -83,7 +92,7 @@ function mapMonth(r: RawMonth): BaMonth {
     gmv: Number(r.gmv ?? 0),
     lineCount: Number(r.line_count ?? 0),
     empCount: Number(r.emp_count ?? 0),
-    paidDate: r.paid_date,
+    ...payOf(r),
   };
 }
 
