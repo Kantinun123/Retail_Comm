@@ -11,7 +11,9 @@ import type { createServiceClient } from "@/lib/supabase/service";
 
 type Sb = ReturnType<typeof createServiceClient>;
 const clean = (v: string | undefined) => (v ?? "").trim().replace(/^["']|["']$/g, "");
-export const emailEnabled = () => clean(process.env.EMAIL_ENABLED) === "1" && !!clean(process.env.RESEND_API_KEY);
+/** เหตุผลที่ยังส่งอีเมลไม่ได้ (null = พร้อมส่ง) — ใช้เขียน log โดยไม่พิมพ์ค่า key */
+export const emailDisabledReason = () => (clean(process.env.EMAIL_ENABLED) !== "1" ? "EMAIL_ENABLED is not 1" : !clean(process.env.RESEND_API_KEY) ? "RESEND_API_KEY missing" : null);
+export const emailEnabled = () => emailDisabledReason() === null;
 const FROM = () => clean(process.env.EMAIL_FROM) || "Retail Comm <noreply@retail-com.com>";
 const APP_URL = "https://retail-comm.vercel.app";
 const INTERNAL = /@retail-comm\.local$/i;
@@ -75,7 +77,7 @@ async function resolveRecipient(sb: Sb, userId: string): Promise<{ email: string
 export async function emailUsers(sb: Sb, userIds: (string | null | undefined)[], mail: MailContent, extraEmails: (string | null | undefined)[] = [], isTestRequest = false): Promise<number> {
   if (!emailEnabled()) {
     // บอกเหตุผลใน log (ไม่พิมพ์ค่า key / อีเมล)
-    console.info(`email skipped: ${clean(process.env.EMAIL_ENABLED) !== "1" ? "EMAIL_ENABLED is not 1" : "RESEND_API_KEY missing"}`);
+    console.info(`email skipped: ${emailDisabledReason()}`);
     return 0;
   }
   try {

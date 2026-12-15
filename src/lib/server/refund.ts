@@ -3,7 +3,7 @@ import type { AuthContext } from "@/lib/supabase/auth-context";
 import { canAccessDealer } from "@/lib/supabase/auth-context";
 import type { createServiceClient } from "@/lib/supabase/service";
 import { pushToUser } from "@/lib/server/push";
-import { emailEnabled, emailUsers, type MailContent } from "@/lib/server/email";
+import { emailDisabledReason, emailUsers, type MailContent } from "@/lib/server/email";
 import { businessDaysBetween } from "@/lib/server/boq";
 type Sb = ReturnType<typeof createServiceClient>;
 
@@ -265,7 +265,9 @@ const REFUND_MAIL: Partial<Record<RefundEvent, (x: { extra?: string; r: RefundRo
 const thDate = (iso: string | null | undefined) => (iso ? new Date(new Date(iso).getTime() + 7 * 3600e3).toISOString().slice(0, 10).split("-").reverse().join("/") : null);
 async function emailRefund(sb: Sb, r: RefundRow, event: RefundEvent, ids: (string | null | undefined)[], extra?: string) {
   const make = REFUND_MAIL[event];
-  if (!make || !emailEnabled()) return;
+  if (!make) return;
+  const off = emailDisabledReason();
+  if (off) { console.info(`email skipped: ${off}`); return; }
   const { data: d } = await sb.from("refund_requests").select("project_no, so_no, dealer_code, requester_id, requester_email, due_at, parcel_tracking").eq("id", r.id).maybeSingle();
   const m = make({ extra, r, due: thDate(d?.due_at as string | null), tracking: (d?.parcel_tracking as string | null) ?? null });
   const amount = `฿${Number(r.refund_amount).toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
