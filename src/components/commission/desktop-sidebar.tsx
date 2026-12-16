@@ -46,7 +46,7 @@ export function DesktopSidebar() {
       { href: "/app/tools", icon: "construction", label: "เครื่องมือ", match: under("/app/tools") },
       { href: "/app/chat", icon: "@assistant", label: "น้องเลขา", match: under("/app/chat") },
     ] });
-  } else if (areaV2 && session.isArea && !session.areaViewDealer && !session.areaViewRep) {
+  } else if (areaV2 && session.isArea) {
     // Area / Coach / หัวหน้า Area หน้าใหม่: เมนูเดียวกับเมนูล่าง
     groups.push({ items: [
       { href: AREA_HOME, icon: "checklist", label: "ติดตามงาน", match: (p) => p === AREA_HOME },

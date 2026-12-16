@@ -183,7 +183,7 @@ export function BottomNav({ active }: { active: NavKey }) {
   const { session } = useSession();
   const salesV2 = useSalesV2();
   const dealerV2 = useDealerV2();
-  const areaV2 = useAreaV2() && !session?.areaViewDealer && !session?.areaViewRep;
+  const areaV2 = useAreaV2() && !!session?.isArea;
   if (salesV2 || dealerV2 || areaV2) {
     // หน้าเดิมส่ง active="home" -> พนักงานขาย = ติดตามงาน ; ร้านค้า = ผลงานของฉัน ; Area: areaHome = ติดตามงาน
     const act = areaV2 && active === "areaHome" ? "work" : active === "home" ? (dealerV2 ? "perf" : "work") : active;
