@@ -259,7 +259,8 @@ function StoreRow({ s, v, open, onToggle, pace, onViewAs, onDrill }: { s: Store;
         <Icon name={open ? "expand_less" : "expand_more"} className="text-slate-300" />
       </button>
       {open && (
-        <div className="space-y-3 bg-slate-50/70 px-3.5 pb-3.5 pt-1">
+        <div className="space-y-3 bg-slate-50/70 px-3.5 pb-3.5 pt-2">
+          <button type="button" onClick={onViewAs} className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#d32029] py-2.5 text-[12.5px] font-bold text-white shadow-sm"><Icon name="visibility" style={{ fontSize: 17 }} />ดูในมุมร้านค้า · เห็นเหมือนที่ร้านเห็น (อ่านอย่างเดียว)</button>
           {([["Solution (งานบริการ)", SVC_G, s.svcG, s.svc, "#e11d48", "baht", "svc"], ["สินค้า (Retail 6 กลุ่ม)", PROD_G, s.prodG, s.prod, "#0ea5e9", "baht", "prod"], ["แบบรับเข้า (จำนวนแบบ)", INT_G, s.intakeG, s.intake, "#8b5cf6", "job", "intake"]] as const).map(([t, names, g, ser, col, un, kd]) => (
             <div key={t}>
               <p className="mb-1 text-[11px] font-bold text-slate-600">{t}</p>
@@ -277,10 +278,7 @@ function StoreRow({ s, v, open, onToggle, pace, onViewAs, onDrill }: { s: Store;
               <Spark v={ser.slice(0, TODAY.m).map((c) => Math.round((c.act / Math.max(1, c.tg)) * 100))} color={col} />
             </div>
           ))}
-          <div className="grid grid-cols-2 gap-2">
-            <button type="button" className="rounded-xl bg-white py-2 text-[12px] font-bold text-[#d32029] ring-1 ring-[#d32029]/30">ดูรายงานร้านนี้ →</button>
-            <button type="button" onClick={onViewAs} className="flex items-center justify-center gap-1 rounded-xl bg-[#d32029] py-2 text-[12px] font-bold text-white"><Icon name="visibility" style={{ fontSize: 15 }} />ดูในมุมร้านค้า</button>
-          </div>
+
         </div>
       )}
     </li>

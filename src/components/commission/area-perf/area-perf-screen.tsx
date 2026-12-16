@@ -5,7 +5,6 @@
    พอร์ตจาก Mock /mock/area-perf */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { setAreaStore } from "@/lib/commission/session";
 import { startViewAs } from "@/lib/commission/view-as";
 import { BottomNav } from "@/components/commission/bottom-nav";
 import { Icon } from "@/components/commission/icon";
@@ -265,7 +264,7 @@ function DrillSheet({ d, v, year, expected, onClose }: { d: Drill; v: View; year
 }
 
 /* ---------- แถวร้าน ---------- */
-function StoreRow({ s, d, v, pace, open, onToggle, onDrill, onOpenStore, onViewAs, viewBusy }: { s: Store; d: Overview; v: View; pace: number; open: boolean; onToggle: () => void; onDrill: (x: Drill) => void; onOpenStore: () => void; onViewAs: () => void; viewBusy: boolean }) {
+function StoreRow({ s, d, v, pace, open, onToggle, onDrill, onViewAs, viewBusy }: { s: Store; d: Overview; v: View; pace: number; open: boolean; onToggle: () => void; onDrill: (x: Drill) => void; onViewAs: () => void; viewBusy: boolean }) {
   const worst = worstOf(s, v);
   return (
     <li className="border-t border-slate-100 first:border-t-0">
@@ -286,7 +285,8 @@ function StoreRow({ s, d, v, pace, open, onToggle, onDrill, onOpenStore, onViewA
         <Icon name={open ? "expand_less" : "expand_more"} className="text-slate-300" />
       </button>
       {open && (
-        <div className="space-y-3 bg-slate-50/70 px-3.5 pb-3.5 pt-1">
+        <div className="space-y-3 bg-slate-50/70 px-3.5 pb-3.5 pt-2">
+          <button type="button" onClick={onViewAs} disabled={viewBusy} className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#d32029] py-2.5 text-[12.5px] font-bold text-white shadow-sm disabled:opacity-60"><Icon name="visibility" style={{ fontSize: 17 }} />{viewBusy ? "กำลังเปิด…" : "ดูในมุมร้านค้า · เห็นเหมือนที่ร้านเห็น (อ่านอย่างเดียว)"}</button>
           {KINDS.map((K) => {
             const names = K.k === "design_intake" ? [] : d.groups[K.k] ?? [];
             const trend = Array.from({ length: d.curMonth }, (_, i) => { const c = s.k[K.k][12 + i]; return c[1] > 0 ? Math.round((c[0] / c[1]) * 100) : 0; });
@@ -311,10 +311,6 @@ function StoreRow({ s, d, v, pace, open, onToggle, onDrill, onOpenStore, onViewA
             );
           })}
           <p className="text-[11px] text-slate-500">Area {s.area} · Coach {s.coach}</p>
-          <div className="grid grid-cols-2 gap-2">
-            <button type="button" onClick={onOpenStore} className="rounded-xl bg-white py-2 text-[12px] font-bold text-[#d32029] ring-1 ring-[#d32029]/30">ข้อมูลร้านนี้ (มุมมองเดิม)</button>
-            <button type="button" onClick={onViewAs} disabled={viewBusy} className="flex items-center justify-center gap-1 rounded-xl bg-[#d32029] py-2 text-[12px] font-bold text-white disabled:opacity-60"><Icon name="visibility" style={{ fontSize: 15 }} />{viewBusy ? "กำลังเปิด…" : "ดูในมุมร้านค้า"}</button>
-          </div>
         </div>
       )}
     </li>
@@ -378,7 +374,6 @@ function Board({ d }: { d: Overview }) {
   const score = (g: (typeof groups)[number]) => KINDS.reduce((a, K) => a + (pct(g.c[K.k]) ?? 0), 0);
   const worstModel = [...groups].sort((a, b) => score(a) - score(b))[0]?.m;
   const goto = (id: string) => { setCollapsed((c) => ({ ...c, [id]: false })); setTimeout(() => refs.current[id]?.scrollIntoView({ behavior: "smooth", block: "start" }), 50); };
-  const openStorePage = (code: string) => { setAreaStore(code); router.push("/app/home"); };
   const [viewBusy, setViewBusy] = useState<string | null>(null);
   const [viewErr, setViewErr] = useState<string | null>(null);
   /** ดูในมุมร้านค้า (อ่านอย่างเดียว) ; ออกแล้วกลับมาหน้านี้ */
@@ -463,7 +458,7 @@ function Board({ d }: { d: Overview }) {
               {isOpen && (
                 <ul className="border-t border-slate-100">
                   {g.list.length === 0 && <li className="px-3.5 py-4 text-center text-[12px] text-slate-400">ทุกร้านถึงเป้าแล้ว ✓</li>}
-                  {g.list.map((s) => <div id={`s-${s.code}`} key={s.code} className="scroll-mt-32"><StoreRow s={s} d={d} v={v} pace={pace} open={openCode === s.code} onToggle={() => setOpenStore(openCode === s.code ? "" : s.code)} onDrill={setDrill} onOpenStore={() => openStorePage(s.code)} onViewAs={() => viewAsStore(s.code)} viewBusy={viewBusy === s.code} /></div>)}
+                  {g.list.map((s) => <div id={`s-${s.code}`} key={s.code} className="scroll-mt-32"><StoreRow s={s} d={d} v={v} pace={pace} open={openCode === s.code} onToggle={() => setOpenStore(openCode === s.code ? "" : s.code)} onDrill={setDrill} onViewAs={() => viewAsStore(s.code)} viewBusy={viewBusy === s.code} /></div>)}
                 </ul>
               )}
             </section>
