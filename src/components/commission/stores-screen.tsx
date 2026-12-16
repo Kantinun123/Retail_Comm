@@ -14,6 +14,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "./icon";
 import { BottomNav } from "./bottom-nav";
 import { useSession, useHomeHref, setAreaStore, doLogout } from "@/lib/commission/session";
+import { ViewAsStoreButton } from "./view-as-store-button";
 import { getStoreTeamCaps } from "@/lib/commission/permissions";
 import { chronicText, fetchTracking, shortDate, type TrackStore } from "@/lib/commission/eval-tracking-store";
 import {
@@ -431,6 +432,7 @@ export function StoresScreen() {
                     {session.areaViewDealer === s.code ? "กำลังดูร้านนี้ · เปิดหน้าข้อมูล" : "ดูข้อมูลร้าน (ยอดขาย / ผลประโยชน์)"}
                   </button>
                 )}
+                {session.isArea && <ViewAsStoreButton code={s.code} className="mt-2" />}
               </div>
             ))}
             {filtered.length === 0 && (

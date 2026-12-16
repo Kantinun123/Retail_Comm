@@ -14,6 +14,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "./icon";
 import { EvalRequiredCard } from "./eval-required-card";
 import { StoreLocationCard } from "./store-location-card";
+import { ViewAsStoreButton } from "./view-as-store-button";
 import { BottomNav } from "./bottom-nav";
 import { EmployeeEditModal } from "./employee-edit-modal";
 import { SupervisorPickerModal } from "./supervisor-picker-modal";
@@ -272,6 +273,7 @@ export function StoreDetailScreen({ code }: { code: string }) {
             </p>
           )}
 
+          <ViewAsStoreButton code={store.code} />
           <StoreLocationCard code={store.code} admin={!!session?.isAdmin} />
 
           {/* Admin: เปิด/ปิดการตรวจประเมินรายเดือนของร้าน (มีผลตั้งแต่เดือนนี้) */}
