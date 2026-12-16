@@ -40,6 +40,8 @@ import { TimelineHomeCard } from "./customer-timeline-screen";
 import { EmployeeRequestCard } from "./employee-request-card";
 import { useDealerV2 } from "@/lib/commission/sales-v2";
 import { DealerHealthSection } from "./dealer-home/dealer-health-section";
+/** ส่วนที่ 6 สุขภาพร้าน (หน้าใหม่ร้านค้า) — ซ่อนไว้ก่อนตามที่ผู้ใช้สั่ง 16 ธ.ค. 69 ; เปิด = true */
+const SHOW_DEALER_HEALTH = false;
 import { NotificationBell } from "./notification-bell";
 import { AttentionList, MonthOverview, PerformanceCards, buildAttention, perfStatus, useLatestEvalFails } from "./home-performance";
 import { PeriodBar, defaultPick, toView, type PeriodPick } from "./hub-period";
@@ -747,7 +749,7 @@ export function HomeHubScreen() {
         )}
 
         {/* BOQ DECAAR ของร้าน (ต่อท้ายหน้าเดิม ไม่เปลี่ยนส่วนอื่น) — admin ดูทุกร้านที่หน้าหลัก admin */}
-        {v2 && dealerCode && <DealerHealthSection dealer={dealerCode} csSum={csSum} />}
+        {SHOW_DEALER_HEALTH && v2 && dealerCode && <DealerHealthSection dealer={dealerCode} csSum={csSum} />}
         {!v2 && !adminAllStores && dealerCode && (
           <BoqSummaryCard dealer={dealerCode} title="BOQ DECAAR ของร้าน" sub="งานที่พนักงานในร้านขอ (ดูอย่างเดียว) · แตะเพื่อดูรายละเอียด" rowsBy="reps" />
         )}
