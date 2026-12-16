@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
-import { VIEW_AS_COOKIE, canUseViewAs, decodeViewAs } from "@/lib/server/view-as";
+import { AREA_VIEW_AS_ROLES, VIEW_AS_COOKIE, areaMayViewAs, canUseViewAs, decodeViewAs } from "@/lib/server/view-as";
 
 /**
  * ตัวตนผู้ใช้จริงฝั่ง server (จาก cookie session ของ Supabase Auth + profiles)
@@ -33,7 +33,9 @@ export interface AuthContext {
  */
 export async function getAuthContext(): Promise<AuthContext | null> {
   const real = await getRealAuthContext();
-  if (!real || real.role !== "admin" || !canUseViewAs(real.email)) return real;
+  if (!real) return real;
+  const isAdminViewer = real.role === "admin" && canUseViewAs(real.email);
+  if (!isAdminViewer && !AREA_VIEW_AS_ROLES.has(real.role)) return real;
   let raw: string | undefined;
   try {
     raw = (await cookies()).get(VIEW_AS_COOKIE)?.value;
@@ -47,6 +49,8 @@ export async function getAuthContext(): Promise<AuthContext | null> {
     .select("role, status, rep_code, dealer_code, must_change_password, is_test, email")
     .eq("id", p.t)
     .maybeSingle();
+  // Area/Coach/หัวหน้า Area: ใช้ cookie ได้เฉพาะเป้าหมายที่เป็นบัญชีร้านค้าในร้านที่ดูแล (ตรวจซ้ำทุก request)
+  if (!isAdminViewer && !(tp && areaMayViewAs(real, tp))) return real;
   const target = await contextFromProfile(p.t, (tp?.email as string | null) ?? null, tp);
   if (!target) return null; // ผู้ใช้เป้าหมายยังไม่อนุมัติ/ถูกระงับ = เห็นเหมือนเขา (เข้าไม่ได้)
   // ไม่บังคับเปลี่ยนรหัสผ่านแทนผู้ใช้ (อ่านอย่างเดียว)

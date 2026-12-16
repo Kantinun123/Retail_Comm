@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { setAreaStore } from "@/lib/commission/session";
+import { startViewAs } from "@/lib/commission/view-as";
 import { Icon } from "@/components/commission/icon";
 import { cn } from "@/lib/utils";
 
@@ -254,7 +255,7 @@ function DrillSheet({ d, v, year, expected, onClose }: { d: Drill; v: View; year
 }
 
 /* ---------- แถวร้าน ---------- */
-function StoreRow({ s, d, v, pace, open, onToggle, onDrill, onOpenStore }: { s: Store; d: Overview; v: View; pace: number; open: boolean; onToggle: () => void; onDrill: (x: Drill) => void; onOpenStore: () => void }) {
+function StoreRow({ s, d, v, pace, open, onToggle, onDrill, onOpenStore, onViewAs, viewBusy }: { s: Store; d: Overview; v: View; pace: number; open: boolean; onToggle: () => void; onDrill: (x: Drill) => void; onOpenStore: () => void; onViewAs: () => void; viewBusy: boolean }) {
   const worst = worstOf(s, v);
   return (
     <li className="border-t border-slate-100 first:border-t-0">
@@ -300,7 +301,10 @@ function StoreRow({ s, d, v, pace, open, onToggle, onDrill, onOpenStore }: { s: 
             );
           })}
           <p className="text-[11px] text-slate-500">Area {s.area} · Coach {s.coach}</p>
-          <button type="button" onClick={onOpenStore} className="w-full rounded-xl bg-white py-2 text-[12px] font-bold text-[#d32029] ring-1 ring-[#d32029]/30">เปิดข้อมูลร้านนี้ →</button>
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={onOpenStore} className="rounded-xl bg-white py-2 text-[12px] font-bold text-[#d32029] ring-1 ring-[#d32029]/30">ข้อมูลร้านนี้ (มุมมองเดิม)</button>
+            <button type="button" onClick={onViewAs} disabled={viewBusy} className="flex items-center justify-center gap-1 rounded-xl bg-[#d32029] py-2 text-[12px] font-bold text-white disabled:opacity-60"><Icon name="visibility" style={{ fontSize: 15 }} />{viewBusy ? "กำลังเปิด…" : "ดูในมุมร้านค้า"}</button>
+          </div>
         </div>
       )}
     </li>
@@ -365,6 +369,14 @@ function Board({ d }: { d: Overview }) {
   const worstModel = [...groups].sort((a, b) => score(a) - score(b))[0]?.m;
   const goto = (id: string) => { setCollapsed((c) => ({ ...c, [id]: false })); setTimeout(() => refs.current[id]?.scrollIntoView({ behavior: "smooth", block: "start" }), 50); };
   const openStorePage = (code: string) => { setAreaStore(code); router.push("/app/home"); };
+  const [viewBusy, setViewBusy] = useState<string | null>(null);
+  const [viewErr, setViewErr] = useState<string | null>(null);
+  /** ดูในมุมร้านค้า (อ่านอย่างเดียว) ; ออกแล้วกลับมาหน้านี้ */
+  const viewAsStore = async (code: string) => {
+    setViewBusy(code); setViewErr(null);
+    const r = await startViewAs("", { dealerCode: code, returnTo: "/app/area-perf" });
+    if (r.ok) router.replace(r.href); else { setViewErr(r.error); setViewBusy(null); }
+  };
   const period = mode === "month" ? `เดือน ${MONTHS_FULL[mon - 1]} ${d.year + 543}` : `สะสม ม.ค.–${MONTHS[lastFull - 1]} ${d.year + 543}`;
   const expectedOf = (x: Drill): C => {
     const names = x.g === "ทุกกลุ่ม" || x.kind === "design_intake" ? null : x.g;
@@ -391,6 +403,7 @@ function Board({ d }: { d: Overview }) {
         </div>
       </header>
 
+      {viewErr && <p role="alert" className="mb-2 rounded-xl bg-rose-50 px-3 py-2 text-[12px] text-rose-700 ring-1 ring-rose-200">{viewErr}</p>}
       <div ref={sentinel} className="h-px" />
       <div className={cn("fixed inset-x-0 top-0 z-40 border-b border-slate-200 bg-white/95 px-3 py-2 shadow-sm backdrop-blur transition-all lg:pl-64", compact ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-full opacity-0")}>
         <div className="mx-auto max-w-[1100px]">
@@ -440,7 +453,7 @@ function Board({ d }: { d: Overview }) {
               {isOpen && (
                 <ul className="border-t border-slate-100">
                   {g.list.length === 0 && <li className="px-3.5 py-4 text-center text-[12px] text-slate-400">ทุกร้านถึงเป้าแล้ว ✓</li>}
-                  {g.list.map((s) => <div id={`s-${s.code}`} key={s.code} className="scroll-mt-32"><StoreRow s={s} d={d} v={v} pace={pace} open={openCode === s.code} onToggle={() => setOpenStore(openCode === s.code ? "" : s.code)} onDrill={setDrill} onOpenStore={() => openStorePage(s.code)} /></div>)}
+                  {g.list.map((s) => <div id={`s-${s.code}`} key={s.code} className="scroll-mt-32"><StoreRow s={s} d={d} v={v} pace={pace} open={openCode === s.code} onToggle={() => setOpenStore(openCode === s.code ? "" : s.code)} onDrill={setDrill} onOpenStore={() => openStorePage(s.code)} onViewAs={() => viewAsStore(s.code)} viewBusy={viewBusy === s.code} /></div>)}
                 </ul>
               )}
             </section>

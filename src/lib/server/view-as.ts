@@ -70,3 +70,17 @@ export const viewAsCookieOptions = {
   path: "/",
   maxAge: VIEW_AS_IDLE_SECONDS,
 };
+
+/** บทบาทที่ดูในฐานะ "ร้านค้า" ของร้านที่ตัวเองดูแลได้ (อ่านอย่างเดียว) */
+export const AREA_VIEW_AS_ROLES = new Set(["area", "coach", "re", "area_head"]);
+/** กติกา: Area/Coach/RE/หัวหน้า Area ดูได้เฉพาะบัญชีร้านค้า (dealer) ของร้านที่อยู่ในสิทธิ์ ; บัญชีทดสอบของร้านดูได้เมื่อผู้ดูเป็นบัญชีทดสอบเท่านั้น */
+export function areaMayViewAs(
+  real: { role: string; allowedDealerCodes: "all" | string[]; isTest: boolean },
+  target: { role: string | null; dealer_code: string | null; is_test: boolean | null },
+): boolean {
+  if (!AREA_VIEW_AS_ROLES.has(real.role)) return false;
+  if (target.role !== "dealer" || !target.dealer_code) return false;
+  if (real.allowedDealerCodes !== "all" && !real.allowedDealerCodes.includes(target.dealer_code)) return false;
+  if (target.is_test === true && !real.isTest) return false;
+  return true;
+}

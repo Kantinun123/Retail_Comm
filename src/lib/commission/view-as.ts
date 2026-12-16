@@ -55,11 +55,14 @@ export async function fetchViewAsStatus(): Promise<{ allowed: boolean; active: V
   return j?.ok ? { allowed: !!j.allowed, active: j.active ?? null } : null;
 }
 
-/** เริ่มดูในฐานะผู้ใช้ -> คืนหน้าแรกของผู้ใช้คนนั้น (หรือข้อความผิดพลาด) */
-export async function startViewAs(userId: string): Promise<{ ok: true; href: string } | { ok: false; error: string }> {
-  const res = await fetch("/api/admin/view-as", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId }) });
+/** หน้าที่ต้องกลับไปเมื่อออกจากโหมด (ตั้งตอน Area/Coach เริ่มดูในมุมร้านค้า) */
+const RETURN_KEY = "viewAsReturn";
+/** เริ่มดูในฐานะผู้ใช้ (Admin ส่ง userId ; Area/Coach/หัวหน้า Area ส่ง dealerCode = ดูในมุมร้านค้า) -> คืนหน้าแรกของผู้ใช้คนนั้น (หรือข้อความผิดพลาด) */
+export async function startViewAs(userId: string, opts?: { dealerCode?: string; returnTo?: string }): Promise<{ ok: true; href: string } | { ok: false; error: string }> {
+  const res = await fetch("/api/admin/view-as", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(opts?.dealerCode ? { dealerCode: opts.dealerCode } : { userId }) });
   const j = await res.json().catch(() => null);
   if (!res.ok || !j?.ok) return { ok: false, error: j?.error ?? `HTTP ${res.status}` };
+  if (opts?.returnTo) sessionStorage.setItem(RETURN_KEY, opts.returnTo);
   sessionStorage.setItem(KEY, JSON.stringify({ ...j.target, startedAt: new Date().toISOString() }));
   sessionStorage.removeItem(LOGGED_OUT_KEY);
   const href = await restoreSession(null);
@@ -76,5 +79,8 @@ export async function exitViewAs(): Promise<string> {
   await fetch("/api/admin/view-as", { method: "DELETE" }).catch(() => {});
   clearViewAsLocal();
   sessionStorage.removeItem(LOGGED_OUT_KEY);
-  return (await restoreSession(null)) ?? "/";
+  const home = (await restoreSession(null)) ?? "/";
+  const back = sessionStorage.getItem(RETURN_KEY);
+  sessionStorage.removeItem(RETURN_KEY);
+  return back && back.startsWith("/app/") ? back : home;
 }
