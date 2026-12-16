@@ -38,9 +38,9 @@ export function useSalesV2(): boolean {
 }
 
 /* ---------- ร้านค้า: หน้าใหม่ (ผลงานของฉัน / ติดตามงาน / เครื่องมือ / เลขา / ฉัน) ----------
-   - NEXT_PUBLIC_DEALER_V2=1 = เปิดให้ร้านค้าทุกร้าน ; ยังไม่ตั้ง = เห็นเฉพาะบัญชีทดสอบ
+   - เปิดให้ร้านค้าทุกร้านแล้ว (16 ธ.ค. 69) ; ปิดกลับ = ตั้ง NEXT_PUBLIC_DEALER_V2=0 ใน Vercel แล้ว redeploy (เห็นเฉพาะบัญชีทดสอบ)
    - Admin ที่ "ดูมุมมองร้านค้า" เห็นหน้าใหม่เสมอ (ดูก่อนเปิดจริงได้) ; Area ที่ดูข้อมูลร้านยังใช้หน้าเดิม */
-const DEALER_FLAG_ON = process.env.NEXT_PUBLIC_DEALER_V2 === "1";
+const DEALER_FLAG_ON = process.env.NEXT_PUBLIC_DEALER_V2 !== "0";
 export function useDealerV2(): boolean {
   const { session } = useSession();
   const test = useSyncExternalStore(subscribe, read, () => null);
