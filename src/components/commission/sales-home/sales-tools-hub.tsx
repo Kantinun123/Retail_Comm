@@ -9,6 +9,7 @@ import { BottomNav } from "@/components/commission/bottom-nav";
 import { cn } from "@/lib/utils";
 import { KIND_META, categoriesOf, fetchSalesTools, type SalesTool } from "@/lib/commission/sales-tools-store";
 import { SalesHeader, SectionTitle, glass } from "./shared";
+import { AreaBenefitCards } from "./area-benefit-picker";
 
 const FORMS = [
   { t: "ขอ BOQ DECAAR", s: "ส่งงานให้ห้องแบบทำ BOQ / 3D", i: "design_services", href: "/app/boq/new" },
@@ -78,6 +79,7 @@ export function SalesToolsHub({ variant = "sales" }: { variant?: "sales" | "deal
   return (
     <>
       <SalesHeader title="เครื่องมือ" />
+      {area && <AreaBenefitCards />}
       <SectionTitle icon="assignment" title={area ? "ข้อมูลและรายงาน" : dealer ? "ของร้าน" : "แบบฟอร์ม / คำขอ"} />
       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
         {(area ? AREA_FORMS : dealer ? DEALER_FORMS : FORMS).filter((x) => x.href !== "/app/boq/new" || boqCan).map((x) => (
