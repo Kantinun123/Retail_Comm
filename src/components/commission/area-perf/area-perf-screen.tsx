@@ -264,7 +264,7 @@ function DrillSheet({ d, v, year, expected, onClose }: { d: Drill; v: View; year
 }
 
 /* ---------- แถวร้าน ---------- */
-function StoreRow({ s, d, v, pace, open, onToggle, onDrill, onViewAs, viewBusy }: { s: Store; d: Overview; v: View; pace: number; open: boolean; onToggle: () => void; onDrill: (x: Drill) => void; onViewAs: () => void; viewBusy: boolean }) {
+function StoreRow({ s, d, v, pace, open, onToggle, onDrill }: { s: Store; d: Overview; v: View; pace: number; open: boolean; onToggle: () => void; onDrill: (x: Drill) => void }) {
   const worst = worstOf(s, v);
   return (
     <li className="border-t border-slate-100 first:border-t-0">
@@ -286,7 +286,6 @@ function StoreRow({ s, d, v, pace, open, onToggle, onDrill, onViewAs, viewBusy }
       </button>
       {open && (
         <div className="space-y-3 bg-slate-50/70 px-3.5 pb-3.5 pt-2">
-          <button type="button" onClick={onViewAs} disabled={viewBusy} className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#d32029] py-2.5 text-[12.5px] font-bold text-white shadow-sm disabled:opacity-60"><Icon name="visibility" style={{ fontSize: 17 }} />{viewBusy ? "กำลังเปิด…" : "ดูในมุมร้านค้า · เห็นเหมือนที่ร้านเห็น (อ่านอย่างเดียว)"}</button>
           {KINDS.map((K) => {
             const names = K.k === "design_intake" ? [] : d.groups[K.k] ?? [];
             const trend = Array.from({ length: d.curMonth }, (_, i) => { const c = s.k[K.k][12 + i]; return c[1] > 0 ? Math.round((c[0] / c[1]) * 100) : 0; });
@@ -405,6 +404,10 @@ function Board({ d }: { d: Overview }) {
             <button type="button" onClick={() => setPicker(true)} className="flex min-w-0 flex-1 items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-left text-[12px] ring-1 ring-slate-200"><Icon name="storefront" className="shrink-0 text-slate-400" style={{ fontSize: 17 }} /><span className="truncate font-semibold text-slate-700">{picked.length === 0 ? `ร้านทั้งหมด (${stores.length})` : picked.length === 1 ? d.stores.find((s) => s.code === picked[0])?.name : `เลือก ${picked.length} ร้าน`}</span><Icon name="expand_more" className="ml-auto shrink-0 text-slate-400" style={{ fontSize: 17 }} /></button>
             {filtered && <button type="button" onClick={() => { setModelSel([]); setPicked([]); setAreaSel(""); setOpenStore(null); }} className="shrink-0 rounded-xl px-2 py-2 text-[11.5px] font-bold text-[#d32029]">ล้าง</button>}
           </div>
+          <button type="button" onClick={() => single && viewAsStore(single)} disabled={!single || viewBusy !== null} className={cn("flex w-full max-w-xl items-center justify-center gap-1.5 rounded-xl py-2.5 text-[12.5px] font-bold transition", single ? "bg-[#d32029] text-white shadow-sm hover:-translate-y-0.5 disabled:opacity-60" : "bg-slate-100 text-slate-400")}>
+            <Icon name="visibility" style={{ fontSize: 17 }} />
+            {viewBusy ? "กำลังเปิด…" : single ? `ดูในมุมร้านค้า · ${stores[0].name} (อ่านอย่างเดียว)` : "ดูในมุมร้านค้า · เลือกร้านเดียวก่อน"}
+          </button>
         </div>
       </header>
 
@@ -458,7 +461,7 @@ function Board({ d }: { d: Overview }) {
               {isOpen && (
                 <ul className="border-t border-slate-100">
                   {g.list.length === 0 && <li className="px-3.5 py-4 text-center text-[12px] text-slate-400">ทุกร้านถึงเป้าแล้ว ✓</li>}
-                  {g.list.map((s) => <div id={`s-${s.code}`} key={s.code} className="scroll-mt-32"><StoreRow s={s} d={d} v={v} pace={pace} open={openCode === s.code} onToggle={() => setOpenStore(openCode === s.code ? "" : s.code)} onDrill={setDrill} onViewAs={() => viewAsStore(s.code)} viewBusy={viewBusy === s.code} /></div>)}
+                  {g.list.map((s) => <div id={`s-${s.code}`} key={s.code} className="scroll-mt-32"><StoreRow s={s} d={d} v={v} pace={pace} open={openCode === s.code} onToggle={() => setOpenStore(openCode === s.code ? "" : s.code)} onDrill={setDrill} /></div>)}
                 </ul>
               )}
             </section>

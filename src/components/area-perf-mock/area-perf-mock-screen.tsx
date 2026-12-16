@@ -236,7 +236,7 @@ function Summary({ title, icon, c, pace, compact, unit = "baht", className, onOp
   );
 }
 
-function StoreRow({ s, v, open, onToggle, pace, onViewAs, onDrill }: { s: Store; v: View; open: boolean; onToggle: () => void; pace: number; onViewAs: () => void; onDrill: (d: Drill) => void }) {
+function StoreRow({ s, v, open, onToggle, pace, onDrill }: { s: Store; v: View; open: boolean; onToggle: () => void; pace: number; onDrill: (d: Drill) => void }) {
   const ps = pct(cellOf(s.svc, v)), pp = pct(cellOf(s.prod, v)), pi = pct(cellOf(s.intake, v));
   const worst = [ps, pp, pi].filter((x): x is number => x !== null).sort((a, b) => a - b)[0] ?? null;
   const dot = TONE[tone(worst, pace)].dot;
@@ -260,7 +260,6 @@ function StoreRow({ s, v, open, onToggle, pace, onViewAs, onDrill }: { s: Store;
       </button>
       {open && (
         <div className="space-y-3 bg-slate-50/70 px-3.5 pb-3.5 pt-2">
-          <button type="button" onClick={onViewAs} className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#d32029] py-2.5 text-[12.5px] font-bold text-white shadow-sm"><Icon name="visibility" style={{ fontSize: 17 }} />ดูในมุมร้านค้า · เห็นเหมือนที่ร้านเห็น (อ่านอย่างเดียว)</button>
           {([["Solution (งานบริการ)", SVC_G, s.svcG, s.svc, "#e11d48", "baht", "svc"], ["สินค้า (Retail 6 กลุ่ม)", PROD_G, s.prodG, s.prod, "#0ea5e9", "baht", "prod"], ["แบบรับเข้า (จำนวนแบบ)", INT_G, s.intakeG, s.intake, "#8b5cf6", "job", "intake"]] as const).map(([t, names, g, ser, col, un, kd]) => (
             <div key={t}>
               <p className="mb-1 text-[11px] font-bold text-slate-600">{t}</p>
@@ -396,6 +395,9 @@ export function AreaPerfMockScreen() {
               <button type="button" onClick={() => setPicker(true)} className="flex min-w-0 flex-1 items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-left text-[12px] ring-1 ring-slate-200"><Icon name="storefront" className="shrink-0 text-slate-400" style={{ fontSize: 17 }} /><span className="truncate font-semibold text-slate-700">{picked.length === 0 ? `ร้านทั้งหมด (${stores.length})` : picked.length === 1 ? allStores.find((s) => s.code === picked[0])?.name : `เลือก ${picked.length} ร้าน`}</span><Icon name="expand_more" className="ml-auto shrink-0 text-slate-400" style={{ fontSize: 17 }} /></button>
               {filtered && <button type="button" onClick={() => { setModelSel([]); setPicked([]); setOpenStore(null); }} className="shrink-0 rounded-xl px-2 py-2 text-[11.5px] font-bold text-[#d32029]">ล้าง</button>}
             </div>
+            <button type="button" onClick={() => stores.length === 1 && setAsStore(stores[0])} disabled={stores.length !== 1} className={cn("flex w-full items-center justify-center gap-1.5 rounded-xl py-2.5 text-[12.5px] font-bold", stores.length === 1 ? "bg-[#d32029] text-white shadow-sm" : "bg-slate-100 text-slate-400")}>
+              <Icon name="visibility" style={{ fontSize: 17 }} />{stores.length === 1 ? `ดูในมุมร้านค้า · ${stores[0].name} (อ่านอย่างเดียว)` : "ดูในมุมร้านค้า · เลือกร้านเดียวก่อน"}
+            </button>
           </div>
           {mode === "month" && mon === TODAY.m && <p className="mt-1.5 text-[10.5px] text-slate-400">เดือนปัจจุบัน ยังไม่ครบเดือน · เทียบตามวันที่ผ่านมา ({TODAY.d} ธ.ค.)</p>}
         </header>
@@ -453,7 +455,7 @@ export function AreaPerfMockScreen() {
                 {isOpen && (
                   <ul className="border-t border-slate-100">
                     {g.list.length === 0 && <li className="px-3.5 py-4 text-center text-[12px] text-slate-400">ทุกร้านถึงเป้าแล้ว ✓</li>}
-                    {g.list.map((s) => <div id={`s-${s.code}`} key={s.code} className="scroll-mt-32"><StoreRow onDrill={setDrill} onViewAs={() => setAsStore(s)} s={s} v={view} pace={pace} open={openCode === s.code} onToggle={() => setOpenStore(openCode === s.code ? "" : s.code)} /></div>)}
+                    {g.list.map((s) => <div id={`s-${s.code}`} key={s.code} className="scroll-mt-32"><StoreRow onDrill={setDrill} s={s} v={view} pace={pace} open={openCode === s.code} onToggle={() => setOpenStore(openCode === s.code ? "" : s.code)} /></div>)}
                   </ul>
                 )}
               </section>
