@@ -90,6 +90,7 @@ export async function loginWithEmail(
   // login ใหม่ = ออกจากโหมด "ดูในฐานะผู้ใช้" ที่อาจค้างอยู่ (cookie ของ admin)
   await fetch("/api/admin/view-as", { method: "DELETE" }).catch(() => {});
   sessionStorage.removeItem(VIEW_AS_INFO_KEY);
+  sessionStorage.removeItem("areaLandedPerf"); // login ใหม่ -> Area หน้าใหม่เด้งไปหน้าผลงานอีกครั้ง (ดู area-home-screen)
 
   // อ่าน profile ของผู้ login (RLS: read own profile)
   const { data: profile, error: pErr } = await sb

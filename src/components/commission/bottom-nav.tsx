@@ -5,6 +5,7 @@ import { Icon } from "./icon";
 import { NotificationBell } from "./notification-bell";
 import { AREA_HOME, useSession } from "@/lib/commission/session";
 import { useAreaV2, useDealerV2, useSalesV2 } from "@/lib/commission/sales-v2";
+import { useAreaTodo } from "@/lib/commission/area-todo";
 import { cn } from "@/lib/utils";
 
 type NavKey =
@@ -171,10 +172,11 @@ const DEALER_V2_ITEMS: { key: NavKey; href: string; icon: string; label: string 
   CHAT_ITEM,
   MEMBER_ITEM,
 ];
-/** Area / Coach / หัวหน้า Area หน้าใหม่: ติดตามงาน (หน้าหลักเดิม) / ผลงาน / เครื่องมือ / เลขา / ฉัน */
-const AREA_V2_ITEMS: { key: NavKey; href: string; icon: string; label: string }[] = [
-  { key: "work", href: AREA_HOME, icon: "checklist", label: "ติดตามงาน" },
-  { key: "perf", href: "/app/area-perf", icon: "monitoring", label: "ผลงาน" },
+/** Area / หัวหน้า Area หน้าใหม่: ผลงาน (หน้าแรก) / ติดตามงาน / เครื่องมือ / เลขา / ฉัน ; Coach: ติดตามงานขึ้นก่อน (งานหลักคือตรวจร้าน) */
+const AREA_WORK_ITEM = { key: "work" as NavKey, href: AREA_HOME, icon: "checklist", label: "ติดตามงาน" };
+const AREA_PERF_ITEM = { key: "perf" as NavKey, href: "/app/area-perf", icon: "monitoring", label: "ผลงาน" };
+export const areaV2Items = (kind: string | null | undefined): { key: NavKey; href: string; icon: string; label: string }[] => [
+  ...(kind === "coach" || kind === "re" ? [AREA_WORK_ITEM, AREA_PERF_ITEM] : [AREA_PERF_ITEM, AREA_WORK_ITEM]),
   { key: "tools", href: "/app/tools", icon: "construction", label: "เครื่องมือ" },
   CHAT_ITEM,
   MEMBER_ITEM,
@@ -184,10 +186,11 @@ export function BottomNav({ active }: { active: NavKey }) {
   const salesV2 = useSalesV2();
   const dealerV2 = useDealerV2();
   const areaV2 = useAreaV2() && !!session?.isArea;
+  const todo = useAreaTodo(areaV2);
   if (salesV2 || dealerV2 || areaV2) {
     // หน้าเดิมส่ง active="home" -> พนักงานขาย = ติดตามงาน ; ร้านค้า = ผลงานของฉัน ; Area: areaHome = ติดตามงาน
     const act = areaV2 && active === "areaHome" ? "work" : active === "home" ? (dealerV2 ? "perf" : "work") : active;
-    const list = areaV2 ? AREA_V2_ITEMS : dealerV2 ? DEALER_V2_ITEMS : SALES_V2_ITEMS;
+    const list = areaV2 ? areaV2Items(session?.areaKind) : dealerV2 ? DEALER_V2_ITEMS : SALES_V2_ITEMS;
     return (
       <nav className="fixed bottom-0 left-0 right-0 max-w-md md:max-w-2xl mx-auto bg-white/95 backdrop-blur border-t border-slate-100 pb-safe z-30 lg:hidden">
         <div className="grid h-16 grid-cols-5">
@@ -195,7 +198,10 @@ export function BottomNav({ active }: { active: NavKey }) {
             const on = item.key === act;
             return (
               <Link key={item.key} href={item.href} className={cn("flex flex-col items-center justify-center space-y-0.5 transition px-0.5", on ? "text-[#d32029]" : "text-slate-400 hover:text-[#d32029]")}>
-                <Icon name={item.icon} className="text-2xl" fill={on} />
+                <span className="relative">
+                  <Icon name={item.icon} className="text-2xl" fill={on} />
+                  {areaV2 && item.key === "work" && (todo?.total ?? 0) > 0 && <span className="absolute -right-2 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#d32029] px-1 text-[9.5px] font-bold text-white">{todo!.total}</span>}
+                </span>
                 <span className={cn("text-[10px] text-center leading-tight", on ? "font-semibold" : "font-medium")}>{item.label}</span>
               </Link>
             );

@@ -48,9 +48,10 @@ export function DesktopSidebar() {
     ] });
   } else if (areaV2 && session.isArea) {
     // Area / Coach / หัวหน้า Area หน้าใหม่: เมนูเดียวกับเมนูล่าง
+    const wk = { href: AREA_HOME, icon: "checklist", label: "ติดตามงาน", match: (p: string) => p === AREA_HOME };
+    const pf = { href: "/app/area-perf", icon: "monitoring", label: "ผลงาน", match: under("/app/area-perf") };
     groups.push({ items: [
-      { href: AREA_HOME, icon: "checklist", label: "ติดตามงาน", match: (p) => p === AREA_HOME },
-      { href: "/app/area-perf", icon: "monitoring", label: "ผลงาน", match: under("/app/area-perf") },
+      ...(session.areaKind === "coach" || session.areaKind === "re" ? [wk, pf] : [pf, wk]),
       { href: "/app/tools", icon: "construction", label: "เครื่องมือ", match: under("/app/tools") },
       { href: "/app/chat", icon: "@assistant", label: "น้องเลขา", match: under("/app/chat") },
     ] });

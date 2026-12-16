@@ -57,6 +57,15 @@ export function AreaHomeScreen() {
   const isArea = !!session?.isArea;
   const areaStores = session?.areaStores;
 
+  // หน้าใหม่: Area / หัวหน้า Area เปิดแอปครั้งแรกของรอบ login -> ไปหน้า "ผลงาน" ก่อน (Coach อยู่หน้าติดตามงาน) ; กดเมนูติดตามงานภายหลังไม่เด้งกลับ
+  const landToPerf = areaV2 && ready && !!session?.isArea && (session.areaKind === "area" || session.areaKind === "area_head");
+  useEffect(() => {
+    if (!landToPerf) return;
+    if (sessionStorage.getItem("areaLandedPerf")) return;
+    sessionStorage.setItem("areaLandedPerf", "1");
+    router.replace("/app/area-perf");
+  }, [landToPerf, router]);
+
   // หน้านี้เฉพาะกลุ่ม Area ; role อื่นกลับหน้าหลักของตัวเอง
   useEffect(() => {
     if (ready && session && !session.isArea) router.replace(session.isSales ? "/app/home-staff" : "/app/home");

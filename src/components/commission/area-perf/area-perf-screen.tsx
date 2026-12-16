@@ -4,7 +4,9 @@
    ข้อมูลจาก /api/sales-overview (สิทธิ์ตามร้านที่ดูแล) ; กดกลุ่ม = ดูรายการ (Job / Opp / พนักงาน×เดือน) จาก ?jobs=
    พอร์ตจาก Mock /mock/area-perf */
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useAreaTodo } from "@/lib/commission/area-todo";
 import { startViewAs } from "@/lib/commission/view-as";
 import { BottomNav } from "@/components/commission/bottom-nav";
 import { Icon } from "@/components/commission/icon";
@@ -316,6 +318,25 @@ function StoreRow({ s, d, v, pace, open, onToggle, onDrill }: { s: Store; d: Ove
   );
 }
 
+/** แถบงานด่วนบนสุด: บอกว่ามีงานรอ แล้วพาไปหน้า "ติดตามงาน" (ไม่แสดงเมื่อไม่มีงานค้าง) */
+function TodoStrip() {
+  const t = useAreaTodo(true);
+  if (!t || t.total === 0) return null;
+  const dmy = (x: string) => x.split("-").reverse().join("/");
+  return (
+    <Link href="/app/area-home" className="mb-3 flex items-center gap-2.5 rounded-2xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 shadow-sm transition active:scale-[0.99]">
+      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-amber-500 text-[13px] font-bold text-white">{t.total}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[13px] font-bold text-amber-950">มีงานรอคุณ {t.total} เรื่อง</span>
+        <span className="block truncate text-[11px] text-amber-900">
+          {[t.refund > 0 ? `คืนเงินรออนุมัติ ${t.refund}` : "", t.audit > 0 ? `ตรวจร้านเดือนนี้ เหลือ ${t.audit} ร้าน${t.auditCloses ? ` · ปิดรับ ${dmy(t.auditCloses)}` : ""}` : ""].filter(Boolean).join(" · ")}
+        </span>
+      </span>
+      <Icon name="chevron_right" className="shrink-0 text-amber-700" style={{ fontSize: 20 }} />
+    </Link>
+  );
+}
+
 /* ---------- หน้า ---------- */
 export function AreaPerfScreen() {
   const d = useOverview();
@@ -389,6 +410,7 @@ function Board({ d }: { d: Overview }) {
 
   return (
     <div className="mx-auto w-full min-w-0 max-w-[1100px] px-3 pb-20 pt-3 md:px-5">
+      <TodoStrip />
       <header className="pb-3">
         <h1 className="text-[19px] font-bold text-[#231313]">ผลงาน</h1>
         <p className="mb-2 text-[12px] text-slate-500">{d.role === "admin" ? "ทุกร้าน" : d.role === "area_head" ? "ทุก Area" : "ร้านที่ดูแล"} · {stores.length}{filtered ? ` จาก ${d.stores.length}` : ""} ร้าน · {period} · ข้อมูล ณ {d.generatedAt.slice(0, 10)}</p>
