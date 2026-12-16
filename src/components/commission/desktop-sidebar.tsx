@@ -9,7 +9,7 @@ import { NotificationBell } from "./notification-bell";
 import { cn } from "@/lib/utils";
 import { AREA_HOME, doLogout, useHomeHref, useSession } from "@/lib/commission/session";
 import { isRefundTeamRole } from "@/lib/commission/types";
-import { useDealerV2, useSalesV2 } from "@/lib/commission/sales-v2";
+import { useAreaV2, useDealerV2, useSalesV2 } from "@/lib/commission/sales-v2";
 import { WorkNavSub } from "./work-nav";
 
 type Item = { href: string; icon: string; label: string; match?: (p: string) => boolean };
@@ -24,6 +24,7 @@ export function DesktopSidebar() {
   const router = useRouter();
   const salesV2 = useSalesV2();
   const dealerV2 = useDealerV2();
+  const areaV2 = useAreaV2();
   if (!session) return null;
   const refundTeam = isRefundTeamRole(session.role);
   const boqTeam = session.role === "designer" || session.role === "marketing";
@@ -69,6 +70,7 @@ export function DesktopSidebar() {
     // ทางลัดตามบทบาท (เหมือนการ์ดในหน้าหลัก)
     const work: Item[] = [];
     if (session.isArea) {
+      if (areaV2) work.push({ href: "/app/area-perf", icon: "monitoring", label: "ผลงาน (หน้าใหม่)", match: under("/app/area-perf") });
       work.push({ href: "/app/quote-plan", icon: "request_quote", label: "ใบเสนอราคาแจ้งแผนผลิต", match: (p) => under("/app/quote-plan")(p) && !under("/app/quote-plan/search")(p) }, { href: "/app/quote-plan/search", icon: "manage_search", label: "ค้นหาใบเสนอราคาตามสินค้า", match: under("/app/quote-plan/search") });
       work.push({ href: "/app/sales-overview", icon: "flag", label: "ยอดขายและเป้า", match: under("/app/sales-overview") });
       work.push({ href: "/app/stores", icon: "groups", label: "ร้านที่ดูแลและทีมงาน", match: (p) => under("/app/stores")(p) || under("/app/store")(p) });

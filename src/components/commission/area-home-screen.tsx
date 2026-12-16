@@ -15,6 +15,7 @@ import { BottomNav } from "./bottom-nav";
 import { BoqSummaryCard } from "./boq/boq-summary-card";
 import { HseHomeCard } from "./hse/hse-home-card";
 import { SalesOverviewCard } from "./sales-overview/sales-overview-screen";
+import { useAreaV2 } from "@/lib/commission/sales-v2";
 import { RefundHomeCard } from "./refund/refund-home-card";
 import { StoreAuditHomeCard } from "./store-audit/home-card";
 import { SalesToolsCard } from "./sales-tools-screen";
@@ -37,6 +38,7 @@ const KIND_LABEL: Record<string, string> = { area: "Area Manager", coach: "Coach
 export function AreaHomeScreen() {
   const { session, ready } = useSession();
   const router = useRouter();
+  const areaV2 = useAreaV2();
 
   const [stores, setStores] = useState<StoreInfo[] | null>(null);
   const [track, setTrack] = useState<Tracking | null>(null);
@@ -388,6 +390,16 @@ export function AreaHomeScreen() {
         {/* ข้อสอบ Competency ของ SE: แสดงเฉพาะ Admin (ซ่อนจาก Area / Coach / หัวหน้า Area) */}
         </div>
 
+        {areaV2 && (
+          <Link href="/app/area-perf" className="flex items-center gap-3 rounded-2xl border border-red-100 bg-white p-3.5 shadow-sm transition-all hover:-translate-y-0.5 hover:border-red-300 active:scale-[0.99]">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-red-50 text-[#d32029]"><Icon name="monitoring" style={{ fontSize: 22 }} /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[14.5px] font-bold text-slate-900">ผลงาน (หน้าใหม่ · ทดลอง)</span>
+              <span className="block text-[11px] text-slate-500">Solution · สินค้า · แบบรับเข้า ของร้านที่ดูแล แยกตามโมเดล เทียบเป้าและปีก่อน</span>
+            </span>
+            <Icon name="chevron_right" className="shrink-0 text-xl text-slate-300" />
+          </Link>
+        )}
         <SalesOverviewCard />
         <p className="text-[13.5px] font-bold text-[#231313] px-1">เลือกเรื่องที่ต้องการดู</p>
 

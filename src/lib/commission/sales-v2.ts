@@ -51,3 +51,14 @@ export function useDealerV2(): boolean {
   if (!isDealer) return false;
   return DEALER_FLAG_ON || test === "1";
 }
+/* ---------- Area / Coach / หัวหน้า Area: หน้า "ผลงาน" ใหม่ ----------
+   - NEXT_PUBLIC_AREA_V2=1 (ตั้งใน Vercel แล้ว redeploy) = เห็นทุกคน ; ยังไม่ตั้ง = เห็นเฉพาะบัญชีทดสอบ (profiles.is_test) */
+const AREA_FLAG_ON = process.env.NEXT_PUBLIC_AREA_V2 === "1";
+export function useAreaV2(): boolean {
+  const { session } = useSession();
+  const test = useSyncExternalStore(subscribe, read, () => null);
+  const isArea = !!session?.isArea;
+  useEffect(() => { if (isArea && !AREA_FLAG_ON) ensureTestFlag(); }, [isArea]);
+  if (!isArea) return false;
+  return AREA_FLAG_ON || test === "1";
+}
