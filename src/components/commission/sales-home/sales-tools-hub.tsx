@@ -42,8 +42,21 @@ const DEALER_FORMS = [
   { t: "ความคืบหน้าข้อสอบ SE", s: "ข้อสอบ Competency ของพนักงานในร้าน", i: "quiz", href: "/app/exam/progress" },
   { t: "ตรวจมาตรฐานร้าน", s: "ตรวจด้วยตัวเองทุกเดือน · ผลคะแนน", i: "fact_check", href: "/app/store-audit" },
 ];
-export function SalesToolsHub({ variant = "sales" }: { variant?: "sales" | "dealer" }) {
-  const dealer = variant === "dealer";
+/** Area / Coach / หัวหน้า Area: ทางลัดค้นข้อมูลและรายงาน (งานที่ต้องทำอยู่ที่ "ติดตามงาน") */
+const AREA_FORMS = [
+  { t: "ร้านที่ดูแลและทีมงาน", s: "รายชื่อร้าน · พนักงาน · ค้นพนักงาน", i: "groups", href: "/app/stores" },
+  { t: "แผนที่ร้าน", s: "จุดร้าน · สีตาม % เป้า · นำทาง", i: "map", href: "/app/map" },
+  { t: "ยอดขายและเป้า (รายงานเดิม)", s: "เทียบเป้า / ปีก่อน รายร้าน", i: "flag", href: "/app/sales-overview" },
+  { t: "รายการงาน BOQ ร้านที่ดูแล", s: "สถานะ + ห้องคุยงาน (ดูอย่างเดียว)", i: "design_services", href: "/app/boq" },
+  { t: "คำขอคืนเงิน", s: "สถานะคำขอของร้านที่ดูแล", i: "currency_exchange", href: "/app/refund" },
+  { t: "ตรวจมาตรฐานร้าน", s: "ผลคะแนน · ข้อที่ต้องแก้", i: "fact_check", href: "/app/store-audit" },
+  { t: "HSE Rewarding", s: "ผลรางวัลร้านที่ดูแล", i: "workspace_premium", href: "/app/hse" },
+  { t: "ความคืบหน้าข้อสอบ SE", s: "ข้อสอบ Competency ของพนักงาน", i: "quiz", href: "/app/exam/progress" },
+  { t: "จับคู่ชื่อพนักงานขาย", s: "ชื่อใน DI / Odoo ↔ รายชื่อพนักงาน", i: "link", href: "/app/rep-matching" },
+];
+export function SalesToolsHub({ variant = "sales" }: { variant?: "sales" | "dealer" | "area" }) {
+  const dealer = variant === "dealer" || variant === "area";
+  const area = variant === "area";
   const router = useRouter();
   const [items, setItems] = useState<SalesTool[] | null>(null);
   const [err, setErr] = useState("");
@@ -65,9 +78,9 @@ export function SalesToolsHub({ variant = "sales" }: { variant?: "sales" | "deal
   return (
     <>
       <SalesHeader title="เครื่องมือ" />
-      <SectionTitle icon="assignment" title={dealer ? "ของร้าน" : "แบบฟอร์ม / คำขอ"} />
+      <SectionTitle icon="assignment" title={area ? "ข้อมูลและรายงาน" : dealer ? "ของร้าน" : "แบบฟอร์ม / คำขอ"} />
       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-        {(dealer ? DEALER_FORMS : FORMS).filter((x) => x.href !== "/app/boq/new" || boqCan).map((x) => (
+        {(area ? AREA_FORMS : dealer ? DEALER_FORMS : FORMS).filter((x) => x.href !== "/app/boq/new" || boqCan).map((x) => (
           <Link key={x.t} href={x.href} className={cn(glass, "flex items-center gap-3 p-3 transition hover:-translate-y-0.5")}>
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-indigo-50 text-indigo-600"><Icon name={x.i} /></span>
             <div className="min-w-0 flex-1"><p className="text-[13px] font-bold text-slate-800">{x.t}</p><p className="truncate text-[11.5px] text-slate-500">{x.s}</p></div>

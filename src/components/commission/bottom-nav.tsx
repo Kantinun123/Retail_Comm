@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Icon } from "./icon";
 import { NotificationBell } from "./notification-bell";
 import { AREA_HOME, useSession } from "@/lib/commission/session";
-import { useDealerV2, useSalesV2 } from "@/lib/commission/sales-v2";
+import { useAreaV2, useDealerV2, useSalesV2 } from "@/lib/commission/sales-v2";
 import { cn } from "@/lib/utils";
 
 type NavKey =
@@ -171,14 +171,23 @@ const DEALER_V2_ITEMS: { key: NavKey; href: string; icon: string; label: string 
   CHAT_ITEM,
   MEMBER_ITEM,
 ];
+/** Area / Coach / หัวหน้า Area หน้าใหม่: ติดตามงาน (หน้าหลักเดิม) / ผลงาน / เครื่องมือ / เลขา / ฉัน */
+const AREA_V2_ITEMS: { key: NavKey; href: string; icon: string; label: string }[] = [
+  { key: "work", href: AREA_HOME, icon: "checklist", label: "ติดตามงาน" },
+  { key: "perf", href: "/app/area-perf", icon: "monitoring", label: "ผลงาน" },
+  { key: "tools", href: "/app/tools", icon: "construction", label: "เครื่องมือ" },
+  CHAT_ITEM,
+  MEMBER_ITEM,
+];
 export function BottomNav({ active }: { active: NavKey }) {
   const { session } = useSession();
   const salesV2 = useSalesV2();
   const dealerV2 = useDealerV2();
-  if (salesV2 || dealerV2) {
-    // หน้าเดิมส่ง active="home" -> พนักงานขาย = ติดตามงาน ; ร้านค้า = ผลงานของฉัน
-    const act = active === "home" ? (dealerV2 ? "perf" : "work") : active;
-    const list = dealerV2 ? DEALER_V2_ITEMS : SALES_V2_ITEMS;
+  const areaV2 = useAreaV2() && !session?.areaViewDealer && !session?.areaViewRep;
+  if (salesV2 || dealerV2 || areaV2) {
+    // หน้าเดิมส่ง active="home" -> พนักงานขาย = ติดตามงาน ; ร้านค้า = ผลงานของฉัน ; Area: areaHome = ติดตามงาน
+    const act = areaV2 && active === "areaHome" ? "work" : active === "home" ? (dealerV2 ? "perf" : "work") : active;
+    const list = areaV2 ? AREA_V2_ITEMS : dealerV2 ? DEALER_V2_ITEMS : SALES_V2_ITEMS;
     return (
       <nav className="fixed bottom-0 left-0 right-0 max-w-md md:max-w-2xl mx-auto bg-white/95 backdrop-blur border-t border-slate-100 pb-safe z-30 lg:hidden">
         <div className="grid h-16 grid-cols-5">

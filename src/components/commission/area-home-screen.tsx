@@ -306,7 +306,7 @@ export function AreaHomeScreen() {
           )}
         </div>
 
-        <StoreAuditHomeCard />
+        {!areaV2 && <StoreAuditHomeCard />}
         <QuotePlanHomeCard />
         <LeadHomeCard />
         <TimelineHomeCard />
@@ -349,6 +349,26 @@ export function AreaHomeScreen() {
       </div>
     </section>
   );
+
+  if (areaV2) {
+    // หน้าใหม่ "ติดตามงาน": เฉพาะงานที่ต้องลงมือ (ผลงาน/เครื่องมือ/ฉัน อยู่เมนูล่าง) ; ดูร้านในมุมร้านค้าทำที่หน้าผลงาน
+    return (
+      <>
+        <header className="flex items-center justify-between py-3 sticky top-0 bg-[#f7f4f4]/90 backdrop-blur z-20">
+          <span className="font-bold text-[16px] text-[#231313]">ติดตามงาน</span>
+          <span className="text-[11px] font-semibold text-[#b21e1e]">{KIND_LABEL[kind] ?? "Area"} · ดูแล {storeCount} ร้าน</span>
+        </header>
+        <div className="space-y-5 pb-4">
+          <StoreAuditHomeCard />
+          <RefundHomeCard variant="approver" />
+          {workSection}
+          <HseHomeCard />
+          <BoqSummaryCard title="BOQ DECAAR ร้านที่ดูแล" sub={`${storeCount} ร้านที่ดูแล · แตะเพื่อดูรายร้าน/รายพนักงาน`} showAttention rowsBy="stores" />
+        </div>
+        <BottomNav active="areaHome" />
+      </>
+    );
+  }
 
   return (
     <>

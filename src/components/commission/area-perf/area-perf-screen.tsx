@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { setAreaStore } from "@/lib/commission/session";
 import { startViewAs } from "@/lib/commission/view-as";
+import { BottomNav } from "@/components/commission/bottom-nav";
 import { Icon } from "@/components/commission/icon";
 import { cn } from "@/lib/utils";
 
@@ -473,6 +474,7 @@ function Board({ d }: { d: Overview }) {
           <button type="button" onClick={() => { setPicker(false); setOpenStore(null); }} className="mt-1 w-full rounded-xl bg-[#d32029] py-2.5 text-[13px] font-bold text-white">ดูผล {picked.length > 0 ? `${picked.length} ร้าน` : "ทุกร้าน"}</button>
         </Sheet>
       )}
+      <BottomNav active="perf" />
       {drill && <DrillSheet d={drill} v={v} year={d.year} expected={expectedOf(drill)} onClose={() => setDrill(null)} />}
     </div>
   );

@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { TEST_ACCOUNT_KEY, useSession } from "@/lib/commission/session";
-import { useDealerV2, useSalesV2 } from "@/lib/commission/sales-v2";
+import { useAreaV2, useDealerV2, useSalesV2 } from "@/lib/commission/sales-v2";
 import { HomeStaffHubScreen } from "@/components/commission/home-staff-hub-screen";
 import { SalesToolsScreen } from "@/components/commission/sales-tools-screen";
 import { SalesWorkScreen } from "./sales-work-screen";
@@ -29,6 +29,7 @@ export function SalesPerfRouter() {
 }
 /** /app/tools : พนักงานขายหน้าใหม่ = จุดรวมเครื่องมือ ; บทบาทอื่น = คู่มือช่วยขายเดิม */
 export function ToolsRouter() {
-  const sales = useSalesV2(), dealer = useDealerV2();
+  const sales = useSalesV2(), dealer = useDealerV2(), area = useAreaV2();
+  if (area) return <SalesToolsHub variant="area" />;
   return sales ? <SalesToolsHub /> : dealer ? <SalesToolsHub variant="dealer" /> : <SalesToolsScreen />;
 }

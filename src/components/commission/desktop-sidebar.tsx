@@ -46,6 +46,14 @@ export function DesktopSidebar() {
       { href: "/app/tools", icon: "construction", label: "เครื่องมือ", match: under("/app/tools") },
       { href: "/app/chat", icon: "@assistant", label: "น้องเลขา", match: under("/app/chat") },
     ] });
+  } else if (areaV2 && session.isArea && !session.areaViewDealer && !session.areaViewRep) {
+    // Area / Coach / หัวหน้า Area หน้าใหม่: เมนูเดียวกับเมนูล่าง
+    groups.push({ items: [
+      { href: AREA_HOME, icon: "checklist", label: "ติดตามงาน", match: (p) => p === AREA_HOME },
+      { href: "/app/area-perf", icon: "monitoring", label: "ผลงาน", match: under("/app/area-perf") },
+      { href: "/app/tools", icon: "construction", label: "เครื่องมือ", match: under("/app/tools") },
+      { href: "/app/chat", icon: "@assistant", label: "น้องเลขา", match: under("/app/chat") },
+    ] });
   } else if (salesV2) {
     // พนักงานขายหน้าใหม่: เมนูเดียวกับเมนูล่าง (ติดตามงาน / ผลงาน / เครื่องมือ / น้องเลขา ; "ฉัน" อยู่ส่วนล่างของเมนูซ้าย)
     // BOQ / คืนเงิน อยู่ในเครื่องมือ ; Lead / Timeline ขึ้นเป็นงานในติดตามงาน -> ไม่มีกลุ่มทางลัดซ้ำ
