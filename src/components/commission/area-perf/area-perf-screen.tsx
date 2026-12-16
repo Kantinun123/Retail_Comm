@@ -176,6 +176,8 @@ function DrillSheet({ d, v, year, expected, onClose }: { d: Drill; v: View; year
   const tooMany = d.stores.length > DRILL_MAX_STORES;
   const [res, setRes] = useState<{ rows: (Raw & { 0: unknown })[]; cols: string[]; stores: string[]; models: string[] } | { error: string } | null>(null);
   const [q, setQ] = useState("");
+  const tableRef = useRef<HTMLDivElement>(null);
+  const scrollX = (dx: number) => tableRef.current?.scrollBy({ left: dx, behavior: "smooth" });
   const key = d.stores.map((s) => s.code).join(",");
   useEffect(() => {
     if (tooMany) return;
@@ -237,14 +239,21 @@ function DrillSheet({ d, v, year, expected, onClose }: { d: Drill; v: View; year
           {res && "error" in res && <p className="py-8 text-center text-[12px] text-rose-600">{res.error}</p>}
           {!res && <p className="py-8 text-center text-[12px] text-slate-400">กำลังโหลดรายการ…</p>}
           {data && (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[860px] whitespace-nowrap text-[12px]">
+            <div>
+              <div className="mb-1 flex items-center justify-end gap-1 text-[10.5px] text-slate-400">
+                เลื่อนดูคอลัมน์ทางขวา
+                <button type="button" onClick={() => scrollX(-360)} aria-label="เลื่อนซ้าย" className="grid h-6 w-6 place-items-center rounded-full bg-slate-100 text-slate-600"><Icon name="chevron_left" style={{ fontSize: 16 }} /></button>
+                <button type="button" onClick={() => scrollX(360)} aria-label="เลื่อนขวา" className="grid h-6 w-6 place-items-center rounded-full bg-slate-100 text-slate-600"><Icon name="chevron_right" style={{ fontSize: 16 }} /></button>
+              </div>
+              <div ref={tableRef} className="cm-scroll overflow-x-auto pb-2">
+              <table className="w-full min-w-[980px] whitespace-nowrap text-[12px]">
                 <thead className="text-left text-slate-500"><tr>{H.map(([c, tt]) => <th key={c} className={cn("py-1.5 pr-3 font-semibold", c === "amount" && "text-right")}>{tt}</th>)}</tr></thead>
                 <tbody className="divide-y divide-slate-50">
                   {sorted.slice(0, 300).map((x, i) => <tr key={i} className="align-top">{H.map(([c]) => <td key={c} className={cn("py-1.5 pr-3", c === "amount" && "text-right", c === "customer" && "max-w-[220px] truncate")}>{cell(x, c)}</td>)}</tr>)}
                   {!sorted.length && <tr><td colSpan={H.length} className="py-8 text-center text-slate-400">ไม่มีรายการในช่วงนี้</td></tr>}
                 </tbody>
               </table>
+              </div>
             </div>
           )}
           {sorted.length > 300 && <p className="mt-2 text-center text-[11px] text-slate-400">แสดง 300 รายการแรก · กด Excel เพื่อดูทั้งหมด</p>}

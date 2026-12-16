@@ -166,7 +166,7 @@ function DrillSheet({ d, v, web, onClose }: { d: Drill; v: View; web: boolean; o
   return (
     <Sheet wide web={web} onClose={onClose} title={`${d.g === "ทุกกลุ่ม" ? (d.kind === "svc" ? "Solution" : d.kind === "prod" ? "สินค้า" : "แบบรับเข้า") + " ทุกกลุ่ม" : d.g} · ${kindName}`} sub={`${who} · ${v.mode === "month" ? `เดือน ${MONTHS_FULL[v.m - 1]} 2569` : `สะสม ม.ค.–${MONTHS[v.m - 1]} 2569`} · รวม ${fmt(total, unit)}`}>
       {rows.length === 0 ? <p className="py-6 text-center text-[12px] text-slate-400">ไม่มีรายการในช่วงนี้</p> : (
-        <div className="-mx-1 overflow-x-auto px-1">
+        <div className="cm-scroll -mx-1 overflow-x-auto px-1 pb-2">
           <table className="w-full whitespace-nowrap text-[11.5px]">
             <thead><tr className="text-left text-[10.5px] text-slate-400">{head.map((h, i) => <th key={h} className={cn("pb-1.5 pr-3 font-semibold", i === head.length - 1 && "pr-0 text-right")}>{h}</th>)}</tr></thead>
             <tbody>
