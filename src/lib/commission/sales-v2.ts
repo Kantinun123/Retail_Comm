@@ -36,3 +36,18 @@ export function useSalesV2(): boolean {
   if (!isSales) return false;
   return FLAG_ON || test === "1";
 }
+
+/* ---------- ร้านค้า: หน้าใหม่ (ผลงานของฉัน / ติดตามงาน / เครื่องมือ / เลขา / ฉัน) ----------
+   - NEXT_PUBLIC_DEALER_V2=1 = เปิดให้ร้านค้าทุกร้าน ; ยังไม่ตั้ง = เห็นเฉพาะบัญชีทดสอบ
+   - Admin ที่ "ดูมุมมองร้านค้า" เห็นหน้าใหม่เสมอ (ดูก่อนเปิดจริงได้) ; Area ที่ดูข้อมูลร้านยังใช้หน้าเดิม */
+const DEALER_FLAG_ON = process.env.NEXT_PUBLIC_DEALER_V2 === "1";
+export function useDealerV2(): boolean {
+  const { session } = useSession();
+  const test = useSyncExternalStore(subscribe, read, () => null);
+  const isDealer = session?.role === "dealer";
+  useEffect(() => { if (isDealer && !DEALER_FLAG_ON) ensureTestFlag(); }, [isDealer]);
+  if (!session) return false;
+  if (session.isAdmin) return session.adminViewMode === "store" && !!session.adminViewDealer;
+  if (!isDealer) return false;
+  return DEALER_FLAG_ON || test === "1";
+}

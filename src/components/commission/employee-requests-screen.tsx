@@ -84,7 +84,11 @@ export function EmployeeRequestsScreen() {
   useEffect(() => {
     if (!ready || !session) return;
     let cancelled = false;
-    if (session.isAdmin) {
+    if (session.role === "dealer") {
+      // ร้านค้า: แจ้งได้เฉพาะร้านตัวเอง
+      const own = { code: session.dealer.code, name: session.dealer.name, model: null, region: null };
+      Promise.resolve().then(() => { if (!cancelled) setStores([own]); });
+    } else if (session.isAdmin) {
       fetchStores().then((list) => {
         if (!cancelled) setStores(list.filter((s) => s.isActive).map((s) => ({ code: s.code, name: s.name, model: s.model, region: s.region })));
       });
@@ -119,8 +123,8 @@ export function EmployeeRequestsScreen() {
   }, [requests]);
 
   if (!ready || !session) return null;
-  if (!isAdmin && !session.isArea) {
-    return <p className="mt-10 text-center text-sm text-slate-500">หน้านี้สำหรับ Coach / Area / Admin</p>;
+  if (!isAdmin && !session.isArea && session.role !== "dealer") {
+    return <p className="mt-10 text-center text-sm text-slate-500">หน้านี้สำหรับร้านค้า / Coach / Area / Admin</p>;
   }
 
   const hasOthers = (requests ?? []).some((r) => !r.mine);

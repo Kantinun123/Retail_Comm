@@ -8,7 +8,7 @@ import { createServiceClient } from "@/lib/supabase/service";
  * - Area / Coach / หัวหน้า Area / Admin ; ย่อเป็น JPEG ที่เบราว์เซอร์แล้ว
  * - ชื่อไฟล์สุ่มฝั่ง server (ผู้ใช้กำหนด path เองไม่ได้)
  */
-const ALLOWED_ROLES = new Set(["admin", "area", "coach", "re", "area_head"]);
+const ALLOWED_ROLES = new Set(["admin", "area", "coach", "re", "area_head", "dealer"]);
 const TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 export async function POST(req: NextRequest) {

@@ -4,7 +4,7 @@ import { REAL_AUTH } from "@/lib/supabase/api-scope";
 import { loadSalesTools } from "@/lib/server/sales-tools";
 
 /** บทบาทที่เห็นเครื่องมือช่วยขาย: Admin / Area / Coach / หัวหน้า Area / พนักงานขาย */
-const ALLOWED = new Set(["admin", "area", "coach", "re", "area_head", "sales"]);
+const ALLOWED = new Set(["admin", "area", "coach", "re", "area_head", "sales", "dealer"]);
 
 export async function GET() {
   const ctx = await getAuthContext();

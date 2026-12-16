@@ -37,12 +37,18 @@ function mainCat(c: string): string {
   if (u.includes("GUTTER")) return "รางน้ำฝน";
   return c.split("/")[0].trim();
 }
-export function SalesToolsHub() {
+const DEALER_FORMS = [
+  { t: "BOQ DECAAR ของร้าน", s: "งานที่พนักงานในร้านขอ (ดูอย่างเดียว)", i: "design_services", href: "/app/boq" },
+  { t: "ความคืบหน้าข้อสอบ SE", s: "ข้อสอบ Competency ของพนักงานในร้าน", i: "quiz", href: "/app/exam/progress" },
+  { t: "ตรวจมาตรฐานร้าน", s: "ตรวจด้วยตัวเองทุกเดือน · ผลคะแนน", i: "fact_check", href: "/app/store-audit" },
+];
+export function SalesToolsHub({ variant = "sales" }: { variant?: "sales" | "dealer" }) {
+  const dealer = variant === "dealer";
   const router = useRouter();
   const [items, setItems] = useState<SalesTool[] | null>(null);
   const [err, setErr] = useState("");
   const [boqCan, setBoqCan] = useState(false);
-  useEffect(() => { fetch("/api/boq?mode=access").then((r) => r.json()).then((j) => setBoqCan(!!j.canCreate)).catch(() => {}); }, []);
+  useEffect(() => { if (dealer) return; fetch("/api/boq?mode=access").then((r) => r.json()).then((j) => setBoqCan(!!j.canCreate)).catch(() => {}); }, [dealer]);
   const [cat, setCat] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [tq, setTq] = useState("");
@@ -59,9 +65,9 @@ export function SalesToolsHub() {
   return (
     <>
       <SalesHeader title="เครื่องมือ" />
-      <SectionTitle icon="assignment" title="แบบฟอร์ม / คำขอ" />
+      <SectionTitle icon="assignment" title={dealer ? "ของร้าน" : "แบบฟอร์ม / คำขอ"} />
       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-        {FORMS.filter((x) => x.href !== "/app/boq/new" || boqCan).map((x) => (
+        {(dealer ? DEALER_FORMS : FORMS).filter((x) => x.href !== "/app/boq/new" || boqCan).map((x) => (
           <Link key={x.t} href={x.href} className={cn(glass, "flex items-center gap-3 p-3 transition hover:-translate-y-0.5")}>
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-indigo-50 text-indigo-600"><Icon name={x.i} /></span>
             <div className="min-w-0 flex-1"><p className="text-[13px] font-bold text-slate-800">{x.t}</p><p className="truncate text-[11.5px] text-slate-500">{x.s}</p></div>

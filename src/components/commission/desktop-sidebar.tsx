@@ -9,7 +9,7 @@ import { NotificationBell } from "./notification-bell";
 import { cn } from "@/lib/utils";
 import { AREA_HOME, doLogout, useHomeHref, useSession } from "@/lib/commission/session";
 import { isRefundTeamRole } from "@/lib/commission/types";
-import { useSalesV2 } from "@/lib/commission/sales-v2";
+import { useDealerV2, useSalesV2 } from "@/lib/commission/sales-v2";
 import { WorkNavSub } from "./work-nav";
 
 type Item = { href: string; icon: string; label: string; match?: (p: string) => boolean };
@@ -23,6 +23,7 @@ export function DesktopSidebar() {
   const pathname = usePathname() ?? "";
   const router = useRouter();
   const salesV2 = useSalesV2();
+  const dealerV2 = useDealerV2();
   if (!session) return null;
   const refundTeam = isRefundTeamRole(session.role);
   const boqTeam = session.role === "designer" || session.role === "marketing";
@@ -36,6 +37,14 @@ export function DesktopSidebar() {
     if (session.role === "marketing") g.push({ href: "/app/boq/overview", icon: "insights", label: "ภาพรวม BOQ", match: (p) => p === "/app/boq/overview" });
     g.push({ href: "/app/boq", icon: "architecture", label: session.role === "designer" ? "งานห้องแบบ" : "รายการงาน BOQ", match: (p) => under("/app/boq")(p) && p !== "/app/boq/overview" });
     groups.push({ items: g });
+  } else if (dealerV2) {
+    // ร้านค้าหน้าใหม่: เมนูเดียวกับเมนูล่าง
+    groups.push({ items: [
+      { href: "/app/home", icon: "monitoring", label: "ผลงานของฉัน", match: (p) => p === "/app/home" },
+      { href: "/app/work", icon: "checklist", label: "ติดตามงาน", match: (p) => p === "/app/work" },
+      { href: "/app/tools", icon: "construction", label: "เครื่องมือ", match: under("/app/tools") },
+      { href: "/app/chat", icon: "@assistant", label: "น้องเลขา", match: under("/app/chat") },
+    ] });
   } else if (salesV2) {
     // พนักงานขายหน้าใหม่: เมนูเดียวกับเมนูล่าง (ติดตามงาน / ผลงาน / เครื่องมือ / น้องเลขา ; "ฉัน" อยู่ส่วนล่างของเมนูซ้าย)
     // BOQ / คืนเงิน อยู่ในเครื่องมือ ; Lead / Timeline ขึ้นเป็นงานในติดตามงาน -> ไม่มีกลุ่มทางลัดซ้ำ

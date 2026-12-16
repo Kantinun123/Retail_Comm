@@ -15,7 +15,9 @@ import { findDupes, loadRepIndex } from "@/lib/server/employee-dupes";
  */
 
 const AREA_ROLES = new Set(["area", "coach", "re", "area_head"]);
-const ROLE_LABEL: Record<string, string> = { area: "Area", coach: "Coach", re: "Coach", area_head: "หัวหน้า Area", admin: "Admin" };
+const ROLE_LABEL: Record<string, string> = { area: "Area", coach: "Coach", re: "Coach", area_head: "หัวหน้า Area", admin: "Admin", dealer: "ร้านค้า" };
+/** ร้านค้าแจ้งพนักงานใหม่ของร้านตัวเองได้ (Admin อนุมัติเหมือนเดิม) */
+const REQUEST_ROLES = new Set([...AREA_ROLES, "dealer"]);
 const STATUSES = new Set(["pending", "approved", "rejected", "cancelled"]);
 
 async function requesterName(sb: ReturnType<typeof createServiceClient>, ctx: AuthContext): Promise<string> {
@@ -40,7 +42,7 @@ export async function GET(req: NextRequest) {
   const ctx = await getAuthContext();
   if (!ctx) return NextResponse.json({ ok: false, error: "unauthenticated" }, { status: 401 });
   const isAdmin = ctx.role === "admin";
-  if (!isAdmin && !AREA_ROLES.has(ctx.role)) return NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 });
+  if (!isAdmin && !REQUEST_ROLES.has(ctx.role)) return NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 });
   const sb = createServiceClient();
   const sp = req.nextUrl.searchParams;
 
@@ -106,7 +108,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const ctx = await getAuthContext();
   if (!ctx) return NextResponse.json({ ok: false, error: "unauthenticated" }, { status: 401 });
-  if (!AREA_ROLES.has(ctx.role)) return NextResponse.json({ ok: false, error: "แจ้งได้เฉพาะ Area / Coach / หัวหน้า Area" }, { status: 403 });
+  if (!REQUEST_ROLES.has(ctx.role)) return NextResponse.json({ ok: false, error: "แจ้งได้เฉพาะร้านค้า / Area / Coach / หัวหน้า Area" }, { status: 403 });
   let body: Record<string, unknown>;
   try {
     body = await req.json();

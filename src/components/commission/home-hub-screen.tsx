@@ -38,6 +38,9 @@ import { LeadHomeCard } from "./lead-tracking-screen";
 import { StoreAuditHomeCard } from "./store-audit/home-card";
 import { TimelineHomeCard } from "./customer-timeline-screen";
 import { EmployeeRequestCard } from "./employee-request-card";
+import { useDealerV2 } from "@/lib/commission/sales-v2";
+import { DealerHealthSection } from "./dealer-home/dealer-health-section";
+import { NotificationBell } from "./notification-bell";
 import { AttentionList, MonthOverview, PerformanceCards, buildAttention, perfStatus, useLatestEvalFails } from "./home-performance";
 import { PeriodBar, defaultPick, toView, type PeriodPick } from "./hub-period";
 import {
@@ -252,6 +255,8 @@ function SummaryBar({
 export function HomeHubScreen() {
   const { session, ready } = useSession();
   const router = useRouter();
+  // หน้าใหม่ร้านค้า: หน้านี้ = "ผลงานของฉัน" (การ์ดงานย้ายไปติดตามงาน + ส่วนที่ 6 สุขภาพร้าน)
+  const v2 = useDealerV2();
 
   // ร้านที่ดู:
   //  - dealer      = ร้านตัวเอง
@@ -505,9 +510,10 @@ export function HomeHubScreen() {
     <>
       {/* Header */}
       <header className="flex items-center justify-between py-3 sticky top-0 bg-[#f7f4f4]/90 backdrop-blur z-20">
-        <span className="font-bold text-[16px] text-[#231313]">หน้าหลัก</span>
+        <span className="font-bold text-[16px] text-[#231313]">{v2 ? "ผลงานของฉัน" : "หน้าหลัก"}</span>
         <div className="flex items-center gap-2">
-          <Link
+          {v2 && <div className="lg:hidden"><NotificationBell variant="header" /></div>}
+          {!v2 && <><Link
             href="/app/change-password"
             className="inline-flex items-center gap-1 text-[12px] font-semibold text-slate-500 hover:text-[#a11119] bg-white border border-slate-200 px-3 py-1.5 rounded-full active:scale-95 transition"
           >
@@ -523,7 +529,7 @@ export function HomeHubScreen() {
           >
             <Icon name="logout" style={{ fontSize: 16 }} />
             ออกจากระบบ
-          </button>
+          </button></>}
         </div>
       </header>
 
@@ -741,21 +747,22 @@ export function HomeHubScreen() {
         )}
 
         {/* BOQ DECAAR ของร้าน (ต่อท้ายหน้าเดิม ไม่เปลี่ยนส่วนอื่น) — admin ดูทุกร้านที่หน้าหลัก admin */}
-        {!adminAllStores && dealerCode && (
+        {v2 && dealerCode && <DealerHealthSection dealer={dealerCode} csSum={csSum} />}
+        {!v2 && !adminAllStores && dealerCode && (
           <BoqSummaryCard dealer={dealerCode} title="BOQ DECAAR ของร้าน" sub="งานที่พนักงานในร้านขอ (ดูอย่างเดียว) · แตะเพื่อดูรายละเอียด" rowsBy="reps" />
         )}
 
         {session.role === "dealer" && <HseHomeCard />}
-        {!adminAllStores && dealerCode && <StoreAuditHomeCard dealer={dealerCode} />}
-        {!adminAllStores && dealerCode && <LeadHomeCard dealer={dealerCode} />}
-        {session.role === "dealer" && <TimelineHomeCard />}
+        {!v2 && !adminAllStores && dealerCode && <StoreAuditHomeCard dealer={dealerCode} />}
+        {!v2 && !adminAllStores && dealerCode && <LeadHomeCard dealer={dealerCode} />}
+        {!v2 && session.role === "dealer" && <TimelineHomeCard />}
         {/* ข้อสอบ Competency ของ SE: แสดงเฉพาะ Admin (การ์ดอยู่ในหน้า admin) — ร้านค้าไม่เห็น */}
         <p className="text-[11px] text-slate-400 text-center">
           ทุกการ์ดแสดงตามช่วงเวลาด้านบน ({viewTitle}) · &quot;รอข้อมูล&quot; = ไฟล์ของช่วงนี้ยังไม่มา
         </p>
       </div>
 
-      <BottomNav active="home" />
+      <BottomNav active={v2 ? "perf" : "home"} />
     </>
   );
 }
