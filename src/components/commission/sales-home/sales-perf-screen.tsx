@@ -106,6 +106,7 @@ export function SalesPerfScreen() {
   const [M, setM] = useState<Record<string, PM> | null>(null);
   const [err, setErr] = useState("");
   const [ben, setBen] = useState<Ben | null>(null);
+  const [hidden, setHidden] = useState(false); // ร้าน/Admin ตั้งให้ซ่อนผลประโยชน์ของพนักงาน (server บังคับ)
   const [fresh, setFresh] = useState<Freshness | null>(null);
   const last = lastFullPeriod();
   const year = last.slice(0, 4);
@@ -114,7 +115,7 @@ export function SalesPerfScreen() {
   const [mon, setMon] = useState(last);
   useEffect(() => {
     let stop = false;
-    fetch("/api/sales-home?part=perf", { cache: "no-store" }).then((r) => r.json()).then((j) => { if (stop) return; if (j.ok) setM(j.months); else setErr(j.error ?? "โหลดไม่สำเร็จ"); }).catch(() => !stop && setErr("โหลดไม่สำเร็จ"));
+    fetch("/api/sales-home?part=perf", { cache: "no-store" }).then((r) => r.json()).then((j) => { if (stop) return; if (j.ok) { setM(j.months); setHidden(j.benefitsHidden === true); } else setErr(j.error ?? "โหลดไม่สำเร็จ"); }).catch(() => !stop && setErr("โหลดไม่สำเร็จ"));
     fetchFreshness().then((f) => !stop && setFresh(f));
     return () => { stop = true; };
   }, []);
@@ -166,7 +167,20 @@ export function SalesPerfScreen() {
 
       {/* 1. ผลประโยชน์ของฉัน */}
       <SectionTitle icon="redeem" title={`ผลประโยชน์ของฉัน · ${label}`} />
-      <section className={cn(glass, "overflow-hidden")}>
+      {hidden && (
+        <section className={cn(glass, "overflow-hidden")}>
+          <div className="flex items-center gap-3 px-4 py-3">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-500"><Icon name="lock" style={{ fontSize: 19 }} /></span>
+            <p className="min-w-0 flex-1 text-[12.5px] text-slate-600">ร้านนี้ไม่แสดงผลประโยชน์ในแอป สอบถามผู้ดูแลร้าน</p>
+          </div>
+          <Link href="/app/points" className="flex items-center gap-3 border-t border-slate-100 px-4 py-2.5 hover:bg-slate-50">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-amber-50 text-amber-600"><Icon name="emoji_events" style={{ fontSize: 19 }} /></span>
+            <div className="min-w-0 flex-1"><p className="text-[13px] font-semibold text-slate-800">แต้มกิจกรรม</p><p className="text-[11px] text-slate-400">แต้มสะสม · แลกของรางวัล</p></div>
+            <Icon name="chevron_right" className="text-slate-300" style={{ fontSize: 18 }} />
+          </Link>
+        </section>
+      )}
+      {!hidden && <section className={cn(glass, "overflow-hidden")}>
         <div className="flex items-end justify-between gap-3 bg-gradient-to-r from-[#a11119] to-[#d32029] px-4 py-3 text-white">
           <div><p className="text-[12px] text-white/80">รวมที่มาแล้ว</p>{waitN > 0 && <p className="text-[11px] text-white/70">รอข้อมูล {waitN} แหล่ง</p>}</div>
           <p className="text-[26px] font-bold leading-none">{ben ? `฿${Math.round(benTotal).toLocaleString("th-TH")}` : "…"}</p>
@@ -191,7 +205,7 @@ export function SalesPerfScreen() {
             </Link>
           </li>
         </ul>
-      </section>
+      </section>}
 
       {err && <p className="mt-4 rounded-xl bg-rose-50 p-3 text-[12.5px] text-rose-700">โหลดยอดขายไม่สำเร็จ: {err}</p>}
       {!M && !err && <p className="py-10 text-center text-[12.5px] text-slate-400">กำลังโหลดยอดขาย…</p>}

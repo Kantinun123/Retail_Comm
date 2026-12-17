@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { benefitsHiddenForRep } from "@/lib/server/store-access";
 import { canAccessDealer, getAuthContext, repDealerIfAllowed, type AuthContext } from "@/lib/supabase/auth-context";
 
 /** โหมด login จริง (production) — ต้องมี session จริงทุก request ; ไม่ตั้ง = โหมดเดโม (พฤติกรรมเดิม) */
@@ -25,7 +26,7 @@ const deny = (status: 401 | 403, error: string): ScopeResult => ({
 export async function resolveScope(
   dealerCode: string | null,
   repCode: string | null,
-  opts: { perRep?: boolean } = {}
+  opts: { perRep?: boolean; benefit?: boolean } = {}
 ): Promise<ScopeResult> {
   const ctx = await getAuthContext();
   if (!ctx) {
@@ -36,6 +37,8 @@ export async function resolveScope(
   if (ctx.role === "sales") {
     if (opts.perRep) {
       if (!ctx.repCode) return deny(403, "forbidden");
+      // ร้านหรือ Admin ตั้งให้ซ่อนผลประโยชน์ของพนักงานคนนี้ (รายคนชนะสวิตช์ร้าน) — บังคับที่ server
+      if (opts.benefit && (await benefitsHiddenForRep(ctx.repCode))) return deny(403, "benefits_hidden");
       return { ok: true, ctx, dealerCode: null, repCode: ctx.repCode };
     }
     if (!ctx.dealerCode) return deny(403, "forbidden");

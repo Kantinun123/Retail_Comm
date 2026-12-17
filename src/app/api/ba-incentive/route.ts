@@ -16,7 +16,7 @@ export async function GET(req: NextRequest) {
   const scope = await resolveScope(
     req.nextUrl.searchParams.get("dealerCode")?.trim() || null,
     req.nextUrl.searchParams.get("repCode")?.trim() || null,
-    { perRep: true }
+    { perRep: true, benefit: true }
   );
   if (!scope.ok) return scope.res;
   const { dealerCode, repCode } = scope;

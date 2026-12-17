@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthContext } from "@/lib/supabase/auth-context";
 import { createServiceClient } from "@/lib/supabase/service";
+import { benefitsHiddenForRep } from "@/lib/server/store-access";
 import { buildPerf, buildWorklist } from "@/lib/server/sales-home";
 /**
  * หน้าใหม่ของพนักงานขาย — เฉพาะพนักงานขาย (role sales) ข้อมูลของตัวเองเท่านั้น
@@ -16,7 +17,7 @@ export async function GET(req: NextRequest) {
   try {
     const sb = createServiceClient();
     if (part === "work") return NextResponse.json({ ok: true, ...(await buildWorklist(sb, ctx)) }, { headers });
-    if (part === "perf") return NextResponse.json({ ok: true, ...(await buildPerf(sb, ctx)) }, { headers });
+    if (part === "perf") return NextResponse.json({ ok: true, ...(await buildPerf(sb, ctx)), benefitsHidden: await benefitsHiddenForRep(ctx.repCode) }, { headers });
     return NextResponse.json({ ok: false, error: "bad part" }, { status: 400 });
   } catch (e) {
     return NextResponse.json({ ok: false, error: e instanceof Error ? e.message : "server error" }, { status: 500 });
