@@ -120,10 +120,17 @@ export function StoreDetailScreen({ code }: { code: string }) {
   const supervisors = useMemo(() => roster.filter((r) => r.isSupervisor), [roster]);
   const areas = supervisors.filter((r) => r.position === "area_mng");
   const coaches = supervisors.filter((r) => r.position === "coach");
-  const allMembers = useMemo(() => roster.filter((r) => !r.isSupervisor), [roster]);
+  const everyone = useMemo(() => roster.filter((r) => !r.isSupervisor), [roster]);
+  // ผู้บริหารร้าน / ผู้จัดการร้าน แยกเป็นส่วนของตัวเอง (ต่อจากที่ตั้งร้าน) ; ที่เหลือคือพนักงานขาย
+  const allMembers = useMemo(() => everyone.filter((r) => r.position !== "store_exec" && r.position !== "store_mgr"), [everyone]);
+  const showAll = showInactive || everyone.some((r) => r.repCode === focusEmp && !r.isActive);
+  const pickList = (pos: PositionKey) => everyone.filter((r) => r.position === pos && (showAll || r.isActive));
+  const execs = pickList("store_exec");
+  const managers = pickList("store_mgr");
+  const activeAll = everyone.filter((r) => r.isActive);
   const activeMembers = allMembers.filter((r) => r.isActive);
-  const inactiveCount = allMembers.length - activeMembers.length;
-  const members = showInactive || allMembers.some((r) => r.repCode === focusEmp && !r.isActive) ? allMembers : activeMembers;
+  const inactiveCount = everyone.length - activeAll.length;
+  const members = showAll ? allMembers : activeMembers;
   useEffect(() => {
     if (!focusEmp || focusedRef.current || loading) return;
     const el = document.getElementById(`emp-${focusEmp}`);
@@ -255,7 +262,7 @@ export function StoreDetailScreen({ code }: { code: string }) {
               <div className="mt-3 flex items-center gap-2 text-[11.5px]">
                 <span className="inline-flex items-center gap-1 bg-white/10 border border-white/10 backdrop-blur-md px-2.5 py-1 rounded-full">
                   <Icon name="groups" style={{ fontSize: 14 }} />
-                  {activeMembers.length} คนในร้าน
+                  {activeAll.length} คนในร้าน
                 </span>
                 {store.region && (
                   <span className="inline-flex items-center gap-1 bg-white/10 border border-white/10 backdrop-blur-md px-2.5 py-1 rounded-full">
@@ -275,6 +282,10 @@ export function StoreDetailScreen({ code }: { code: string }) {
 
           <ViewAsStoreButton code={store.code} />
           <StoreLocationCard code={store.code} admin={!!session?.isAdmin} />
+
+          {/* ผู้บริหารร้าน -> ผู้จัดการร้าน (ต่อจากที่ตั้งร้าน) */}
+          <StoreLeadSection title="ผู้บริหารร้าน" icon="workspace_premium" people={execs} emptyText="ยังไม่ระบุผู้บริหารร้าน" canEdit={caps.canEditEmployee} busy={busy} focusEmp={focusEmp} onEdit={setEditing} onToggle={onToggleEmployee} />
+          <StoreLeadSection title="ผู้จัดการร้าน" icon="manage_accounts" people={managers} emptyText="ยังไม่ระบุผู้จัดการร้าน" canEdit={caps.canEditEmployee} busy={busy} focusEmp={focusEmp} onEdit={setEditing} onToggle={onToggleEmployee} />
 
           {/* Admin: เปิด/ปิดการตรวจประเมินรายเดือนของร้าน (มีผลตั้งแต่เดือนนี้) */}
           {caps.canToggleStore && store.isActive && <EvalRequiredCard dealerCode={store.code} />}
@@ -565,6 +576,50 @@ function SupervisorSection({
                 </button>
               )}
             </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/* ---------- ผู้บริหารร้าน / ผู้จัดการร้าน : รายคน (การ์ดเดียวกับพนักงานขาย) ; ไม่มีคน + ไม่มีสิทธิ์แก้ = ซ่อนส่วนนี้ ---------- */
+function StoreLeadSection({
+  title,
+  icon,
+  people,
+  emptyText,
+  canEdit,
+  busy,
+  focusEmp,
+  onEdit,
+  onToggle,
+}: {
+  title: string;
+  icon: string;
+  people: Employee[];
+  emptyText: string;
+  canEdit: boolean;
+  busy: string | null;
+  focusEmp: string | null;
+  onEdit: (e: Employee) => void;
+  onToggle: (e: Employee) => void;
+}) {
+  if (people.length === 0 && !canEdit) return null;
+  return (
+    <section>
+      <div className="mb-2 flex items-center justify-between px-1">
+        <h3 className="flex items-center gap-1.5 text-[13px] font-bold text-slate-900">
+          <Icon name={icon} className="text-lg text-[#d32029]" />
+          {title} ({people.filter((p) => p.isActive).length})
+        </h3>
+      </div>
+      {people.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-4 text-center text-[12px] text-slate-400">{emptyText} · เพิ่มได้ที่ปุ่ม “เพิ่ม” ในส่วนพนักงานขาย แล้วเลือกตำแหน่ง</div>
+      ) : (
+        <div className="space-y-2.5">
+          {people.map((e) => (
+            <StaffCard key={e.repCode} highlight={e.repCode === focusEmp} emp={e} busy={busy === e.repCode} onEdit={canEdit ? () => onEdit(e) : undefined} onToggle={canEdit ? () => onToggle(e) : undefined} />
           ))}
         </div>
       )}
