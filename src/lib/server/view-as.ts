@@ -21,10 +21,10 @@ export interface ViewAsPayload {
   l: number | null;
 }
 
-/** อีเมลที่ใช้ "ดูในฐานะผู้ใช้" ได้ (ค่าเริ่มต้น = ผู้ดูแลหลัก ; ตั้ง env VIEW_AS_EMAILS คั่นด้วย , เพื่อเปลี่ยน) */
+/** อีเมลที่ใช้ "ดูในฐานะผู้ใช้" ได้ (ค่าเริ่มต้น = ผู้ดูแลหลัก + หัวหน้าผู้ดูแล ; ตั้ง env VIEW_AS_EMAILS คั่นด้วย , จะแทนที่รายการนี้ทั้งหมด) ; ต้องเป็น admin ที่ approved ด้วย */
 export function canUseViewAs(email: string | null | undefined): boolean {
   if (!email) return false;
-  const list = (process.env.VIEW_AS_EMAILS ?? "kantinkn@scg.com").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+  const list = (process.env.VIEW_AS_EMAILS ?? "kantinkn@scg.com,chompoow@scg.com").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
   return list.includes(email.toLowerCase());
 }
 
