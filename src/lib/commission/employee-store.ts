@@ -13,6 +13,7 @@ import { fileToResizedBlob } from "./image";
 
 export type PositionKey =
   | "store_exec"
+  | "store_mgr"
   | "area_mng"
   | "coach"
   | "se"
@@ -20,6 +21,7 @@ export type PositionKey =
 
 export const POSITION_LABEL: Record<PositionKey, string> = {
   store_exec: "ผู้บริหารร้าน",
+  store_mgr: "ผู้จัดการร้าน",
   area_mng: "Area Manager",
   coach: "Coach / RE",
   se: "Sales Expert (SE)",
@@ -29,6 +31,7 @@ export const POSITION_LABEL: Record<PositionKey, string> = {
 /** ตัวย่อบนป้าย (ภาพที่ 2) */
 export const POSITION_SHORT: Record<PositionKey, string> = {
   store_exec: "EXEC",
+  store_mgr: "MGR",
   area_mng: "AM",
   coach: "RE",
   se: "SE",

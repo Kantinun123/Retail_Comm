@@ -261,7 +261,7 @@ export function EmployeeRequestsScreen() {
                 <dl className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-1 text-[11.5px]">
                   <Info k="เบอร์" v={p.phone} />
                   <Info k="อีเมล" v={p.email} />
-                  <Info k="วันเข้างาน" v={thaiDate(p.startDate)} />
+                  <Info k="วันเข้างาน" v={p.startDate ? thaiDate(p.startDate) : null} />
                   <Info k="Line" v={p.lineId} />
                   {p.education && <Info k="วุฒิ" v={p.major ? `${p.education} · ${p.major}` : p.education} wide />}
                   {p.notes && <Info k="หมายเหตุ" v={p.notes} wide />}

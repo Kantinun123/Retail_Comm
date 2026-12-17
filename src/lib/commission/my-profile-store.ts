@@ -86,7 +86,7 @@ export async function fetchMyProfile(): Promise<{ ok: true; data: MyProfileData 
 
 /** ลำดับในร้าน: ผู้บริหาร -> SE (A > S > B) -> อื่น ๆ */
 function staffRank(p: Person): number {
-  if (p.position === "store_exec") return 0;
+  if (p.position === "store_exec" || p.position === "store_mgr") return 0;
   if (p.position === "se") return p.level === "A" ? 1 : p.level === "S" ? 2 : p.level === "B" ? 3 : 4;
   return 5;
 }

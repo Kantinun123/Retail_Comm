@@ -15,6 +15,7 @@ export const REQUEST_POSITIONS = [
   { key: "se", label: "SE" },
   { key: "sale_floor", label: "Sale floor" },
   { key: "store_exec", label: "ผู้บริหารร้าน" },
+  { key: "store_mgr", label: "ผู้จัดการร้าน" },
   { key: "other", label: "อื่น" },
 ] as const;
 export type RequestPosition = (typeof REQUEST_POSITIONS)[number]["key"];
@@ -25,7 +26,7 @@ export interface EmployeeRequestPayload {
   nickname: string | null;
   phone: string;
   email: string;
-  startDate: string; // YYYY-MM-DD
+  startDate: string | null; // YYYY-MM-DD (ไม่บังคับ)
   lineId: string | null;
   birthDate: string | null;
   level: "B" | "S" | "A" | null;
@@ -55,7 +56,7 @@ export function validatePayload(raw: unknown): { ok: true; payload: EmployeeRequ
   const email = str(b.email, 120)?.toLowerCase() ?? null;
   if (!email || !EMAIL_RE.test(email)) return { ok: false, error: "กรุณากรอกอีเมลให้ถูกต้อง" };
   const startDate = str(b.startDate, 10);
-  if (!startDate || !DATE_RE.test(startDate)) return { ok: false, error: "กรุณาเลือกวันเข้างาน" };
+  if (startDate && !DATE_RE.test(startDate)) return { ok: false, error: "วันเข้างานไม่ถูกต้อง" };
   const birthDate = str(b.birthDate, 10);
   if (birthDate && !DATE_RE.test(birthDate)) return { ok: false, error: "วันเกิดไม่ถูกต้อง" };
   const lv = str(b.level, 1);

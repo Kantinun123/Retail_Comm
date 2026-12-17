@@ -203,7 +203,7 @@ export function EmployeeRequestForm({
             <Field label="ชื่อเล่น" htmlFor="rq-nick">
               <input id="rq-nick" value={f.nickname} onChange={(e) => set({ nickname: e.target.value })} maxLength={40} className={input} />
             </Field>
-            <Field label="วันเข้างาน" required htmlFor="rq-start">
+            <Field label="วันเข้างาน" htmlFor="rq-start">
               <input id="rq-start" type="date" value={f.startDate} onChange={(e) => set({ startDate: e.target.value })} className={input} />
             </Field>
             <Field label="เบอร์โทร" required htmlFor="rq-phone">

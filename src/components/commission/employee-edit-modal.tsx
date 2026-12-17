@@ -29,6 +29,7 @@ import { EDUCATION_OPTIONS } from "@/lib/commission/employee-request-shared";
 
 const POSITIONS: PositionKey[] = [
   "store_exec",
+  "store_mgr",
   "area_mng",
   "coach",
   "se",

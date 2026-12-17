@@ -14,6 +14,7 @@ import { createClient as createServerAuthClient } from "@/lib/supabase/server";
 
 const POSITIONS = new Set([
   "store_exec",
+  "store_mgr",
   "area_mng",
   "coach",
   "se",
