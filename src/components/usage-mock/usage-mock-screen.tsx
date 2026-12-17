@@ -101,7 +101,8 @@ export function UsageMockScreen() {
   const [device, setDevice] = useState<"mobile" | "web">("web");
   const web = device === "web";
   const [days, setDays] = useState<7 | 30>(7);
-  const [tab, setTab] = useState<"overview" | "follow" | "pages">("overview");
+  const [tab, setTab] = useState<"overview" | "follow" | "top" | "pages">("overview");
+  const [topSort, setTopSort] = useState<"days" | "recent">("days");
   const [follow, setFollow] = useState<"never" | "idle" | "store">("never");
   const [roleF, setRoleF] = useState<Role | "">("");
   const [pick, setPick] = useState<User | null>(null);
@@ -119,7 +120,7 @@ export function UsageMockScreen() {
           <h1 className="text-[19px] font-bold text-[#231313]">สรุปการใช้งานแอป</h1>
           <p className="text-[12px] text-slate-500">ใครเข้าใช้ · เปิดอะไร · ใครควรตาม · ข้อมูล ณ {TODAY} · เห็นเฉพาะ Admin</p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <div className="flex rounded-full bg-slate-200/80 p-0.5">{([["overview", "ภาพรวม"], ["follow", "ควรตาม"], ["pages", "หน้าที่ใช้"]] as const).map(([k, l]) => <button key={k} type="button" onClick={() => setTab(k)} aria-pressed={tab === k} className={cn("rounded-full px-3.5 py-1.5 text-[12.5px] font-bold", tab === k ? "bg-white text-slate-900 shadow-sm" : "text-slate-500")}>{l}{k === "pages" && <P2 />}</button>)}</div>
+            <div className="flex rounded-full bg-slate-200/80 p-0.5">{([["overview", "ภาพรวม"], ["follow", "ควรตาม"], ["top", "ผู้ใช้ตัวยง"], ["pages", "หน้าที่ใช้"]] as const).map(([k, l]) => <button key={k} type="button" onClick={() => setTab(k)} aria-pressed={tab === k} className={cn("rounded-full px-3.5 py-1.5 text-[12.5px] font-bold", tab === k ? "bg-white text-slate-900 shadow-sm" : "text-slate-500")}>{l}{(k === "pages" || k === "top") && <P2 />}</button>)}</div>
             <div className="flex rounded-full bg-slate-200/80 p-0.5">{([7, 30] as const).map((d) => <button key={d} type="button" onClick={() => setDays(d)} aria-pressed={days === d} className={cn("rounded-full px-3 py-1.5 text-[12px] font-bold", days === d ? "bg-white text-slate-900 shadow-sm" : "text-slate-500")}>{d} วัน</button>)}</div>
           </div>
         </header>
@@ -192,20 +193,78 @@ export function UsageMockScreen() {
           </section>
         )}
 
-        {tab === "pages" && (
-          <section className="rounded-2xl bg-white p-3.5 shadow-sm ring-1 ring-slate-100">
-            <p className="mb-2 flex flex-wrap items-center gap-1.5 text-[13px] font-bold text-slate-800">หน้าไหนถูกใช้มากที่สุด · {days} วัน<P2 />
-              <select value={roleF} onChange={(e) => setRoleF(e.target.value as Role | "")} className="ml-auto rounded-lg border border-slate-200 bg-white px-2 py-1 text-[12px] font-normal"><option value="">ทุกบทบาท</option>{ROLES.map((r) => <option key={r.k} value={r.k}>{r.l}</option>)}</select>
-            </p>
-            {(() => {
-              const us = USERS.filter((u) => !roleF || u.role === roleF);
-              const agg = PAGES.map((p) => ({ p, views: us.reduce((a, u) => a + (u.pages.find((x) => x.p === p)?.n ?? 0) * (days === 7 ? 0.25 : 1), 0), people: us.filter((u) => (u.pages.find((x) => x.p === p)?.n ?? 0) > 0).length })).filter((x) => x.views > 0).sort((a, b) => b.views - a.views);
-              const mx = Math.max(1, ...agg.map((x) => x.views));
-              return <ul className="space-y-2">{agg.map((x) => <li key={x.p}><div className="flex justify-between text-[12px]"><span className="text-slate-700">{x.p}</span><span className="text-slate-500"><b className="text-slate-800">{Math.round(x.views).toLocaleString("th-TH")}</b> ครั้ง · {x.people} คน</span></div><Bar p={(x.views / mx) * 100} tone="bg-sky-500" /></li>)}</ul>;
-            })()}
-            <p className="mt-3 text-[10.5px] text-slate-400">เจาะหน้าไหนก็ได้เพื่อดูว่าใครเปิดบ้าง (ในระบบจริง) · ไม่นับบัญชีทดสอบและการดูในฐานะผู้ใช้</p>
-          </section>
-        )}
+        {tab === "top" && (() => {
+          const us = USERS.filter((u) => u.lastDays !== null && (!roleF || u.role === roleF)).sort((a, b) => topSort === "days" ? b.activeDays30 - a.activeDays30 || (a.lastDays ?? 99) - (b.lastDays ?? 99) : (a.lastDays ?? 99) - (b.lastDays ?? 99) || b.activeDays30 - a.activeDays30).slice(0, 15);
+          return (
+            <section className="rounded-2xl bg-white p-3.5 shadow-sm ring-1 ring-slate-100">
+              <div className="mb-2 flex flex-wrap items-center gap-1.5">
+                <p className="mr-auto text-[13px] font-bold text-slate-800">ใครเข้าใช้บ่อยสุด · 30 วัน<P2 /></p>
+                <div className="flex rounded-full bg-slate-100 p-0.5">{([["days", "ใช้บ่อยสุด"], ["recent", "ใช้ล่าสุด"]] as const).map(([k, l]) => <button key={k} type="button" onClick={() => setTopSort(k)} aria-pressed={topSort === k} className={cn("rounded-full px-3 py-1 text-[11.5px] font-bold", topSort === k ? "bg-white text-slate-900 shadow-sm" : "text-slate-500")}>{l}</button>)}</div>
+                <select value={roleF} onChange={(e) => setRoleF(e.target.value as Role | "")} className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[12px]"><option value="">ทุกบทบาท</option>{ROLES.map((r) => <option key={r.k} value={r.k}>{r.l}</option>)}</select>
+              </div>
+              <ul className="divide-y divide-slate-100">
+                {us.map((u, i) => (
+                  <li key={u.id}><button type="button" onClick={() => setPick(u)} className="flex w-full items-center gap-3 py-2 text-left">
+                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-slate-100 text-[12px] font-bold text-slate-600">{i + 1}</span>
+                    <span className="min-w-0 flex-1">
+                      <b className="block truncate text-[12.5px] text-slate-800">{u.name}</b>
+                      <span className="block truncate text-[10.5px] text-slate-400">{roleLabel(u.role)}{u.store ? ` · ${u.store}` : ""} · ล่าสุด {seen(u.lastDays)} · เปิด “{u.recent[0]?.p ?? "-"}”</span>
+                    </span>
+                    <span className="w-28 shrink-0"><span className="flex justify-between text-[11px]"><b className="text-emerald-700">{u.activeDays30}/30 วัน</b><span className="text-slate-400">{u.pages.reduce((a, x) => a + x.n, 0)} ครั้ง</span></span><Bar p={(u.activeDays30 / 30) * 100} /></span>
+                    <Icon name="chevron_right" className="text-slate-300" />
+                  </button></li>
+                ))}
+              </ul>
+              <p className="mt-2 text-[10.5px] text-slate-400">&quot;ใช้บ่อย&quot; = จำนวนวันที่เข้าใช้ใน 30 วัน (ไม่ใช่จำนวนครั้งที่กด) · นับเฉพาะการเปลี่ยนหน้าที่ผู้ใช้ทำเอง ไม่นับการโหลดอัตโนมัติ</p>
+            </section>
+          );
+        })()}
+
+        {tab === "pages" && (() => {
+          const us = USERS.filter((u) => !roleF || u.role === roleF);
+          const k30 = days === 7 ? 0.25 : 1;
+          const agg = PAGES.map((p) => ({ p, views: us.reduce((a, u) => a + (u.pages.find((x) => x.p === p)?.n ?? 0) * k30, 0), people: us.filter((u) => (u.pages.find((x) => x.p === p)?.n ?? 0) > 0).length }));
+          const used = agg.filter((x) => x.views > 0).sort((a, b) => b.views - a.views), unused = agg.filter((x) => x.views === 0);
+          const mx = Math.max(1, ...used.map((x) => x.views));
+          const active = us.filter((u) => u.lastDays !== null);
+          const first = (() => { const m = new Map<string, number>(); active.forEach((u) => { const f = u.pages[0]?.p; if (f) m.set(f, (m.get(f) ?? 0) + 1); }); return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5); })();
+          const hours = Array.from({ length: 24 }, (_, h) => Math.max(0, Math.round((active.length * 0.55) * Math.exp(-(((h - (roleF === "area" || roleF === "area_head" ? 8.5 : 11)) ** 2) / 14)) + (h >= 13 && h <= 16 ? active.length * 0.18 : 0))));
+          const hmax = Math.max(1, ...hours);
+          const dev = ["iPhone", "Android", "คอมพิวเตอร์"].map((d) => ({ d, n: active.filter((u) => u.device === d).length }));
+          return (
+            <div className="space-y-3">
+              <section className="rounded-2xl bg-white p-3.5 shadow-sm ring-1 ring-slate-100">
+                <p className="mb-2 flex flex-wrap items-center gap-1.5 text-[13px] font-bold text-slate-800">หน้าไหนถูกใช้มากที่สุด · {days} วัน<P2 />
+                  <select value={roleF} onChange={(e) => setRoleF(e.target.value as Role | "")} className="ml-auto rounded-lg border border-slate-200 bg-white px-2 py-1 text-[12px] font-normal"><option value="">ทุกบทบาท</option>{ROLES.map((r) => <option key={r.k} value={r.k}>{r.l}</option>)}</select>
+                </p>
+                <ul className="space-y-2">{used.map((x) => <li key={x.p}><div className="flex justify-between text-[12px]"><span className="text-slate-700">{x.p}</span><span className="text-slate-500"><b className="text-slate-800">{x.people}</b> คน · {Math.round(x.views).toLocaleString("th-TH")} ครั้ง</span></div><Bar p={(x.views / mx) * 100} tone="bg-sky-500" /></li>)}</ul>
+                <p className="mt-2 text-[10.5px] text-slate-400">แสดงจำนวนคนคู่กับจำนวนครั้ง เพราะคนใช้หนักคนเดียวอาจทำให้หน้านั้นดูนิยมเกินจริง</p>
+              </section>
+              <div className="grid gap-3 @3xl:grid-cols-2">
+                <section className="rounded-2xl bg-white p-3.5 shadow-sm ring-1 ring-slate-100">
+                  <p className="mb-1.5 text-[13px] font-bold text-slate-800">ไม่มีใครเปิดเลย · {days} วัน<P2 /></p>
+                  {unused.length === 0 ? <p className="text-[12px] text-slate-400">ทุกหน้ามีคนเปิดแล้ว ✓</p> : <div className="flex flex-wrap gap-1.5">{unused.map((x) => <span key={x.p} className="rounded-full bg-rose-50 px-2.5 py-1 text-[11.5px] font-semibold text-rose-700">{x.p}</span>)}</div>}
+                  <p className="mt-2 text-[10.5px] text-slate-400">ฟีเจอร์ที่บทบาทนี้ไม่เคยเปิด = ยังไม่รู้จัก (ควรสอน/ย้ายที่) หรืออาจไม่จำเป็น</p>
+                </section>
+                <section className="rounded-2xl bg-white p-3.5 shadow-sm ring-1 ring-slate-100">
+                  <p className="mb-1.5 text-[13px] font-bold text-slate-800">เปิดแอปแล้วเข้าหน้าไหนก่อน<P2 /></p>
+                  <ul className="space-y-1.5">{first.map(([p, n]) => <li key={p}><div className="flex justify-between text-[12px]"><span className="text-slate-700">{p}</span><b className="text-slate-800">{Math.round((n / Math.max(1, active.length)) * 100)}%</b></div><Bar p={(n / Math.max(1, active.length)) * 100} tone="bg-violet-500" /></li>)}</ul>
+                </section>
+                <section className="rounded-2xl bg-white p-3.5 shadow-sm ring-1 ring-slate-100">
+                  <p className="mb-1.5 text-[13px] font-bold text-slate-800">ช่วงเวลาที่เปิดใช้ (ชั่วโมงของวัน)<P2 /></p>
+                  <div className="flex h-20 items-end gap-0.5">{hours.map((v, h) => <span key={h} title={`${h}:00 · ${v} คน`} className="flex-1 rounded-t bg-emerald-500/80" style={{ height: `${Math.max(3, (v / hmax) * 100)}%` }} />)}</div>
+                  <div className="mt-0.5 flex justify-between text-[9.5px] text-slate-400"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>
+                </section>
+                <section className="rounded-2xl bg-white p-3.5 shadow-sm ring-1 ring-slate-100">
+                  <p className="mb-1.5 text-[13px] font-bold text-slate-800">อุปกรณ์ที่ใช้<P2 /></p>
+                  <div className="flex h-5 overflow-hidden rounded-full">{dev.map((x, i) => <span key={x.d} title={`${x.d} ${x.n}`} className={["bg-sky-500", "bg-emerald-500", "bg-slate-400"][i]} style={{ width: `${(x.n / Math.max(1, active.length)) * 100}%` }} />)}</div>
+                  <div className="mt-1.5 flex flex-wrap gap-x-3 text-[11.5px] text-slate-600">{dev.map((x, i) => <span key={x.d}><span className={cn("mr-1 inline-block h-2 w-2 rounded-full", ["bg-sky-500", "bg-emerald-500", "bg-slate-400"][i])} />{x.d} {Math.round((x.n / Math.max(1, active.length)) * 100)}%</span>)}</div>
+                </section>
+              </div>
+              <p className="px-1 text-[10.5px] text-slate-400">ไม่นับบัญชีทดสอบและการดูในฐานะผู้ใช้ของ Admin · เก็บเฉพาะชื่อหน้าแบบสรุป ไม่เก็บชื่อลูกค้าหรือคำค้นหา</p>
+            </div>
+          );
+        })()}
       </div>
     </div>
   );

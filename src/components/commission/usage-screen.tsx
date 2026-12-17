@@ -47,6 +47,50 @@ function PersonSheet({ u, onClose }: { u: UsageUser; onClose: () => void }) {
   );
 }
 
+/** สวิตช์เก็บการเปิดหน้า (เฟส 2) — Admin เปิด/ปิด ; เริ่มต้นปิด */
+function TrackingSwitch() {
+  const [st, setSt] = useState<{ enabled: boolean; since: string | null; events: number } | null>(null);
+  const [ask, setAsk] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    let stop = false;
+    fetch("/api/admin/usage/config", { cache: "no-store" }).then((r) => r.json()).then((j) => { if (!stop && j.ok) setSt({ enabled: j.enabled, since: j.since, events: j.events }); }).catch(() => {});
+    return () => { stop = true; };
+  }, []);
+  if (!st) return null;
+  const set = async (enabled: boolean) => {
+    setBusy(true); setErr(null);
+    const r = await fetch("/api/admin/usage/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled }) }).then((x) => x.json()).catch(() => ({ ok: false, error: "บันทึกไม่สำเร็จ" }));
+    setBusy(false);
+    if (!r.ok) { setErr(r.error ?? "บันทึกไม่สำเร็จ"); return; }
+    setSt({ ...st, enabled, since: enabled ? (st.since ?? new Date().toISOString()) : st.since });
+    setAsk(false);
+  };
+  return (
+    <section className="mt-3 rounded-2xl bg-white p-3.5 shadow-sm ring-1 ring-slate-100">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className={cn("h-2.5 w-2.5 rounded-full", st.enabled ? "bg-emerald-500" : "bg-slate-300")} />
+        <p className="min-w-0 flex-1 text-[12.5px] text-slate-700"><b>การเก็บการเปิดหน้า (เฟส 2): {st.enabled ? "เปิดอยู่" : "ปิดอยู่"}</b>{st.enabled && st.since ? ` · เริ่ม ${dmy(st.since.slice(0, 10))} · ${st.events.toLocaleString("th-TH")} รายการ` : " · ปิดอยู่จึงยังไม่มีข้อมูลหน้าที่ใช้ / ผู้ใช้ตัวยง"}</p>
+        <button type="button" onClick={() => (st.enabled ? set(false) : setAsk(true))} disabled={busy} className={cn("rounded-full px-3.5 py-1.5 text-[12px] font-bold disabled:opacity-50", st.enabled ? "bg-slate-100 text-slate-700" : "bg-emerald-600 text-white")}>{st.enabled ? "ปิดการเก็บ" : "เปิดการเก็บ"}</button>
+      </div>
+      {err && <p className="mt-1.5 text-[11.5px] text-rose-600">{err}</p>}
+      {ask && (
+        <Sheet title="เปิดการเก็บการเปิดหน้า" sub="เก็บว่าใครเปิดหน้าไหน เมื่อไร" onClose={() => setAsk(false)}>
+          <ul className="list-disc space-y-1 pl-5 text-[12px] text-slate-700">
+            <li>เก็บ: ผู้ใช้ · บทบาท · รหัสร้านของผู้ใช้ · ชื่อหน้าแบบสรุป (ไม่มีรหัสร้านที่เปิดดู/เลขงาน) · ประเภทอุปกรณ์ · เวลา</li>
+            <li>ไม่เก็บ: ชื่อลูกค้า คำที่พิมพ์ค้นหา เนื้อหาข้อความ ตัวเลขที่เห็นบนจอ</li>
+            <li>ไม่นับ: บัญชีทดสอบ และตอน Admin ดูในฐานะผู้ใช้</li>
+            <li>เห็นเฉพาะ Admin · ข้อมูลย้อนหลังก่อนเปิดจะไม่มี</li>
+          </ul>
+          <p className="mt-3 rounded-xl bg-amber-50 p-2.5 text-[11.5px] text-amber-900">แนะนำให้แจ้งผู้ใช้ก่อนเปิด เช่น: “ทีมงานเก็บสถิติการใช้แอป (เปิดหน้าไหน เมื่อไร) เพื่อปรับปรุงให้ใช้ง่ายขึ้นและตามช่วยผู้ที่ยังใช้ไม่ได้ ไม่เก็บข้อมูลลูกค้าหรือเนื้อหาที่พิมพ์ ผู้ดูแลระบบเท่านั้นที่เห็น”</p>
+          <div className="mt-3 grid grid-cols-2 gap-2"><button type="button" onClick={() => setAsk(false)} className="rounded-xl bg-slate-100 py-2.5 text-[13px] font-bold text-slate-700">ยังไม่เปิด</button><button type="button" onClick={() => set(true)} disabled={busy} className="rounded-xl bg-emerald-600 py-2.5 text-[13px] font-bold text-white disabled:opacity-50">{busy ? "กำลังเปิด…" : "เปิดการเก็บ"}</button></div>
+        </Sheet>
+      )}
+    </section>
+  );
+}
+
 export function UsageScreen() {
   const [d, setD] = useState<UsageResult | { ok: false; error: string } | null>(null);
   const [days, setDays] = useState<7 | 30>(7);
@@ -158,6 +202,7 @@ export function UsageScreen() {
           {follow !== "store" && list.length > 80 && <p className="mt-2 text-center text-[11px] text-slate-400">แสดง 80 จาก {list.length} คน · กด Excel เพื่อดูทั้งหมด</p>}
         </section>
       )}
+      <TrackingSwitch />
       {pick && <PersonSheet u={pick} onClose={() => setPick(null)} />}
     </div>
   );
