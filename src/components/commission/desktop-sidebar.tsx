@@ -123,6 +123,7 @@ export function DesktopSidebar() {
         items: [
           { href: "/app/data-center", icon: "cloud_sync", label: "ศูนย์ข้อมูล", match: under("/app/data-center") },
           { href: "/app/admin-users", icon: "manage_accounts", label: "บัญชีผู้ใช้", match: under("/app/admin-users") },
+          { href: "/app/usage", icon: "monitoring", label: "สรุปการใช้งานแอป", match: under("/app/usage") },
           { href: "/app/employee-requests", icon: "person_add", label: "คำขอเพิ่มพนักงาน", match: under("/app/employee-requests") },
           { href: "/app/redemptions", icon: "redeem", label: "อนุมัติแลกของรางวัล", match: under("/app/redemptions") },
           { href: "/app/boq/stores", icon: "storefront", label: "ร้านที่ขอ BOQ ได้", match: (p) => p === "/app/boq/stores" },

@@ -274,6 +274,16 @@ export function AdminHomeScreen() {
         <section>
           <h3 className="text-[12px] font-bold text-[#5b21b6] mb-2 px-1">จัดการระบบ</h3>
           <div className="space-y-2.5">
+            <Link href="/app/usage" className="rounded-2xl border border-emerald-200 bg-white shadow-sm p-3.5 flex items-center gap-3 active:scale-[0.99] hover:border-emerald-400 hover:-translate-y-0.5 transition-all">
+              <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                <Icon name="monitoring" className="text-2xl" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-[14.5px] font-bold text-slate-900">สรุปการใช้งานแอป</p>
+                <p className="text-[11px] text-slate-500">ใครเข้าใช้ · ใครยังไม่เคยเข้า · ร้านเงียบ · รายคน</p>
+              </div>
+              <Icon name="chevron_right" className="text-slate-300 text-xl shrink-0" />
+            </Link>
             <ViewAsCard />
             <HseHomeCard />
             <RefundHomeCard variant="admin" />
