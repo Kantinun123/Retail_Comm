@@ -55,11 +55,21 @@ export async function fetchViewAsStatus(): Promise<{ allowed: boolean; active: V
   return j?.ok ? { allowed: !!j.allowed, active: j.active ?? null } : null;
 }
 
+export interface LeaderStaff { repCode: string; name: string; nickname: string | null; position: string | null }
+/** สิทธิ์ดูข้อมูลร้านของผู้ดูแลร้าน (Admin เปิดให้รายคน) ; level 0/null = ไม่มีสิทธิ์ */
+export async function fetchLeaderViewAs(): Promise<{ level: 1 | 2; dealerCode: string; staff: LeaderStaff[] } | null> {
+  const res = await fetch("/api/admin/view-as?staff=1", { cache: "no-store" }).catch(() => null);
+  if (!res?.ok) return null;
+  const j = await res.json().catch(() => null);
+  if (!j?.ok || !j.leader?.level || !j.leader.dealerCode) return null;
+  return { level: j.leader.level, dealerCode: j.leader.dealerCode, staff: j.staff ?? [] };
+}
 /** หน้าที่ต้องกลับไปเมื่อออกจากโหมด (ตั้งตอน Area/Coach เริ่มดูในมุมร้านค้า) */
 const RETURN_KEY = "viewAsReturn";
 /** เริ่มดูในฐานะผู้ใช้ (Admin ส่ง userId ; Area/Coach/หัวหน้า Area ส่ง dealerCode = ดูในมุมร้านค้า) -> คืนหน้าแรกของผู้ใช้คนนั้น (หรือข้อความผิดพลาด) */
-export async function startViewAs(userId: string, opts?: { dealerCode?: string; returnTo?: string }): Promise<{ ok: true; href: string } | { ok: false; error: string }> {
-  const res = await fetch("/api/admin/view-as", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(opts?.dealerCode ? { dealerCode: opts.dealerCode } : { userId }) });
+export async function startViewAs(userId: string, opts?: { dealerCode?: string; repCode?: string; returnTo?: string }): Promise<{ ok: true; href: string } | { ok: false; error: string }> {
+  const body = opts?.repCode ? { repCode: opts.repCode } : opts?.dealerCode ? { dealerCode: opts.dealerCode } : { userId };
+  const res = await fetch("/api/admin/view-as", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const j = await res.json().catch(() => null);
   if (!res.ok || !j?.ok) return { ok: false, error: j?.error ?? `HTTP ${res.status}` };
   if (opts?.returnTo) sessionStorage.setItem(RETURN_KEY, opts.returnTo);

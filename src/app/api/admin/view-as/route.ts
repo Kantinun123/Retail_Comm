@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getRealAuthContext } from "@/lib/supabase/auth-context";
 import { createServiceClient } from "@/lib/supabase/service";
+import { leaderAccess, leaderMayViewAs } from "@/lib/server/store-access";
 import { AREA_VIEW_AS_ROLES, VIEW_AS_COOKIE, areaMayViewAs, canUseViewAs, decodeViewAs, encodeViewAs, viewAsCookieOptions } from "@/lib/server/view-as";
 
 /**
@@ -15,8 +16,10 @@ async function guard() {
   const real = await getRealAuthContext();
   if (!real) return { error: NextResponse.json({ ok: false, error: "unauthenticated" }, { status: 401 }) };
   const isAdminViewer = real.role === "admin" && canUseViewAs(real.email);
-  if (!isAdminViewer && !AREA_VIEW_AS_ROLES.has(real.role)) return { error: NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 }) };
-  return { real, isAdminViewer };
+  // ผู้ดูแลร้าน = พนักงานขายที่ Admin เปิดสิทธิ์ดูข้อมูลร้าน (ระดับ 1 หรือ 2)
+  const leader = real.role === "sales" ? await leaderAccess(real.repCode) : { level: 0 as const, dealerCode: null };
+  if (!isAdminViewer && !AREA_VIEW_AS_ROLES.has(real.role) && leader.level === 0) return { error: NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 }) };
+  return { real, isAdminViewer, leader };
 }
 
 interface UserRow { id: string; name: string | null; email: string | null; role: string; dealerCode: string | null; dealerName: string | null; repCode: string | null; isTest: boolean }
@@ -31,9 +34,23 @@ async function activeOf(adminId: string) {
 export async function GET(req: NextRequest) {
   const real = await getRealAuthContext();
   const isAdminViewer = !!real && real.role === "admin" && canUseViewAs(real.email);
-  const allowed = isAdminViewer || (!!real && AREA_VIEW_AS_ROLES.has(real.role));
+  const leader = real && real.role === "sales" ? await leaderAccess(real.repCode) : { level: 0 as const, dealerCode: null };
+  const allowed = isAdminViewer || (!!real && AREA_VIEW_AS_ROLES.has(real.role)) || leader.level > 0;
   if (!allowed) return NextResponse.json({ ok: true, allowed: false, active: null });
   const active = await activeOf(real!.userId);
+  // ผู้ดูแลร้าน: ?staff=1 -> รายชื่อพนักงานของร้านตัวเองที่มีบัญชี (ระดับ 2 เท่านั้น)
+  if (leader.level > 0 && !isAdminViewer && !AREA_VIEW_AS_ROLES.has(real!.role)) {
+    let staff: { repCode: string; name: string; nickname: string | null; position: string | null }[] = [];
+    if (leader.level === 2 && leader.dealerCode && req.nextUrl.searchParams.get("staff") === "1") {
+      const sbl = createServiceClient();
+      const { data: reps } = await sbl.from("sale_reps").select("rep_code, name, nickname, position").eq("dealer_code", leader.dealerCode).eq("is_active", true).neq("rep_code", real!.repCode ?? "");
+      const codes = (reps ?? []).map((r) => r.rep_code as string);
+      const { data: profs } = codes.length ? await sbl.from("profiles").select("rep_code").eq("role", "sales").eq("status", "approved").eq("is_test", false).in("rep_code", codes) : { data: [] };
+      const has = new Set((profs ?? []).map((x) => x.rep_code as string));
+      staff = (reps ?? []).filter((r) => has.has(r.rep_code as string)).map((r) => ({ repCode: r.rep_code as string, name: r.name as string, nickname: (r.nickname as string | null) ?? null, position: (r.position as string | null) ?? null }));
+    }
+    return NextResponse.json({ ok: true, allowed, active, leader: { level: leader.level, dealerCode: leader.dealerCode }, staff, users: [] });
+  }
   if (req.nextUrl.searchParams.get("list") !== "1") return NextResponse.json({ ok: true, allowed, active });
   // Area/Coach/หัวหน้า Area: ไม่ส่งรายชื่อผู้ใช้ทั้งหมด (เริ่มจากปุ่มในหน้าผลงาน/หน้าร้านเท่านั้น)
   if (!isAdminViewer) return NextResponse.json({ ok: true, allowed, active, users: [] });
@@ -76,7 +93,7 @@ export async function POST(req: NextRequest) {
   const g = await guard();
   if (g.error) return g.error;
   const real = g.real!;
-  let body: { userId?: string; dealerCode?: string };
+  let body: { userId?: string; dealerCode?: string; repCode?: string };
   try {
     body = await req.json();
   } catch {
@@ -85,7 +102,21 @@ export async function POST(req: NextRequest) {
   const sb = createServiceClient();
   let userId = String(body.userId ?? "").trim();
   const isAdminViewer = g.isAdminViewer === true;
-  if (!isAdminViewer) {
+  const isLeader = !isAdminViewer && g.leader.level > 0 && !AREA_VIEW_AS_ROLES.has(real.role);
+  if (isLeader) {
+    // ผู้ดูแลร้าน: เลือกดูร้านตัวเอง (dealerCode) หรือพนักงานในร้าน (repCode, ระดับ 2) ; สิทธิ์ตรวจซ้ำด้านล่างด้วย leaderMayViewAs
+    const rc = String(body.repCode ?? "").trim();
+    if (rc) {
+      const { data: pr } = await sb.from("profiles").select("id").eq("role", "sales").eq("status", "approved").eq("rep_code", rc).limit(1).maybeSingle();
+      if (!pr) return NextResponse.json({ ok: false, error: "พนักงานคนนี้ยังไม่มีบัญชีใช้งาน" }, { status: 404 });
+      userId = pr.id as string;
+    } else {
+      const { data: cands } = await sb.from("profiles").select("id, is_test").eq("role", "dealer").eq("status", "approved").eq("dealer_code", g.leader.dealerCode ?? "").order("id").limit(10);
+      const pick = (cands ?? []).find((x) => x.is_test !== true) ?? (real.isTest ? (cands ?? [])[0] : undefined);
+      if (!pick) return NextResponse.json({ ok: false, error: "ร้านนี้ยังไม่มีบัญชีร้านค้าที่ใช้งานอยู่ จึงยังดูในมุมร้านค้าไม่ได้" }, { status: 404 });
+      userId = pick.id as string;
+    }
+  } else if (!isAdminViewer) {
     // Area/Coach/หัวหน้า Area: เลือกด้วยรหัสร้านเท่านั้น -> หาบัญชีร้านค้า (dealer) ของร้านนั้น ; ตรวจสิทธิ์ร้านที่เซิร์ฟเวอร์
     const dc = String(body.dealerCode ?? "").trim();
     if (!/^\d{4,10}$/.test(dc)) return NextResponse.json({ ok: false, error: "รหัสร้านไม่ถูกต้อง" }, { status: 400 });
@@ -97,13 +128,13 @@ export async function POST(req: NextRequest) {
   }
   if (!/^[0-9a-f-]{36}$/i.test(userId)) return NextResponse.json({ ok: false, error: "userId ไม่ถูกต้อง" }, { status: 400 });
   if (userId === real.userId) return NextResponse.json({ ok: false, error: "เลือกบัญชีตัวเองไม่ได้" }, { status: 400 });
-  const { data: t } = await sb.from("profiles").select("id, full_name, email, role, status, dealer_code, is_test").eq("id", userId).maybeSingle();
+  const { data: t } = await sb.from("profiles").select("id, full_name, email, role, status, dealer_code, rep_code, is_test").eq("id", userId).maybeSingle();
   if (!t) return NextResponse.json({ ok: false, error: "ไม่พบผู้ใช้" }, { status: 404 });
   if (t.status !== "approved" || !t.role) return NextResponse.json({ ok: false, error: "บัญชียังไม่อนุมัติหรือถูกระงับ" }, { status: 400 });
-  if (!isAdminViewer && !areaMayViewAs(real, t)) return NextResponse.json({ ok: false, error: "ไม่มีสิทธิ์ดูบัญชีนี้" }, { status: 403 });
+  if (isLeader ? !(await leaderMayViewAs(real, t)) : !isAdminViewer && !areaMayViewAs(real, t)) return NextResponse.json({ ok: false, error: "ไม่มีสิทธิ์ดูบัญชีนี้" }, { status: 403 });
   // ป้ายชื่อบนแถบเตือน: Area/Coach เห็นเป็นชื่อร้าน (ไม่เปิดเผยชื่อผู้ใช้ของร้าน)
   let label: string | null = (t.full_name as string | null) ?? null;
-  if (!isAdminViewer && t.dealer_code) {
+  if (!isAdminViewer && t.role === "dealer" && t.dealer_code) {
     const { data: dl } = await sb.from("dealers").select("name").eq("code", t.dealer_code as string).maybeSingle();
     label = (dl?.name as string | undefined) ?? label;
   }

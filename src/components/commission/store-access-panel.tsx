@@ -101,7 +101,7 @@ export function StoreAccessPanel({ dealerCode }: { dealerCode: string }) {
               ))}
               {!active.length && <li className="px-3 py-3 text-[12px] text-slate-400">ยังไม่มีพนักงานในร้านนี้</li>}
             </ul>
-            <p className="mt-1 text-[10.5px] text-slate-400">สิทธิ์ดูข้อมูลร้านบันทึกไว้ก่อน ยังไม่เปิดใช้งานจริงจนกว่าจะเชื่อมมุมมองร้านค้า</p>
+            <p className="mt-1 text-[10.5px] text-slate-400">ดูข้อมูลร้าน: ระดับร้าน = ดูในมุมร้านค้า · ร้าน+พนักงาน = ดูในฐานะพนักงานในร้านได้ด้วย (อ่านอย่างเดียว บันทึกประวัติ) · ปุ่มอยู่ที่เมนูเครื่องมือของเขา · เปิดได้เมื่อมีบัญชีแล้ว</p>
           </div>
 
           {d.log.length > 0 && (

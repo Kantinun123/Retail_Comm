@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
+import { leaderMayViewAs } from "@/lib/server/store-access";
 import { AREA_VIEW_AS_ROLES, VIEW_AS_COOKIE, areaMayViewAs, canUseViewAs, decodeViewAs } from "@/lib/server/view-as";
 
 /**
@@ -22,7 +23,7 @@ export interface AuthContext {
   /** บัญชีทดสอบ (ผูกกับคนจริงเพื่อเช็คหน้าจอ) — แก้ข้อมูลส่วนตัวไม่ได้ */
   isTest: boolean;
   /** มีค่าเมื่อ admin กำลัง "ดูในฐานะผู้ใช้" นี้ (อ่านอย่างเดียว) — ตัวตนจริงของผู้ดูอยู่ที่นี่ */
-  viewAs?: { adminId: string; adminEmail: string | null; logId: number | null; startedAt: number };
+  viewAs?: { adminId: string; adminEmail: string | null; logId: number | null; startedAt: number; /** ผู้ดูแลร้าน (พนักงานที่ Admin เปิดสิทธิ์) เป็นผู้ดู ไม่ใช่ Admin/Area */ byLeader?: boolean };
 }
 
 /**
@@ -35,7 +36,9 @@ export async function getAuthContext(): Promise<AuthContext | null> {
   const real = await getRealAuthContext();
   if (!real) return real;
   const isAdminViewer = real.role === "admin" && canUseViewAs(real.email);
-  if (!isAdminViewer && !AREA_VIEW_AS_ROLES.has(real.role)) return real;
+  // พนักงานขายอาจเป็นผู้ดูแลร้านที่ Admin เปิดสิทธิ์ดูข้อมูลร้าน -> ตรวจ cookie ก่อน (ไม่มี cookie = คืนตัวตนจริงทันที ไม่เสียเวลา query)
+  const maybeLeader = real.role === "sales";
+  if (!isAdminViewer && !AREA_VIEW_AS_ROLES.has(real.role) && !maybeLeader) return real;
   let raw: string | undefined;
   try {
     raw = (await cookies()).get(VIEW_AS_COOKIE)?.value;
@@ -50,11 +53,18 @@ export async function getAuthContext(): Promise<AuthContext | null> {
     .eq("id", p.t)
     .maybeSingle();
   // Area/Coach/หัวหน้า Area: ใช้ cookie ได้เฉพาะเป้าหมายที่เป็นบัญชีร้านค้าในร้านที่ดูแล (ตรวจซ้ำทุก request)
-  if (!isAdminViewer && !(tp && areaMayViewAs(real, tp))) return real;
+  // ผู้ดูแลร้าน (sales ที่ Admin เปิดสิทธิ์): ร้านตัวเอง (ระดับ 1) / พนักงานในร้านตัวเอง (ระดับ 2)
+  let byLeader = false;
+  if (!isAdminViewer) {
+    if (maybeLeader) {
+      if (!(tp && (await leaderMayViewAs(real, tp)))) return real;
+      byLeader = true;
+    } else if (!(tp && areaMayViewAs(real, tp))) return real;
+  }
   const target = await contextFromProfile(p.t, (tp?.email as string | null) ?? null, tp);
   if (!target) return null; // ผู้ใช้เป้าหมายยังไม่อนุมัติ/ถูกระงับ = เห็นเหมือนเขา (เข้าไม่ได้)
   // ไม่บังคับเปลี่ยนรหัสผ่านแทนผู้ใช้ (อ่านอย่างเดียว)
-  return { ...target, mustChangePassword: false, viewAs: { adminId: real.userId, adminEmail: real.email, logId: p.l, startedAt: p.s } };
+  return { ...target, mustChangePassword: false, viewAs: { adminId: real.userId, adminEmail: real.email, logId: p.l, startedAt: p.s, byLeader } };
 }
 
 /** ตัวตนจริงของผู้ login (ไม่สนโหมดดูในฐานะ) */
