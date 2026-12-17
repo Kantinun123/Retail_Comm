@@ -13,7 +13,7 @@ import { TimelineFilters, applySel, EMPTY_SEL, type TlSel } from "./timeline-fil
 import { useHomeHref, useSession } from "@/lib/commission/session";
 import {
   crmOppUrl, fetchTimeline, rudyProjectUrl, tlDone, TL_GROUPS, TL_LATE, TL_META, TL_QUIET_DAYS, TL_SALES,
-  type TlFilters, type TlGroup, type TlJob, type TlResult,
+  type TlFilters, type TlGroup, type TlJob, type TlResult, type TlSort,
 } from "@/lib/commission/customer-timeline-store";
 import { cn } from "@/lib/utils";
 
@@ -33,6 +33,7 @@ export function CustomerTimelineScreen() {
   const [next, setNext] = useState<string | null>(null);
   const [mine, setMine] = useState(false);
   const [late, setLate] = useState(false);
+  const [sort, setSort] = useState<TlSort>("long");
   const [page, setPage] = useState(0);
   const [data, setData] = useState<{ key: string; t: TlResult | null; error: string | null; jobs: TlJob[] } | null>(null);
   const [open, setOpen] = useState<TlJob | null>(null);
@@ -42,7 +43,7 @@ export function CustomerTimelineScreen() {
   // Admin / หัวหน้า Area ที่เปิด "ดูในฐานะ" ร้านค้า/พนักงาน หรือ Area ที่เปิดดูรายร้าน -> ล็อกที่ร้านนั้น ซ่อนตัวกรองร้านอื่น (เหมือนที่ร้านค้านั้นเห็น)
   const lockedStore = session ? ((session.adminViewMode !== "admin" ? session.adminViewDealer : session.areaViewDealer) ?? null) : null;
   const selEff: TlSel = lockedStore ? { ...EMPTY_SEL, store: lockedStore } : sel;
-  const key = `${group ?? ""}|${q}|${next ?? ""}|${mine}|${late}|${selEff.model}|${selEff.region}|${selEff.store}|${selEff.sup}`;
+  const key = `${group ?? ""}|${q}|${next ?? ""}|${mine}|${late}|${sort}|${selEff.model}|${selEff.region}|${selEff.store}|${selEff.sup}`;
   useEffect(() => {
     const u = new URL(window.location.href);
     (Object.keys(EMPTY_SEL) as (keyof TlSel)[]).forEach((k) => (sel[k] ? u.searchParams.set(k, sel[k]) : u.searchParams.delete(k)));
@@ -51,7 +52,7 @@ export function CustomerTimelineScreen() {
   useEffect(() => {
     if (!ready || !session) return;
     let cancelled = false;
-    fetchTimeline({ group, q, next, mine, late, page, ...selEff }).then((r) => {
+    fetchTimeline({ group, q, next, mine, late, sort, page, ...selEff }).then((r) => {
       if (cancelled) return;
       if (r.ok && r.filters) setFilterOpts(r.filters);
       if (!r.ok) { setData({ key, t: null, error: r.status === 401 ? "ต้องเข้าสู่ระบบด้วยบัญชีจริงจึงจะใช้งานได้" : r.status === 403 ? "ไม่มีสิทธิ์ดูข้อมูลนี้" : r.error, jobs: [] }); return; }
@@ -59,7 +60,7 @@ export function CustomerTimelineScreen() {
     });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- sel อยู่ใน key แล้ว
-  }, [ready, session, group, q, next, mine, late, page, key]);
+  }, [ready, session, group, q, next, mine, late, sort, page, key]);
   if (!ready || !session) return null;
   const t = data?.key === key ? data.t : null;
   const loading = !data || data.key !== key;
@@ -115,7 +116,15 @@ export function CustomerTimelineScreen() {
         {loading && <div className={cn(card, "h-32 animate-pulse")} />}
         {t && (
           <>
-            <p className="text-[11px] text-slate-500 px-1">{t.matched.toLocaleString()} งาน · เรียงงานค้างนานก่อน</p>
+            <div className="flex flex-wrap items-center gap-1.5 px-1">
+              <p className="mr-auto text-[11px] text-slate-500">{t.matched.toLocaleString()} งาน</p>
+              <span className="text-[11px] text-slate-400">เรียง</span>
+              {([["long", "ค้างนานสุดก่อน", "south"], ["recent", "เพิ่งขยับก่อน", "north"]] as const).map(([k, label, arrow]) => (
+                <button key={k} type="button" aria-pressed={sort === k} onClick={() => { setSort(k); reset(); }} className={cn("inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11.5px] font-bold transition", sort === k ? "bg-slate-900 text-white" : "bg-white text-slate-600 ring-1 ring-slate-200 hover:ring-slate-300")}>
+                  <Icon name={arrow === "south" ? "arrow_downward" : "arrow_upward"} style={{ fontSize: 13 }} />{label}
+                </button>
+              ))}
+            </div>
             <div className="space-y-2 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-2">{jobs.map((j) => <JobRow key={j.id} j={j} showGroup={!group} onOpen={() => setOpen(j)} />)}</div>
             {jobs.length === 0 && <p className={cn(card, "p-6 text-center text-[12px] text-slate-400")}>ไม่มีงาน</p>}
             {jobs.length < t.matched && <button type="button" onClick={() => setPage(page + 1)} className="w-full rounded-xl border border-slate-200 bg-white py-2.5 text-[12.5px] font-bold text-slate-700">โหลดเพิ่ม ({(t.matched - jobs.length).toLocaleString()} งาน)</button>}

@@ -5,7 +5,7 @@ import { bangkokToday } from "@/lib/server/eval-tracking";
 import { TL_LATE, TL_META, TL_QUIET_DAYS, TL_SALES, type TlFilters, type TlGroup, type TlJob, type TlStep } from "@/lib/commission/customer-timeline-store";
 /**
  * Timeline ลูกค้า — customer_timeline_jobs (scripts/sync-customer-timeline.mjs)
- * GET ?grp=roof|smart|qchang &q= &next=<step key | done | cancelled> &mine=1 &late=1 &page=0 [&mode=card]
+ * GET ?grp=roof|smart|qchang &q= &next=<step key | done | cancelled> &mine=1 &late=1 &sort=long|recent &page=0 [&mode=card]
  * ขอบเขต (ต้องมี session จริง เพราะมีชื่อลูกค้า):
  *   admin: ทุกร้าน ; area_head / area / coach / re: ร้านที่ดูแล ; dealer: ร้านตัวเอง ; sales: งานที่ตัวเองเป็นผู้สร้าง/ผู้ขาย (rep_code)
  */
@@ -25,6 +25,7 @@ export async function GET(req: NextRequest) {
   const nextF = sp.get("next");
   const mine = sp.get("mine") === "1";
   const lateOnly = sp.get("late") === "1";
+  const recentFirst = sp.get("sort") === "recent";
   const page = Math.max(0, Math.min(500, Number(sp.get("page") ?? 0) || 0));
   const card = sp.get("mode") === "card";
   const today = bangkokToday();
@@ -135,8 +136,18 @@ export async function GET(req: NextRequest) {
     .filter((r) => nextF === "quiet" ? isQuiet(r) : !isQuiet(r) || (!!q && !nextF && !mine && !lateOnly))
     .filter((r) => (!mine || (!r.cancelled && r.next_owner === TL_SALES)) && (!lateOnly || isLate(r)))
     .filter((r) => !nextF || nextF === "quiet" || (nextF === "cancelled" ? r.cancelled : nextF === "done" ? !r.cancelled && !r.next_key : !r.cancelled && r.next_key === nextF))
-    // ค้างนานก่อน แล้วเรียงงานที่ขยับล่าสุด
-    .sort((a, b) => Number(isLate(b)) - Number(isLate(a)) || ((a.last_at ?? "") < (b.last_at ?? "") ? 1 : (a.last_at ?? "") > (b.last_at ?? "") ? -1 : 0));
+    // เรียงตามวันที่ขยับล่าสุด: ค่าเริ่มต้น = ค้างนานสุดก่อน (last_at เก่าสุดอยู่บน) ; sort=recent = เพิ่งขยับก่อน ; งานที่ไม่มีวันที่อยู่ท้ายสุดเสมอ
+    .sort((a, b) => {
+      // งานที่ยังเดินอยู่ขึ้นก่อน ; ครบทุกขั้น / ยกเลิก ไปท้าย (ไม่ให้งานเก่าที่จบแล้วมาอยู่บนสุดตอนเรียง "ค้างนานสุด")
+      const tier = (r: Light) => (r.cancelled ? 2 : !r.next_key ? 1 : 0);
+      if (tier(a) !== tier(b)) return tier(a) - tier(b);
+      const x = a.last_at, y = b.last_at;
+      if (!x && !y) return 0;
+      if (!x) return 1;
+      if (!y) return -1;
+      const d = x < y ? -1 : x > y ? 1 : 0;
+      return recentFirst ? -d : d;
+    });
   const ids = filtered.slice(page * PAGE, page * PAGE + PAGE).map((r) => r.job_id);
   let jobs: TlJob[] = [];
   if (ids.length) {

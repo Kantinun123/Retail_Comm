@@ -92,6 +92,8 @@ export const TL_META: Record<string, { label: string; owner: string; src: string
 export const tlDone = (s: TlStep) => (s.key === "line" ? !!s.done : !!s.at || !!s.done);
 /** ค้างนาน: รอห้องแบบขีดแนวเกิน 5 วัน หรือขั้นอื่นไม่ขยับเกิน 14 วัน */
 export const TL_LATE = { aseBack: 5, other: 14 };
+/** เรียงรายการ: long = ค้างนานสุดก่อน (ไม่ขยับมานานที่สุดอยู่บน) ; recent = เพิ่งขยับก่อน */
+export type TlSort = "long" | "recent";
 /** เงียบ / น่าจะหลุด: งานที่ยังไม่จบแต่ไม่ขยับเกิน 60 วัน — ไม่นับใน "ค้างนาน" / "รอทีมขาย" และไม่แสดงในรายการหลัก (ยังค้นหาได้) */
 export const TL_QUIET_DAYS = 60;
 /** ลิงก์ภายนอก (ต้อง login ระบบนั้น) */
@@ -99,7 +101,7 @@ export const crmOppUrl = (op: string) => `https://scglhs.outsystemsenterprise.co
 /** ส่วน detached_house อาจเปลี่ยนตามประเภทอาคาร (รอยืนยัน) */
 export const rudyProjectUrl = (id: string) => `https://roof.merudy.com/#/detached_house/${encodeURIComponent(id)}/detail`;
 
-export async function fetchTimeline(p: { group?: TlGroup | null; q?: string; next?: string | null; mine?: boolean; late?: boolean; page?: number; card?: boolean } & TlFilterParams): Promise<TlResult | { ok: false; error: string; status?: number }> {
+export async function fetchTimeline(p: { group?: TlGroup | null; q?: string; next?: string | null; mine?: boolean; late?: boolean; sort?: TlSort; page?: number; card?: boolean } & TlFilterParams): Promise<TlResult | { ok: false; error: string; status?: number }> {
   const sp = new URLSearchParams();
   if (p.model) sp.set("model", p.model);
   if (p.region) sp.set("region", p.region);
@@ -110,6 +112,7 @@ export async function fetchTimeline(p: { group?: TlGroup | null; q?: string; nex
   if (p.next) sp.set("next", p.next);
   if (p.mine) sp.set("mine", "1");
   if (p.late) sp.set("late", "1");
+  if (p.sort && p.sort !== "long") sp.set("sort", p.sort);
   if (p.page) sp.set("page", String(p.page));
   if (p.card) sp.set("mode", "card");
   try {
