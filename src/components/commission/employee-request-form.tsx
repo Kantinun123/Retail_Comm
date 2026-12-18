@@ -132,6 +132,8 @@ export function EmployeeRequestForm({
     onDone({ dealerCode: f.dealerCode, payload: v.payload, photoUrl: photo });
   }
 
+  // ผู้บริหาร/ผู้จัดการร้าน: ไม่ต้องกรอกข้อมูลฝั่งทีมขาย (วันเข้างาน/วันเกิด/วุฒิ/สาขา)
+  const storeLead = f.position === "store_exec" || f.position === "store_mgr";
   const input = "w-full bg-[#faf8f8] text-slate-900 text-[13.5px] rounded-xl px-3 py-2.5 border border-slate-200/80 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15 focus:bg-white transition";
   const title = mode === "admin" ? "แก้ข้อมูลก่อนอนุมัติ" : initial?.id ? "แก้ไขคำขอ" : "แจ้งเพิ่มพนักงานใหม่";
 
@@ -168,7 +170,7 @@ export function EmployeeRequestForm({
                   type="button"
                   role="radio"
                   aria-checked={f.position === p.key}
-                  onClick={() => set({ position: p.key, level: p.key === "se" ? f.level : "" })}
+                  onClick={() => set(p.key === "store_exec" || p.key === "store_mgr" ? { position: p.key, level: "", startDate: "", birthDate: "", education: "", major: "" } : { position: p.key, level: p.key === "se" ? f.level : "" })}
                   className={cn(
                     "px-3.5 py-1.5 rounded-full text-[12px] font-bold border transition",
                     f.position === p.key ? "bg-blue-700 text-white border-blue-700" : "bg-white text-slate-600 border-slate-200"
@@ -203,9 +205,11 @@ export function EmployeeRequestForm({
             <Field label="ชื่อเล่น" htmlFor="rq-nick">
               <input id="rq-nick" value={f.nickname} onChange={(e) => set({ nickname: e.target.value })} maxLength={40} className={input} />
             </Field>
-            <Field label="วันเข้างาน" htmlFor="rq-start">
-              <input id="rq-start" type="date" value={f.startDate} onChange={(e) => set({ startDate: e.target.value })} className={input} />
-            </Field>
+            {!storeLead && (
+              <Field label="วันเข้างาน" htmlFor="rq-start">
+                <input id="rq-start" type="date" value={f.startDate} onChange={(e) => set({ startDate: e.target.value })} className={input} />
+              </Field>
+            )}
             <Field label="เบอร์โทร" required htmlFor="rq-phone">
               <input id="rq-phone" type="tel" inputMode="tel" value={f.phone} onChange={(e) => set({ phone: e.target.value })} onBlur={() => runDupCheck()} maxLength={20} className={input} />
             </Field>
@@ -230,6 +234,7 @@ export function EmployeeRequestForm({
             />
           </Field>
 
+          {!storeLead && (
           <div className="grid grid-cols-2 gap-2">
             <Field label="วันเกิด" htmlFor="rq-birth">
               <input id="rq-birth" type="date" value={f.birthDate} onChange={(e) => set({ birthDate: e.target.value })} className={input} />
@@ -245,7 +250,9 @@ export function EmployeeRequestForm({
               </Field>
             )}
           </div>
+          )}
 
+          {!storeLead && (
           <div className="grid grid-cols-2 gap-2">
             <Field label="วุฒิการศึกษา" htmlFor="rq-edu">
               <select id="rq-edu" value={f.education} onChange={(e) => set({ education: e.target.value })} className={input}>
@@ -259,6 +266,7 @@ export function EmployeeRequestForm({
               <input id="rq-major" value={f.major} onChange={(e) => set({ major: e.target.value })} maxLength={100} placeholder="เช่น บริหารธุรกิจ" className={input} />
             </Field>
           </div>
+          )}
 
           <Field label="รูปพนักงาน">
             <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => onPhoto(e.target.files?.[0])} />

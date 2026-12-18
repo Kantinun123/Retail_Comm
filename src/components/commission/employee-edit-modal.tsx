@@ -113,6 +113,9 @@ export function EmployeeEditModal({
   // Area/Coach เป็นหัวหน้า — ใช้ field ย่อ (ไม่ต้อง level/skills/วันเกิด/วันเข้างาน/ย้ายร้าน)
   const isSupervisorPos =
     form.position === "area_mng" || form.position === "coach";
+  // ผู้บริหาร/ผู้จัดการร้าน: ซ่อนข้อมูลฝั่งทีมขาย (ระดับ/วันเกิด/วันเข้างาน/วุฒิ/ทักษะ) แต่ยังผูกร้านตามปกติ ; ค่าเดิมไม่ถูกลบ
+  const isStoreLead = form.position === "store_exec" || form.position === "store_mgr";
+  const hideTeamFields = isSupervisorPos || isStoreLead;
 
   async function onPickPhoto(file: File) {
     if (!form.repCode) {
@@ -296,7 +299,7 @@ export function EmployeeEditModal({
                 ))}
               </select>
             </Field>
-            {isSupervisorPos ? (
+            {hideTeamFields ? (
               <div />
             ) : (
               <Field label="ระดับ">
@@ -351,7 +354,7 @@ export function EmployeeEditModal({
             />
           </Field>
 
-          {!isSupervisorPos && (
+          {!hideTeamFields && (
             <div className="grid grid-cols-2 gap-2">
               <Field label="วันเกิด">
                 <input
@@ -382,7 +385,7 @@ export function EmployeeEditModal({
             </div>
           )}
 
-          {!isSupervisorPos && (
+          {!hideTeamFields && (
             <div className="grid grid-cols-2 gap-2">
               <Field label="วุฒิการศึกษา">
                 <select
@@ -407,7 +410,7 @@ export function EmployeeEditModal({
             </div>
           )}
 
-          {!isSupervisorPos && (
+          {!hideTeamFields && (
             <Field label="ทักษะพิเศษ (คั่นด้วย ,)">
               <input
                 value={form.skillsText}
