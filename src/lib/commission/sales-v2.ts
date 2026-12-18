@@ -1,12 +1,13 @@
 "use client";
 /* หน้าใหม่ของพนักงานขาย (ติดตามงาน / ผลงานของฉัน / เครื่องมือ / ฉัน) — เปิดด้วย flag
-   - NEXT_PUBLIC_SALES_V2=1 (ตั้งใน Vercel แล้ว redeploy) = เปิดให้พนักงานขายทุกคน
-   - ยังไม่ตั้ง = เห็นเฉพาะบัญชีทดสอบ (profiles.is_test) ; คนอื่นใช้หน้าเดิม
+   - เปิดให้พนักงานขายทุกคนเป็นค่าเริ่มต้น (18 ธ.ค. 69) ; ปิดกลับ = ตั้ง NEXT_PUBLIC_SALES_V2=0 ใน Vercel แล้ว redeploy
+   - เมื่อปิด = เห็นเฉพาะบัญชีทดสอบ (profiles.is_test) ; คนอื่นใช้หน้าเดิม
    สถานะบัญชีทดสอบอ่านจาก /api/me ครั้งเดียวต่อการ login แล้วจำใน sessionStorage (เหมือน TestAccountBanner) */
 import { useEffect, useSyncExternalStore } from "react";
 import { TEST_ACCOUNT_KEY, useSession } from "./session";
 
-const FLAG_ON = process.env.NEXT_PUBLIC_SALES_V2 === "1";
+// เปิดเป็นค่าเริ่มต้น (ไม่ต้องพึ่งตัวแปรใน Vercel — เคยหายไปแล้วพนักงานขายกลับไปเห็นหน้าเดิม) ; ปิดกลับ = ตั้ง NEXT_PUBLIC_SALES_V2=0 แล้ว redeploy
+const FLAG_ON = process.env.NEXT_PUBLIC_SALES_V2 !== "0";
 const listeners = new Set<() => void>();
 const subscribe = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
 const read = (): string | null => { try { return sessionStorage.getItem(TEST_ACCOUNT_KEY); } catch { return null; } };
