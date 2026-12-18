@@ -22,7 +22,7 @@ async function guard() {
   return { real, isAdminViewer, leader };
 }
 
-interface UserRow { id: string; name: string | null; email: string | null; role: string; dealerCode: string | null; dealerName: string | null; repCode: string | null; isTest: boolean }
+interface UserRow { id: string; name: string | null; email: string | null; role: string; dealerCode: string | null; dealerName: string | null; repCode: string | null; position: string | null; isTest: boolean }
 
 async function activeOf(adminId: string) {
   const p = decodeViewAs((await cookies()).get(VIEW_AS_COOKIE)?.value);
@@ -65,7 +65,7 @@ export async function GET(req: NextRequest) {
     .limit(2000);
   if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
   const reps = [...new Set((profiles ?? []).map((p) => p.rep_code as string | null).filter(Boolean))] as string[];
-  const { data: repRows } = reps.length ? await sb.from("sale_reps").select("rep_code, name, nickname, dealer_code").in("rep_code", reps) : { data: [] };
+  const { data: repRows } = reps.length ? await sb.from("sale_reps").select("rep_code, name, nickname, dealer_code, position").in("rep_code", reps) : { data: [] };
   const repBy = new Map((repRows ?? []).map((r) => [r.rep_code as string, r]));
   const dealerCodes = [...new Set([...(profiles ?? []).map((p) => p.dealer_code as string | null), ...(repRows ?? []).map((r) => r.dealer_code as string | null)].filter(Boolean))] as string[];
   const { data: dealers } = dealerCodes.length ? await sb.from("dealers").select("code, name").in("code", dealerCodes) : { data: [] };
@@ -82,6 +82,7 @@ export async function GET(req: NextRequest) {
       dealerCode: dc,
       dealerName: dc ? dealerBy.get(dc) ?? null : null,
       repCode: (p.rep_code as string | null) ?? null,
+      position: (rep?.position as string | null | undefined) ?? null,
       isTest: p.is_test === true,
     };
   });

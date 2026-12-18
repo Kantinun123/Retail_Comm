@@ -8,9 +8,12 @@ import { useSession } from "@/lib/commission/session";
 import { VIEW_AS_ROLE_LABEL, fetchViewAsUsers, startViewAs, type ViewAsUser } from "@/lib/commission/view-as";
 
 /** ดูในฐานะผู้ใช้: เลือกผู้ใช้ แล้วเปิดแอปตามสิทธิ์ของคนนั้น (อ่านอย่างเดียว) — เฉพาะ admin ที่ได้รับอนุญาต */
-const ROLE_ORDER = ["dealer", "sales", "area", "coach", "area_head", "sales_central", "finance", "accounting", "refund_approver", "designer", "marketing", "admin"];
+const ROLE_ORDER = ["dealer", "sales", "store_lead", "area", "coach", "area_head", "sales_central", "finance", "accounting", "refund_approver", "designer", "marketing", "admin"];
 
 const rank = (r: string) => { const i = ROLE_ORDER.indexOf(r); return i < 0 ? 99 : i; };
+const LEAD_POS: Record<string, string> = { store_mgr: "ผู้จัดการร้าน", store_exec: "ผู้บริหารร้าน" };
+/** ผู้จัดการ/ผู้บริหารร้านเป็น role sales แต่แยกกลุ่มเพื่อหาง่าย */
+const kindOf = (u: ViewAsUser) => (u.role === "sales" && u.position && LEAD_POS[u.position] ? "store_lead" : u.role);
 
 export function ViewAsScreen() {
   const { session } = useSession();
@@ -31,15 +34,15 @@ export function ViewAsScreen() {
 
   const counts = useMemo(() => {
     const m = new Map<string, number>();
-    (users ?? []).forEach((u) => m.set(u.role, (m.get(u.role) ?? 0) + 1));
+    (users ?? []).forEach((u) => m.set(kindOf(u), (m.get(kindOf(u)) ?? 0) + 1));
     return ROLE_ORDER.filter((r) => m.has(r)).map((r) => ({ role: r, n: m.get(r)! }));
   }, [users]);
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
     return (users ?? []).filter((u) =>
-      (!role || u.role === role) && (showTest || !u.isTest) &&
+      (!role || kindOf(u) === role) && (showTest || !u.isTest) &&
       (!s || [u.name, u.email, u.dealerName, u.dealerCode, u.repCode].some((x) => x?.toLowerCase().includes(s))),
-    ).sort((a, b) => rank(a.role) - rank(b.role) || (a.name ?? a.email ?? "").localeCompare(b.name ?? b.email ?? "", "th")).slice(0, 200);
+    ).sort((a, b) => rank(kindOf(a)) - rank(kindOf(b)) || (a.name ?? a.email ?? "").localeCompare(b.name ?? b.email ?? "", "th")).slice(0, 200);
   }, [users, q, role, showTest]);
 
   const go = async (u: ViewAsUser) => {
@@ -89,7 +92,7 @@ export function ViewAsScreen() {
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="truncate text-[13.5px] font-bold text-slate-900">{u.name ?? u.email ?? u.id}</span>
-                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-semibold text-slate-600">{VIEW_AS_ROLE_LABEL[u.role] ?? u.role}</span>
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-semibold text-slate-600">{kindOf(u) === "store_lead" ? LEAD_POS[u.position!] : VIEW_AS_ROLE_LABEL[u.role] ?? u.role}</span>
                 {u.isTest && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10.5px] font-semibold text-amber-700">ทดสอบ</span>}
               </div>
               <div className="truncate text-[11.5px] text-slate-500">{[u.dealerName ?? u.dealerCode, u.repCode, u.email].filter(Boolean).join(" · ")}</div>

@@ -6,7 +6,7 @@ import { useSyncExternalStore } from "react";
 import { LOGGED_OUT_KEY } from "./session";
 import { VIEW_AS_INFO_KEY as KEY, restoreSession } from "./auth-login";
 export interface ViewAsInfo { userId: string; name: string | null; email: string | null; role: string; startedAt: string }
-export interface ViewAsUser { id: string; name: string | null; email: string | null; role: string; dealerCode: string | null; dealerName: string | null; repCode: string | null; isTest: boolean }
+export interface ViewAsUser { id: string; name: string | null; email: string | null; role: string; dealerCode: string | null; dealerName: string | null; repCode: string | null; position?: string | null; isTest: boolean }
 
 const listeners = new Set<() => void>();
 let cache: { raw: string | null; v: ViewAsInfo | null } = { raw: null, v: null };
@@ -38,7 +38,7 @@ export function clearViewAsLocal() {
 }
 
 export const VIEW_AS_ROLE_LABEL: Record<string, string> = {
-  admin: "Admin", area_head: "หัวหน้า Area", area: "Area", coach: "Coach", re: "Coach", dealer: "ร้านค้า", sales: "พนักงานขาย",
+  store_lead: "ผู้ดูแลร้าน", admin: "Admin", area_head: "หัวหน้า Area", area: "Area", coach: "Coach", re: "Coach", dealer: "ร้านค้า", sales: "พนักงานขาย",
   sales_central: "พนักงานขายส่วนกลาง", designer: "ห้องแบบ", marketing: "Marketing", finance: "Finance", accounting: "บัญชี", refund_approver: "ผู้อนุมัติคืนเงิน",
 };
 
