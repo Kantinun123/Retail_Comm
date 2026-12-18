@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Icon } from "./icon";
 import { cn } from "@/lib/utils";
 
-interface Rep { repCode: string; name: string; nickname: string | null; position: string | null; isActive: boolean; override: "hide" | "show" | null; access: number; hasAccount: boolean }
+interface Rep { repCode: string; name: string; nickname: string | null; position: string | null; isActive: boolean; override: "hide" | "show" | null; access: number; hasAccount: boolean; pending: { id: number; level: number; expiresAt: string } | null }
 interface LogRow { id: number; at: string; actor_email: string | null; kind: string; rep_code: string | null; old_value: string | null; new_value: string | null; note: string | null }
 interface Data { store: { code: string; name: string; hide: boolean; note: string | null }; reps: Rep[]; log: LogRow[] }
 
@@ -15,9 +15,15 @@ const ACC_LABEL = ["ไม่มี", "ระดับร้าน", "ร้า�
 const fmtVal = (kind: string, v: string | null) => {
   if (kind === "store_hide") return v === "true" ? "ซ่อน" : "ไม่ซ่อน";
   if (kind === "person_hide") return OVR_LABEL[(v ?? "inherit") as keyof typeof OVR_LABEL] ?? v ?? "";
+  if (v === "pending") return "รอร้านอนุมัติ";
+  if (v === "rejected") return "ร้านไม่อนุมัติ";
+  if (v === "cancelled") return "ยกเลิกคำขอ";
   return ACC_LABEL[Number(v ?? 0)] ?? v ?? "";
 };
-const KIND_LABEL: Record<string, string> = { store_hide: "ซ่อนผลประโยชน์ทั้งร้าน", person_hide: "ซ่อนผลประโยชน์รายคน", person_access: "สิทธิ์ดูข้อมูลร้าน" };
+const KIND_LABEL: Record<string, string> = {
+  store_hide: "ซ่อนผลประโยชน์ทั้งร้าน", person_hide: "ซ่อนผลประโยชน์รายคน", person_access: "สิทธิ์ดูข้อมูลร้าน (Admin ปรับ)",
+  access_request: "Admin ขอสิทธิ์ให้ร้านอนุมัติ", access_approved: "ร้านอนุมัติสิทธิ์", access_rejected: "ร้านไม่อนุมัติสิทธิ์", access_revoked: "ร้านยกเลิกสิทธิ์", access_request_cancel: "Admin ยกเลิกคำขอ",
+};
 
 export function StoreAccessPanel({ dealerCode }: { dealerCode: string }) {
   const [d, setD] = useState<Data | null>(null);
@@ -97,11 +103,17 @@ export function StoreAccessPanel({ dealerCode }: { dealerCode: string }) {
                     </select>
                   </label>
                   {!r.hasAccount && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-bold text-slate-500">ยังไม่มีบัญชี</span>}
+                  {r.pending && (
+                    <span className="flex items-center gap-1.5 rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] font-bold text-amber-700">
+                      รอร้านอนุมัติ: {ACC_LABEL[r.pending.level]} · หมดอายุ {new Date(r.pending.expiresAt).toLocaleDateString("th-TH", { day: "numeric", month: "short" })}
+                      <button type="button" disabled={busy} onClick={() => post({ action: "cancel_request", id: r.pending!.id })} className="underline">ยกเลิกคำขอ</button>
+                    </span>
+                  )}
                 </li>
               ))}
               {!active.length && <li className="px-3 py-3 text-[12px] text-slate-400">ยังไม่มีพนักงานในร้านนี้</li>}
             </ul>
-            <p className="mt-1 text-[10.5px] text-slate-400">ดูข้อมูลร้าน: ระดับร้าน = ดูในมุมร้านค้า · ร้าน+พนักงาน = ดูในฐานะพนักงานในร้านได้ด้วย (อ่านอย่างเดียว บันทึกประวัติ) · ปุ่มอยู่ที่เมนูเครื่องมือของเขา · เปิดได้เมื่อมีบัญชีแล้ว</p>
+            <p className="mt-1 text-[10.5px] text-slate-400">ดูข้อมูลร้าน: ระดับร้าน = ดูในมุมร้านค้า · ร้าน+พนักงาน = ดูในฐานะพนักงานในร้านได้ด้วย (อ่านอย่างเดียว บันทึกประวัติ) · การเพิ่มสิทธิ์ต้องให้ร้านค้ากดอนุมัติก่อน (หมดอายุ 14 วัน) สิทธิ์จึงเริ่มทำงาน · การลดหรือปิดสิทธิ์มีผลทันที · เปิดได้เมื่อมีบัญชีแล้ว</p>
           </div>
 
           {d.log.length > 0 && (

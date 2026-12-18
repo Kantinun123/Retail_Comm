@@ -29,8 +29,10 @@ export const BENEFITS_HIDDEN_MESSAGE = "ร้านนี้ไม่แสด�
 /** สิทธิ์ดูข้อมูลร้านรายคน (Admin เปิดให้) : 0 = ไม่มี, 1 = ระดับร้าน, 2 = ร้าน + พนักงาน ; ต้องยังทำงานอยู่และสังกัดร้านนั้น */
 export async function leaderAccess(repCode: string | null | undefined): Promise<{ level: 0 | 1 | 2; dealerCode: string | null }> {
   if (!repCode) return { level: 0, dealerCode: null };
-  const { data } = await createServiceClient().from("sale_reps").select("dealer_code, is_active, store_view_access").eq("rep_code", repCode).maybeSingle();
+  const { data } = await createServiceClient().from("sale_reps").select("dealer_code, is_active, store_view_access, store_view_dealer").eq("rep_code", repCode).maybeSingle();
   if (!data || data.is_active === false || !data.dealer_code) return { level: 0, dealerCode: null };
+  // สิทธิ์ผูกกับร้านที่ร้านอนุมัติไว้ — ย้ายร้านแล้วสิทธิ์ไม่ทำงานจนกว่าร้านใหม่จะอนุมัติ
+  if (data.store_view_dealer !== data.dealer_code) return { level: 0, dealerCode: null };
   const lv = Number(data.store_view_access ?? 0);
   return { level: lv >= 2 ? 2 : lv === 1 ? 1 : 0, dealerCode: data.dealer_code as string };
 }
@@ -55,4 +57,26 @@ export async function leaderMayViewAs(
     return !!data && data.is_active !== false && data.dealer_code === acc.dealerCode;
   }
   return false;
+}
+
+/** คำขอที่หมดอายุแล้ว -> สถานะ expired (เรียกก่อนอ่านรายการคำขอ) */
+export async function expireStoreAccessRequests() {
+  await createServiceClient().from("store_access_requests").update({ status: "expired", decided_at: new Date().toISOString() }).eq("status", "pending").lt("expires_at", new Date().toISOString());
+}
+
+/** แจ้งผู้ใช้ตามเงื่อนไข (บันทึกกระดิ่ง + push) ; ไม่ให้ล้มงานหลักถ้าส่งไม่สำเร็จ */
+export async function notifyProfiles(filter: { role?: string; dealerCode?: string; repCode?: string }, msg: { title: string; body: string; url: string; tag?: string }) {
+  if (process.env.STORE_ACCESS_NOTIFY === "0") return; // ใช้ตอนทดสอบบนข้อมูลจริง ไม่ให้แจ้งเตือนถึงผู้ใช้จริง
+  try {
+    const { pushToUser } = await import("@/lib/server/push");
+    const sb = createServiceClient();
+    let q = sb.from("profiles").select("id").eq("status", "approved");
+    if (filter.role) q = q.eq("role", filter.role);
+    if (filter.dealerCode) q = q.eq("dealer_code", filter.dealerCode);
+    if (filter.repCode) q = q.eq("rep_code", filter.repCode);
+    const { data } = await q.limit(50);
+    await Promise.all((data ?? []).map((u) => pushToUser(sb, u.id as string, msg).catch(() => 0)));
+  } catch {
+    /* ไม่บล็อกงานหลัก */
+  }
 }

@@ -12,6 +12,7 @@ import { LeadHomeCard } from "@/components/commission/lead-tracking-screen";
 import { TimelineHomeCard } from "@/components/commission/customer-timeline-screen";
 import { BoqSummaryCard } from "@/components/commission/boq/boq-summary-card";
 import { SalesHeader, SectionTitle, glass } from "@/components/commission/sales-home/shared";
+import { StoreAccessPendingCard } from "@/components/commission/store-access-screen";
 
 interface TeamRow { rep: string; name: string; nickname: string | null; photo: string | null; lead: number; tl: number }
 interface Work { ok: boolean; error?: string; team: TeamRow[]; unassigned: { lead: number; tl: number }; csat: { reviews30: number; negative30: number } }
@@ -41,6 +42,7 @@ export function DealerWorkScreen() {
       <SalesHeader title="ติดตามงาน" />
       {session.isAdmin && <p className="mb-2 rounded-xl bg-violet-50 px-3 py-2 text-[12px] text-violet-800 ring-1 ring-violet-200">กำลังดูมุมมองร้านค้า: <b>{session.dealer.name}</b></p>}
 
+      <StoreAccessPendingCard />
       <SectionTitle icon="bolt" title="งานที่มีกำหนด" />
       <div className="grid gap-2.5 lg:grid-cols-2">
         <StoreAuditHomeCard dealer={dealer} />

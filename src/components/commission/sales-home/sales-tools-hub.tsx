@@ -43,6 +43,7 @@ const DEALER_FORMS = [
   { t: "BOQ DECAAR ของร้าน", s: "งานที่พนักงานในร้านขอ (ดูอย่างเดียว)", i: "design_services", href: "/app/boq" },
   { t: "ความคืบหน้าข้อสอบ SE", s: "ข้อสอบ Competency ของพนักงานในร้าน", i: "quiz", href: "/app/exam/progress" },
   { t: "ตรวจมาตรฐานร้าน", s: "ตรวจด้วยตัวเองทุกเดือน · ผลคะแนน", i: "fact_check", href: "/app/store-audit" },
+  { t: "สิทธิ์ดูข้อมูลร้านของพนักงาน", s: "อนุมัติ / ยกเลิกสิทธิ์ที่ผู้ดูแลระบบขอ", i: "how_to_reg", href: "/app/store-access" },
 ];
 /** Area / Coach / หัวหน้า Area: ทางลัดค้นข้อมูลและรายงาน (งานที่ต้องทำอยู่ที่ "ติดตามงาน") */
 const AREA_FORMS = [
