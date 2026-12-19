@@ -112,8 +112,8 @@ export async function POST(req: NextRequest) {
     await addLog(sb, ctx.repCode, "qcp", ctx, name, "reg_submit", `ส่งข้อมูลรับค่า Incentive ให้ SSS ตรวจ (รอบ ${round})`);
     // แจ้งผู้รับงาน Q-Chang คนเดิม ถ้าไม่มี = ทั้งทีม SSS
     const { data: q } = await sb.from("app_accounts").select("claimed_by").eq("rep_code", ctx.repCode).eq("app_key", "qcp").maybeSingle();
-    if (q?.claimed_by) await notifyUsers(sb, [q.claimed_by as string], `ข้อมูลรับค่า Incentive รอตรวจ: ${name}`, `ส่งตรวจรอบที่ ${round}`, "/app/accounts/queue");
-    else await notifyTeam(sb, "sss", `ข้อมูลรับค่า Incentive รอตรวจ: ${name}`, `ส่งตรวจรอบที่ ${round}`);
+    if (q?.claimed_by) await notifyUsers(sb, [q.claimed_by as string], `ข้อมูลรับค่า Incentive รอตรวจ: ${name}`, `ส่งตรวจรอบที่ ${round}`, "/app/accounts/queue", ctx.isTest);
+    else await notifyTeam(sb, "sss", `ข้อมูลรับค่า Incentive รอตรวจ: ${name}`, `ส่งตรวจรอบที่ ${round}`, "/app/accounts/queue", ctx.isTest);
     return NextResponse.json({ ok: true }, { headers: H });
   }
   return fail(400, "ไม่รู้จักคำสั่ง");

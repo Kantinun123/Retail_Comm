@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { pushConfigError, pushConfigured, pushToUser } from "@/lib/server/push";
 import { loadHolidays } from "@/lib/server/boq";
-import { appOf, ownerIds, repUserIds, SSS_APPS, type TeamKey } from "@/lib/server/app-accounts";
+import { accountMail, appOf, ownerIds, repUserIds, SSS_APPS, type TeamKey } from "@/lib/server/app-accounts";
+import { emailUsers } from "@/lib/server/email";
 
 /**
  * เตือนงานบัญชีแอปค้าง — Vercel Cron 09:00 และ 14:00 (เวลาไทย) วันทำการ ; วันละครั้งต่อคนต่อเรื่อง (reminder_log)
@@ -104,6 +105,7 @@ export async function GET(req: NextRequest) {
     const n = await pushToUser(sb, m.to, { title: m.title, body: m.body, url: m.url, tag: `${m.kind}-${m.ref}` });
     await sb.from("reminder_log").update({ devices: n }).eq("kind", m.kind).eq("user_id", m.to).eq("ref", m.ref).eq("sent_on", today);
     sent += n;
+    await emailUsers(sb, [m.to], accountMail(m.title, m.body, m.url)).catch(() => 0);
   }
   return NextResponse.json({ ok: true, today, planned: plan.length, devicesSent: sent, skipped });
 }

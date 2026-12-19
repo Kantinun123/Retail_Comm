@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthContext } from "@/lib/supabase/auth-context";
 import { createServiceClient } from "@/lib/supabase/service";
 import {
-  APP_CATALOG, REG_ITEMS, SECRET_TTL_MS, SSS_APPS, addLog, appOf, emptyItems, encryptSecret, needsIncentiveReg, notifyRep, notifyTeam, notifyUsers, ownerOf, repInfo,
+  APP_CATALOG, REG_ITEMS, SECRET_TTL_MS, SSS_APPS, addLog, appOf, emptyItems, encryptSecret, needsIncentiveReg, isTestRep, notifyRep, notifyTeam, notifyUsers, ownerOf, repInfo,
   type RegItem, type RegKey, type TeamKey,
 } from "@/lib/server/app-accounts";
 
@@ -103,6 +103,8 @@ export async function POST(req: NextRequest) {
   const now = new Date().toISOString();
   const myName = owner.nick ?? ctx.email ?? "ผู้ดูแล";
   const nick = rep.nickname ?? rep.name;
+  // ข้อมูลทดสอบ (หรือผู้กดเป็นบัญชีทดสอบ) -> แจ้งเตือนเฉพาะบัญชีทดสอบ
+  const test = ctx.isTest || (await isTestRep(sb, repCode));
   const teamOk = (t: TeamKey) => owner.teams.includes(t);
 
   if (action === "claim") {
@@ -110,7 +112,7 @@ export async function POST(req: NextRequest) {
     const { data } = await sb.from("app_accounts").update({ claimed_by: ctx.userId, claimed_at: now, updated_at: now }).eq("rep_code", repCode).in("app_key", SSS_APPS).eq("status", "req").is("claimed_by", null).select("id");
     if (!data?.length) return fail(409, "มีคนรับงานนี้ไปแล้ว");
     await addLog(sb, repCode, null, ctx, myName, "claim", `รับงานเปิด User Q-Chang (${data.length} แอป)`);
-    await notifyRep(sb, repCode, "ทีม SSS รับเรื่องเปิด User Q-Chang แล้ว", `${myName} กำลังดำเนินการให้คุณ`);
+    await notifyRep(sb, repCode, "ทีม SSS รับเรื่องเปิด User Q-Chang แล้ว", `${myName} กำลังดำเนินการให้คุณ`, "/app/accounts", test);
     return NextResponse.json({ ok: true }, { headers: H });
   }
   if (action === "release") {
@@ -120,7 +122,7 @@ export async function POST(req: NextRequest) {
     const { data } = await q.select("id");
     if (!data?.length) return fail(409, "ไม่มีงานที่รับไว้ให้ปล่อย");
     await addLog(sb, repCode, null, ctx, myName, "release", "ปล่อยงานกลับกองกลาง");
-    await notifyTeam(sb, "sss", `งานกลับเข้ากองกลาง: ${nick}`, `${myName} ปล่อยงาน · ใครกดรับก่อนได้งาน`);
+    await notifyTeam(sb, "sss", `งานกลับเข้ากองกลาง: ${nick}`, `${myName} ปล่อยงาน · ใครกดรับก่อนได้งาน`, "/app/accounts/queue", test);
     return NextResponse.json({ ok: true }, { headers: H });
   }
   if (action === "assign") {
@@ -131,7 +133,7 @@ export async function POST(req: NextRequest) {
     const { data } = await sb.from("app_accounts").update({ claimed_by: target, claimed_at: now, updated_at: now }).eq("rep_code", repCode).in("app_key", SSS_APPS).in("status", ["req", "done", "close"]).select("id");
     if (!data?.length) return fail(409, "ไม่มีงานให้โอน");
     await addLog(sb, repCode, null, ctx, myName, "assign", `มอบหมายให้ ${t.nick ?? "SSS"}`);
-    await notifyUsers(sb, [target], `มอบหมายงานให้คุณ: ${nick}`, "เปิด User Q-Chang / ตรวจข้อมูลรับค่า Incentive", "/app/accounts/queue");
+    await notifyUsers(sb, [target], `มอบหมายงานให้คุณ: ${nick}`, "เปิด User Q-Chang / ตรวจข้อมูลรับค่า Incentive", "/app/accounts/queue", test);
     return NextResponse.json({ ok: true }, { headers: H });
   }
 
@@ -155,7 +157,7 @@ export async function POST(req: NextRequest) {
       else await sb.from("app_account_secrets").delete().eq("account_id", row.id);
       if (key === "qcp" && needsIncentiveReg(rep.position)) await sb.from("app_incentive_reg").upsert({ rep_code: repCode, stage: "todo", round: 0, items: emptyItems(), id_copy: false, passbook: false, history: [], is_test: ctx.isTest, updated_at: now }, { onConflict: "rep_code", ignoreDuplicates: true });
       await addLog(sb, repCode, key, ctx, myName, "done", `เปิด User ${app.t}${secret ? " (มีข้อความรหัสชั่วคราว)" : ""}`);
-      await notifyRep(sb, repCode, `${app.t} เปิด User ให้คุณแล้ว`, key === "qcp" && needsIncentiveReg(rep.position) ? "ดู User ในเช็คลิสต์ แล้วลงทะเบียนข้อมูลรับค่า Incentive ต่อ" : "ดู User ในเช็คลิสต์ของฉัน");
+      await notifyRep(sb, repCode, `${app.t} เปิด User ให้คุณแล้ว`, key === "qcp" && needsIncentiveReg(rep.position) ? "ดู User ในเช็คลิสต์ แล้วลงทะเบียนข้อมูลรับค่า Incentive ต่อ" : "ดู User ในเช็คลิสต์ของฉัน", "/app/accounts", test);
     } else if (action === "na") {
       await sb.from("app_accounts").update({ status: "na", updated_at: now }).eq("id", row.id).eq("status", "req");
       await addLog(sb, repCode, key, ctx, myName, "na", `ทำเครื่องหมายไม่ต้องใช้ ${app.t}`);
@@ -194,7 +196,7 @@ export async function POST(req: NextRequest) {
     const { data: u } = await sb.from("app_incentive_reg").update({ stage, items, history: hist, approved_at: bad === 0 ? now : null, approved_by: bad === 0 ? ctx.userId : null, updated_at: now }).eq("rep_code", repCode).eq("stage", "review").select("rep_code");
     if (!u?.length) return fail(409, "ตรวจไปแล้ว");
     await addLog(sb, repCode, "qcp", ctx, myName, bad === 0 ? "reg_approved" : "reg_returned", bad === 0 ? "อนุมัติข้อมูลรับค่า Incentive" : `ส่งกลับแก้ ${bad} ข้อ`);
-    await notifyRep(sb, repCode, bad === 0 ? "ข้อมูลรับค่า Incentive ผ่านการตรวจแล้ว" : `SSS ส่งกลับให้แก้ข้อมูลรับค่า Incentive (${bad} ข้อ)`, bad === 0 ? "พร้อมรับ Incentive แล้ว" : "ดู Comment รายข้อในเช็คลิสต์ แล้วแก้ในพอร์ทัล");
+    await notifyRep(sb, repCode, bad === 0 ? "ข้อมูลรับค่า Incentive ผ่านการตรวจแล้ว" : `SSS ส่งกลับให้แก้ข้อมูลรับค่า Incentive (${bad} ข้อ)`, bad === 0 ? "พร้อมรับ Incentive แล้ว" : "ดู Comment รายข้อในเช็คลิสต์ แล้วแก้ในพอร์ทัล", "/app/accounts", test);
     return NextResponse.json({ ok: true, stage }, { headers: H });
   }
   return fail(400, "ไม่รู้จักคำสั่ง");

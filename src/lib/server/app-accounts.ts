@@ -5,6 +5,7 @@ import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:
 import { createServiceClient } from "@/lib/supabase/service";
 import { canAccessDealer, type AuthContext } from "@/lib/supabase/auth-context";
 import { pushToUser } from "@/lib/server/push";
+import { emailUsers, type MailContent, type MailTone } from "@/lib/server/email";
 
 type Sb = ReturnType<typeof createServiceClient>;
 export type TeamKey = "admin" | "yo" | "sss";
@@ -91,9 +92,23 @@ export const canRequestFor = canViewRep;
 export async function addLog(sb: Sb, repCode: string, appKey: string | null, ctx: { userId: string } | null, actor: string, kind: string, text: string) {
   await sb.from("app_account_log").insert({ rep_code: repCode, app_key: appKey, actor_id: ctx?.userId ?? null, actor_name: actor, kind, text });
 }
-async function push(sb: Sb, ids: (string | null | undefined)[], title: string, body: string, url: string) {
-  const list = [...new Set(ids.filter((x): x is string => !!x))];
+/** สีของอีเมลตามเรื่อง : ค้าง/ส่งกลับแก้ = เหลือง ; เปิด User แล้ว/ผ่าน = เขียว ; ที่เหลือ = ฟ้า */
+export const mailToneOf = (title: string): MailTone => (/ค้าง|ส่งกลับ|ต้องแก้|เกิน|ขอปิด/.test(title) ? "warn" : /เปิด User ให้คุณแล้ว|ผ่านการตรวจ/.test(title) ? "ok" : "info");
+/** อีเมลแจ้งเตือนบัญชีแอป : ไม่ใส่ User / รหัส / Comment / ข้อมูลส่วนตัว มีแต่หัวข้อกับลิงก์เข้าแอป ; ปิดเองเมื่อไม่ได้ตั้ง EMAIL_ENABLED */
+export function accountMail(title: string, body: string, url: string): MailContent {
+  return { subject: title, badge: "บัญชีแอปของพนักงาน", tone: mailToneOf(title), title, lead: body, flow: "บัญชีแอป", cta: { label: "เปิดในแอป", url }, note: "รายละเอียด User / รหัสชั่วคราวดูได้ในแอปเท่านั้น (ไม่ส่งทางอีเมล)" };
+}
+/** isTest = เรื่องของข้อมูลทดสอบ -> ส่งเฉพาะบัญชีทดสอบ (profiles.is_test) ไม่ถึงคนจริง แม้คนจริงเป็นผู้รับงานหรือเป็นเจ้าของ rep_code */
+async function push(sb: Sb, ids: (string | null | undefined)[], title: string, body: string, url: string, isTest = false) {
+  let list = [...new Set(ids.filter((x): x is string => !!x))];
+  if (isTest && list.length) {
+    const { data } = await sb.from("profiles").select("id").in("id", list).eq("is_test", true);
+    const ok = new Set((data ?? []).map((r) => r.id as string));
+    list = list.filter((x) => ok.has(x));
+  }
+  if (!list.length) return;
   await Promise.all(list.map((u) => pushToUser(sb, u, { title, body, url, tag: `${url}#${title}` }).catch(() => 0)));
+  await emailUsers(sb, list, accountMail(title, body, url), [], isTest).catch(() => 0);
 }
 export async function ownerIds(sb: Sb, team: TeamKey): Promise<string[]> {
   const ids: string[] = [];
@@ -110,12 +125,20 @@ export async function repUserIds(sb: Sb, repCode: string): Promise<string[]> {
   return (data ?? []).map((r) => r.id as string);
 }
 /** isTest = คำขอจากบัญชีทดสอบ -> ไม่แจ้งผู้ดูแลจริง (กันกระดิ่ง/Push ของคนจริงโดนคำขอทดสอบ) */
+/** isTest = คำขอจากข้อมูลทดสอบ -> ไม่แจ้งผู้ดูแลจริง (ผู้ดูแลทุกคนเป็นบัญชีจริง) */
 export const notifyTeam = async (sb: Sb, team: TeamKey, title: string, body: string, url = "/app/accounts/queue", isTest = false) => {
   if (isTest) return;
   await push(sb, await ownerIds(sb, team), title, body, url);
 };
-export const notifyRep = async (sb: Sb, repCode: string, title: string, body: string, url = "/app/accounts") => push(sb, await repUserIds(sb, repCode), title, body, url);
+export const notifyRep = async (sb: Sb, repCode: string, title: string, body: string, url = "/app/accounts", isTest = false) => push(sb, await repUserIds(sb, repCode), title, body, url, isTest);
 export const notifyUsers = push;
+/** พนักงานคนนี้มีข้อมูลบัญชีแอปที่เป็นข้อมูลทดสอบหรือไม่ (ใช้ตัดสินว่าแจ้งเตือนคนจริงได้ไหม) */
+export async function isTestRep(sb: Sb, repCode: string): Promise<boolean> {
+  const { data } = await sb.from("app_accounts").select("id").eq("rep_code", repCode).eq("is_test", true).limit(1);
+  if (data?.length) return true;
+  const { data: g } = await sb.from("app_incentive_reg").select("rep_code").eq("rep_code", repCode).eq("is_test", true).limit(1);
+  return !!g?.length;
+}
 
 /* ---------- เช็คลิสต์ ---------- */
 export interface ChecklistItem {
