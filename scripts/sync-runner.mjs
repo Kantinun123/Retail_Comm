@@ -80,6 +80,8 @@ const JOBS = [
   { id: "production-plan", group: "sharepoint", label: "วางแผนการผลิต (Speedy + Rudy + CRM + NEO)", file: F.rudyAll, args: ["--max-old-space-size=8192", "scripts/sync-production-plan.mjs", "--apply"] },
   // อัปเดตใบเสนอราคา (แจ้งผลิต): ใช้ผลวางแผนการผลิตล่าสุด + export หน้าเว็บ Speedy + win_contract_deposit — ต้องอยู่หลัง production-plan
   { id: "quote-plan", group: "sharepoint", label: "อัปเดตใบเสนอราคา (แจ้งผลิต)", file: F.rudyAll, args: ["--max-old-space-size=4096", "scripts/sync-quote-plan.mjs", "--apply"] },
+  // ช่วยกรอกฟอร์มขอคืนเงิน: ใบเสร็จ CSD + SO + Project + ลูกค้า (rudy_project_all + win_contract_all)
+  { id: "refund-lookup", group: "sharepoint", label: "ข้อมูลช่วยกรอกฟอร์มขอคืนเงิน (ใบเสร็จ CSD)", file: F.rudyAll, args: ["--max-old-space-size=8192", "scripts/sync-refund-lookup.mjs", "--apply"] },
   { id: "dealer-location", group: "sharepoint", label: "ที่อยู่ + พิกัดร้าน (SAP)", file: F.channelModel, args: ["scripts/sync-dealer-location.mjs", "--apply", "--file", F.channelModel] },
 ];
 

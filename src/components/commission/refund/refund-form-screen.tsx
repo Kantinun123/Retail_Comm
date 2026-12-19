@@ -13,6 +13,7 @@ import {
   type CustType, type DocKind, type JobGroup, type RefundDetail, type RefundOptions, type RefundType, type RequesterForm, type UploadedDoc,
 } from "@/lib/commission/refund-store";
 import { Chips, Section, badCls, btn, inputCls, labelCls } from "../boq/boq-shared";
+import { RefundLookupBox, type LookupFill } from "./refund-lookup-box";
 
 /** ช่องเงิน: ตัวคั่นหลักพันระหว่างพิมพ์ ทศนิยมไม่เกิน 2 ; ออกจากช่องแล้วจัดเป็น 0.00 */
 function MoneyInput({ value, onChange, placeholder = "0.00", invalid }: { value: string; onChange: (v: string) => void; placeholder?: string; invalid?: boolean }) {
@@ -77,6 +78,23 @@ export function RefundFormScreen({ editId }: { editId?: number }) {
   const [custType, setCustType] = useState<CustType | "">("");
   const [f, setF] = useState({ projectNo: "", soNo: "", receiptNo: "", projectName: "", custName: "", taxId: "", branch: "สำนักงานใหญ่", custPhone: "", paid: "", whtBase: "", refund: "", cancelDetail: "", reason: "", bank: "", accNo: "", accName: "", note: "" });
   const set = (k: keyof typeof f, v: string) => setF((o) => ({ ...o, [k]: v }));
+  /** เติมจากการค้นเลขใบเสร็จ / SO / Project : ทับเฉพาะช่องที่ระบบมีข้อมูล (ช่องที่ไม่มีข้อมูลคงค่าเดิม) */
+  const applyLookup = (x: LookupFill) => {
+    const g = JOB_GROUPS.find((j) => j.key === x.group)?.key;
+    if (g) setGroup(g);
+    if (x.custType && type !== "wht") setCustType(x.custType);
+    setF((o) => ({
+      ...o,
+      projectNo: x.projectNo || o.projectNo,
+      soNo: x.soNo || o.soNo,
+      receiptNo: x.receiptNo || o.receiptNo,
+      projectName: x.projectName || o.projectName,
+      custName: x.custName || o.custName,
+      taxId: x.taxId ? fmtTaxId(x.taxId) : o.taxId,
+      paid: x.paid != null && x.paid > 0 ? x.paid.toFixed(2) : o.paid,
+      whtBase: x.paid != null && x.paid > 0 ? "" : o.whtBase,
+    }));
+  };
   // สาเหตุการคืนเงิน (คืนเต็ม / บางส่วน): ข้อความตัวเลือก หรือ "other" (ข้อความที่พิมพ์อยู่ใน f.reason)
   const [reasonPick, setReasonPick] = useState("");
   const [slots, setSlots] = useState<Partial<Record<DocKind, Slot>>>({});
@@ -275,6 +293,7 @@ export function RefundFormScreen({ editId }: { editId?: number }) {
         </Section>
 
         <Section no="3" title="งานที่ขอคืนเงิน" invalid={show(bad.group || bad.projectNo || bad.soNo)} invalidText={bad.group ? "กรุณาเลือกกลุ่มงาน" : "กรุณากรอกเลข Project / SO ให้ถูกต้อง"}>
+          <RefundLookupBox onApply={applyLookup} />
           <div><label className={labelCls}>กลุ่มงาน *</label><Chips options={JOB_GROUPS} value={group} onChange={(v) => setGroup(v as JobGroup)} /></div>
           {group && (
             <div className={cn("grid gap-2", group === "roof" ? "grid-cols-2" : "grid-cols-1")}>
