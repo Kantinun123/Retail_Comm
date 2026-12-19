@@ -109,7 +109,11 @@ export async function repUserIds(sb: Sb, repCode: string): Promise<string[]> {
   const { data } = await sb.from("profiles").select("id").eq("rep_code", repCode).eq("role", "sales").eq("status", "approved");
   return (data ?? []).map((r) => r.id as string);
 }
-export const notifyTeam = async (sb: Sb, team: TeamKey, title: string, body: string, url = "/app/accounts/queue") => push(sb, await ownerIds(sb, team), title, body, url);
+/** isTest = คำขอจากบัญชีทดสอบ -> ไม่แจ้งผู้ดูแลจริง (กันกระดิ่ง/Push ของคนจริงโดนคำขอทดสอบ) */
+export const notifyTeam = async (sb: Sb, team: TeamKey, title: string, body: string, url = "/app/accounts/queue", isTest = false) => {
+  if (isTest) return;
+  await push(sb, await ownerIds(sb, team), title, body, url);
+};
 export const notifyRep = async (sb: Sb, repCode: string, title: string, body: string, url = "/app/accounts") => push(sb, await repUserIds(sb, repCode), title, body, url);
 export const notifyUsers = push;
 
@@ -170,7 +174,7 @@ export async function requestApps(sb: Sb, rep: RepInfo, keys: string[], actor: {
   const teams = [...new Set(todo.map((k) => appOf(k)!.team))] as TeamKey[];
   await Promise.all(teams.map((t) => {
     const mine = todo.filter((k) => appOf(k)!.team === t).map((k) => appOf(k)!.t).join(" · ");
-    return notifyTeam(sb, t, `ขอเปิด User: ${rep.nickname ?? rep.name}`, `${mine}${t === "sss" ? " · ใครกดรับก่อนได้งาน" : ""}`);
+    return notifyTeam(sb, t, `ขอเปิด User: ${rep.nickname ?? rep.name}`, `${mine}${t === "sss" ? " · ใครกดรับก่อนได้งาน" : ""}`, "/app/accounts/queue", actor.isTest);
   }));
   return todo;
 }

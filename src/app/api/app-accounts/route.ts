@@ -64,7 +64,7 @@ export async function POST(req: NextRequest) {
     const teams = [...new Set(todo.map((k) => appOf(k)!.team))] as TeamKey[];
     await Promise.all(teams.map((t) => {
       const mine = todo.filter((k) => appOf(k)!.team === t).map((k) => appOf(k)!.t).join(" · ");
-      return notifyTeam(sb, t, `ขอเปิด User: ${rep.nickname ?? rep.name}`, `${mine}${t === "sss" ? " · ใครกดรับก่อนได้งาน" : ""}`);
+      return notifyTeam(sb, t, `ขอเปิด User: ${rep.nickname ?? rep.name}`, `${mine}${t === "sss" ? " · ใครกดรับก่อนได้งาน" : ""}`, "/app/accounts/queue", ctx.isTest);
     }));
     return NextResponse.json({ ok: true, requested: todo }, { headers: H });
   }
