@@ -1,4 +1,5 @@
 "use client";
+import { REQUESTABLE_APPS } from "@/lib/commission/app-request-options";
 
 /* =============================================================
    คำขอเพิ่มพนักงานใหม่ — /app/employee-requests
@@ -37,7 +38,7 @@ const TABS: { key: Tab; label: string; match: RequestStatus[] }[] = [
   { key: "closed", label: "ไม่อนุมัติ / ยกเลิก", match: ["rejected", "cancelled"] },
 ];
 
-type FormState = { initial?: { id?: number; dealerCode?: string | null; payload?: EmployeeRequestPayload | null; photoUrl?: string | null }; adminFor?: number } | null;
+type FormState = { initial?: { id?: number; dealerCode?: string | null; payload?: EmployeeRequestPayload | null; photoUrl?: string | null; appKeys?: string[] }; adminFor?: number } | null;
 type AdminEdit = { dealerCode: string; payload: EmployeeRequestPayload; photoUrl: string | null };
 
 export function EmployeeRequestsScreen() {
@@ -271,6 +272,7 @@ export function EmployeeRequestsScreen() {
                   {r.reviewedAt ? ` · ตรวจเมื่อ ${thaiDateTime(r.reviewedAt)}` : ""}
                 </p>
 
+                {(r.appKeys?.length ?? 0) > 0 && <p className="mt-1 text-[11px] text-indigo-700">ขอเปิด User: {r.appKeys!.map((k) => REQUESTABLE_APPS.find((x) => x.k === k)?.t ?? k).join(" · ")}{r.status === "pending" ? " (สร้างคำขอเมื่ออนุมัติ)" : ""}</p>}
                 {r.status === "pending" && r.duplicates.length > 0 && (
                   <div className="mt-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2">
                     <p className="text-[11.5px] font-bold text-amber-900 flex items-center gap-1">
@@ -296,7 +298,7 @@ export function EmployeeRequestsScreen() {
                 {/* ผู้แจ้ง: แก้ / ยกเลิก / ส่งใหม่ */}
                 {!isAdmin && r.mine && r.status === "pending" && (
                   <div className="grid grid-cols-2 gap-2 mt-3">
-                    <button type="button" onClick={() => setForm({ initial: { id: r.id, dealerCode: r.dealerCode, payload: r.payload, photoUrl: r.photoUrl } })} className="py-2 rounded-xl border border-slate-200 text-[12px] font-bold text-slate-700">
+                    <button type="button" onClick={() => setForm({ initial: { id: r.id, dealerCode: r.dealerCode, payload: r.payload, photoUrl: r.photoUrl, appKeys: r.appKeys ?? [] } })} className="py-2 rounded-xl border border-slate-200 text-[12px] font-bold text-slate-700">
                       แก้ไขคำขอ
                     </button>
                     <button type="button" disabled={busy === r.id} onClick={() => onCancel(r)} className="py-2 rounded-xl border border-red-200 text-[12px] font-bold text-[#a11119] disabled:opacity-40">

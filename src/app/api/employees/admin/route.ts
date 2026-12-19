@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/service";
+import { getAuthContext } from "@/lib/supabase/auth-context";
+import { repInfo, requestApps } from "@/lib/server/app-accounts";
 import { createClient as createServerAuthClient } from "@/lib/supabase/server";
 
 /**
@@ -138,7 +140,15 @@ export async function POST(req: NextRequest) {
         { ok: false, error: error.message },
         { status: 500 }
       );
-    return NextResponse.json({ ok: true, repCode });
+    // ขอเปิด User ในแอปที่ติ๊กไว้ทันที (Admin เพิ่มเอง)
+    let appsRequested: string[] = [];
+    const keys = Array.isArray(body.appKeys) ? body.appKeys.map(String) : [];
+    if (keys.length) {
+      const ctx = await getAuthContext();
+      const r = await repInfo(sb, repCode);
+      if (ctx && r) appsRequested = await requestApps(sb, r, keys, { userId: ctx.userId, name: "Admin (เพิ่มพนักงานใหม่)", isTest: ctx.isTest }).catch(() => []);
+    }
+    return NextResponse.json({ ok: true, repCode, appsRequested });
   } catch (e) {
     const msg = e instanceof Error ? e.message : "server error";
     return NextResponse.json({ ok: false, error: msg }, { status: 500 });

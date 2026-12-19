@@ -1,4 +1,6 @@
 "use client";
+import { AppRequestTicks } from "@/components/commission/app-request-ticks";
+import { ALL_REQUESTABLE_KEYS } from "@/lib/commission/app-request-options";
 
 /* =============================================================
    แบบฟอร์มแจ้งเพิ่มพนักงานใหม่ (bottom sheet)
@@ -76,13 +78,14 @@ export function EmployeeRequestForm({
   mode: "submit" | "admin";
   stores: StoreOpt[];
   /** id = แก้คำขอเดิม (submit) ; ไม่มี id = คำขอใหม่ (หรือส่งใหม่หลังไม่อนุมัติ) */
-  initial?: { id?: number; dealerCode?: string | null; payload?: EmployeeRequestPayload | null; photoUrl?: string | null };
+  initial?: { id?: number; dealerCode?: string | null; payload?: EmployeeRequestPayload | null; photoUrl?: string | null; appKeys?: string[] };
   onClose: () => void;
   onDone: (r: { dealerCode: string; payload: EmployeeRequestPayload; photoUrl: string | null }) => void;
 }) {
   const only = stores.length === 1 ? stores[0].code : "";
   const [f, setF] = useState<Form>(() => toForm(initial?.dealerCode ?? only, initial?.payload));
   const [photo, setPhoto] = useState<string | null>(initial?.photoUrl ?? null);
+  const [appKeys, setAppKeys] = useState<string[]>(() => initial?.appKeys ?? (initial?.id ? [] : ALL_REQUESTABLE_KEYS));
   const [dupes, setDupes] = useState<DupMatch[]>([]);
   const [busy, setBusy] = useState<"save" | "photo" | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -125,8 +128,8 @@ export function EmployeeRequestForm({
     if (mode === "admin") return onDone({ dealerCode: f.dealerCode, payload: v.payload, photoUrl: photo });
     setBusy("save");
     const r = initial?.id
-      ? await updateEmployeeRequest(initial.id, f.dealerCode, v.payload, photo)
-      : await createEmployeeRequest(f.dealerCode, v.payload, photo);
+      ? await updateEmployeeRequest(initial.id, f.dealerCode, v.payload, photo, f.position === "se" ? appKeys : [])
+      : await createEmployeeRequest(f.dealerCode, v.payload, photo, f.position === "se" ? appKeys : []);
     setBusy(null);
     if (!r.ok) return setErr(r.error);
     onDone({ dealerCode: f.dealerCode, payload: v.payload, photoUrl: photo });
@@ -286,6 +289,7 @@ export function EmployeeRequestForm({
             </button>
           </Field>
 
+          {mode !== "admin" && f.position === "se" && <AppRequestTicks value={appKeys} onChange={setAppKeys} note="ระบบสร้างคำขอหลัง Admin อนุมัติพนักงาน" />}
           <Field label={mode === "admin" ? "หมายเหตุ" : "หมายเหตุถึง Admin"} htmlFor="rq-notes">
             <textarea id="rq-notes" value={f.notes} onChange={(e) => set({ notes: e.target.value })} rows={2} maxLength={500} placeholder="เช่น แทนคนที่ลาออก / ย้ายมาจากร้านอื่น" className={cn(input, "resize-none")} />
           </Field>

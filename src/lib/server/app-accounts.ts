@@ -152,3 +152,25 @@ export async function loadChecklist(sb: Sb, rep: RepInfo): Promise<{ rep: RepInf
   return { rep, items, reg: regView };
 }
 export { emptyItems };
+
+/** สร้างคำขอเปิด User ให้พนักงาน (ข้ามแอปที่มีคำขอ/มี User อยู่แล้ว ; ไม่รับ rc) + บันทึกประวัติ + แจ้งทีมผู้ดูแล — คืนรหัสแอปที่ขอจริง */
+export async function requestApps(sb: Sb, rep: RepInfo, keys: string[], actor: { userId: string; name: string; isTest: boolean }): Promise<string[]> {
+  const tpl = templateFor(rep.position);
+  const valid = [...new Set(keys)].filter((k) => k !== "rc" && tpl.includes(k) && appOf(k));
+  if (!valid.length) return [];
+  const { data: ex } = await sb.from("app_accounts").select("app_key, status").eq("rep_code", rep.rep_code).in("app_key", valid);
+  const busy = new Set((ex ?? []).filter((r) => ["req", "done", "close"].includes(r.status as string)).map((r) => r.app_key as string));
+  const todo = valid.filter((k) => !busy.has(k));
+  if (!todo.length) return [];
+  const now = new Date().toISOString();
+  const rows = todo.map((k) => ({ rep_code: rep.rep_code, app_key: k, status: "req", requested_at: now, requested_by: actor.userId, requested_by_name: actor.name, claimed_by: null, claimed_at: null, username: null, comment: null, done_at: null, done_by: null, closed_at: null, is_test: actor.isTest, updated_at: now }));
+  const { error } = await sb.from("app_accounts").upsert(rows, { onConflict: "rep_code,app_key" });
+  if (error) throw new Error(error.message);
+  await addLog(sb, rep.rep_code, null, { userId: actor.userId }, actor.name, "request", `ขอเปิด User: ${todo.map((k) => appOf(k)!.t).join(", ")}`);
+  const teams = [...new Set(todo.map((k) => appOf(k)!.team))] as TeamKey[];
+  await Promise.all(teams.map((t) => {
+    const mine = todo.filter((k) => appOf(k)!.team === t).map((k) => appOf(k)!.t).join(" · ");
+    return notifyTeam(sb, t, `ขอเปิด User: ${rep.nickname ?? rep.name}`, `${mine}${t === "sss" ? " · ใครกดรับก่อนได้งาน" : ""}`);
+  }));
+  return todo;
+}

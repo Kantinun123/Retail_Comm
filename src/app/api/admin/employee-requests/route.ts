@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthContext } from "@/lib/supabase/auth-context";
 import { createServiceClient } from "@/lib/supabase/service";
 import { validatePayload } from "@/lib/commission/employee-request-shared";
+import { repInfo, requestApps } from "@/lib/server/app-accounts";
 
 /**
  * Admin อนุมัติ / ไม่อนุมัติ คำขอเพิ่มพนักงาน (session จริงที่ role = admin เท่านั้น)
@@ -46,7 +47,7 @@ export async function POST(req: NextRequest) {
   const action = String(body.action ?? "");
   if (!Number.isFinite(id)) return NextResponse.json({ ok: false, error: "missing id" }, { status: 400 });
   const sb = createServiceClient();
-  const { data: row } = await sb.from("employee_requests").select("id, status, dealer_code, payload, photo_url").eq("id", id).maybeSingle();
+  const { data: row } = await sb.from("employee_requests").select("id, status, dealer_code, payload, photo_url, app_keys").eq("id", id).maybeSingle();
   if (!row) return NextResponse.json({ ok: false, error: "ไม่พบคำขอ" }, { status: 404 });
   if (row.status !== "pending") return NextResponse.json({ ok: false, error: "คำขอนี้ดำเนินการไปแล้ว" }, { status: 409 });
   const now = new Date().toISOString();
@@ -127,5 +128,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: `สร้างพนักงานไม่สำเร็จ: ${lastErr}` }, { status: 500 });
   }
   await sb.from("employee_requests").update({ created_rep_code: repCode }).eq("id", id);
-  return NextResponse.json({ ok: true, repCode });
+  // ขอเปิด User ในแอปตามที่ผู้แจ้งติ๊กไว้ (สร้างหลังอนุมัติเท่านั้น) ; ล้มเหลวไม่ทำให้การอนุมัติพนักงานล้ม
+  let appsRequested: string[] = [];
+  const wanted = (row.app_keys as string[] | null) ?? [];
+  if (wanted.length) {
+    try {
+      const r = await repInfo(sb, repCode);
+      if (r) appsRequested = await requestApps(sb, r, wanted, { userId: ctx.userId, name: "จากคำขอเพิ่มพนักงาน (อนุมัติโดย Admin)", isTest: ctx.isTest });
+    } catch { /* แจ้ง Admin ให้ขอซ้ำที่เช็คลิสต์ */ }
+  }
+  return NextResponse.json({ ok: true, repCode, appsRequested, appsWanted: wanted.length });
 }

@@ -3,6 +3,7 @@ import { canAccessDealer, getAuthContext, type AuthContext } from "@/lib/supabas
 import { createServiceClient } from "@/lib/supabase/service";
 import { validatePayload } from "@/lib/commission/employee-request-shared";
 import { findDupes, loadRepIndex } from "@/lib/server/employee-dupes";
+import { appOf } from "@/lib/server/app-accounts";
 
 /**
  * คำขอเพิ่มพนักงานใหม่
@@ -62,7 +63,7 @@ export async function GET(req: NextRequest) {
   const status = sp.get("status");
   let q = sb
     .from("employee_requests")
-    .select("id, status, dealer_code, payload, photo_url, requested_by, requester_name, requester_role, created_at, updated_at, reviewed_at, reject_reason, created_rep_code")
+    .select("id, status, dealer_code, payload, photo_url, requested_by, requester_name, requester_role, created_at, updated_at, reviewed_at, reject_reason, created_rep_code, app_keys")
     .order("created_at", { ascending: false })
     .limit(300);
   if (status && STATUSES.has(status)) q = q.eq("status", status);
@@ -91,6 +92,7 @@ export async function GET(req: NextRequest) {
       dealerName: dn.get(r.dealer_code as string) ?? null,
       payload: r.payload,
       photoUrl: r.photo_url,
+      appKeys: (r.app_keys as string[] | null) ?? [],
       requesterName: r.requester_name,
       requesterRole: r.requester_role,
       mine: r.requested_by === ctx.userId,
@@ -133,6 +135,7 @@ export async function POST(req: NextRequest) {
       requester_name: `${ctx.isTest ? "[ทดสอบ] " : ""}${await requesterName(sb, ctx)}`,
       requester_role: ROLE_LABEL[ctx.role] ?? ctx.role,
       requester_rep: ctx.repCode,
+      app_keys: cleanKeys(body.appKeys),
     })
     .select("id")
     .single();
@@ -170,11 +173,17 @@ export async function PATCH(req: NextRequest) {
     if (!v.ok) return NextResponse.json({ ok: false, error: v.error }, { status: 400 });
     const patch: Record<string, unknown> = { dealer_code: dealerCode, payload: v.payload, updated_at: new Date().toISOString() };
     if ("photoUrl" in body) patch.photo_url = safePhoto(body.photoUrl);
+    if ("appKeys" in body) patch.app_keys = cleanKeys(body.appKeys);
     const { error } = await sb.from("employee_requests").update(patch).eq("id", id).eq("status", "pending");
     if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
     return NextResponse.json({ ok: true });
   }
   return NextResponse.json({ ok: false, error: "invalid action" }, { status: 400 });
+}
+
+/** รหัสแอปที่ขอเปิด User (ตรวจกับรายการแอปจริงอีกครั้งตอนอนุมัติตามตำแหน่ง) */
+function cleanKeys(v: unknown): string[] {
+  return Array.isArray(v) ? [...new Set(v.map((x) => String(x)).filter((k) => !!appOf(k) && k !== "rc"))] : [];
 }
 
 /** รับเฉพาะรูปที่อัปโหลดผ่าน /api/employee-requests/photo (bucket ของเรา) */

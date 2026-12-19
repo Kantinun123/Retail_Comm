@@ -17,6 +17,7 @@ const FORMS = [
   { t: "ขอคืนเงินลูกค้า", s: "WHT / คืนเต็มจำนวน / คืนบางส่วน", i: "currency_exchange", href: "/app/refund/new" },
   { t: "BOQ ของฉัน", s: "สถานะ + ห้องคุยงาน", i: "history", href: "/app/boq" },
   { t: "คำขอคืนเงินของฉัน", s: "สถานะทุกคำขอ", i: "receipt_long", href: "/app/refund" },
+  { t: "บัญชีแอปของฉัน", s: "User CRM / Rudy / Speedy / Q-Chang ฯลฯ", i: "key", href: "/app/accounts" },
 ];
 /** ระบบที่ใช้ร่วม: เปิดหน้า login ของแต่ละระบบในแท็บใหม่ (ไม่ใช่ SSO) */
 const APPS = [
@@ -56,6 +57,7 @@ const AREA_FORMS = [
   { t: "HSE Rewarding", s: "ผลรางวัลร้านที่ดูแล", i: "workspace_premium", href: "/app/hse" },
   { t: "ความคืบหน้าข้อสอบ SE", s: "ข้อสอบ Competency ของพนักงาน", i: "quiz", href: "/app/exam/progress" },
   { t: "จับคู่ชื่อพนักงานขาย", s: "ชื่อใน DI / Odoo ↔ รายชื่อพนักงาน", i: "link", href: "/app/rep-matching" },
+  { t: "บัญชีแอปของฉัน", s: "User ในแอปที่ใช้ทำงาน", i: "key", href: "/app/accounts" },
 ];
 export function SalesToolsHub({ variant = "sales" }: { variant?: "sales" | "dealer" | "area" }) {
   const dealer = variant === "dealer" || variant === "area";

@@ -1,4 +1,6 @@
 "use client";
+import { AppRequestTicks } from "@/components/commission/app-request-ticks";
+import { ALL_REQUESTABLE_KEYS, canRequestApps } from "@/lib/commission/app-request-options";
 
 /* =============================================================
    EmployeeEditModal — ฟอร์มแก้ไข/เพิ่มพนักงาน (modal เต็มจอ)
@@ -101,6 +103,7 @@ export function EmployeeEditModal({
     toForm(employee, defaultDealer)
   );
   const [saving, setSaving] = useState(false);
+  const [appKeys, setAppKeys] = useState<string[]>(ALL_REQUESTABLE_KEYS);
   const [msg, setMsg] = useState<{ type: "ok" | "err"; text: string } | null>(
     null
   );
@@ -175,6 +178,7 @@ export function EmployeeEditModal({
       isActive: form.isActive,
       education: form.education || null,
       major: form.major || null,
+      appKeys: !form.repCode && canRequestApps(form.position) ? appKeys : undefined,
     };
     const moved = !!form.repCode && form.dealerCode !== originalDealer;
     const res = await saveEmployee(input);
@@ -421,6 +425,7 @@ export function EmployeeEditModal({
             </Field>
           )}
 
+          {!form.repCode && canRequestApps(form.position) && <AppRequestTicks value={appKeys} onChange={setAppKeys} note="Admin เพิ่มเอง = สร้างคำขอทันที" />}
           <Field label="หมายเหตุ">
             <textarea
               value={form.notes ?? ""}

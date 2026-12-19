@@ -22,6 +22,7 @@ export interface EmployeeRequest {
   dealerName: string | null;
   payload: EmployeeRequestPayload;
   photoUrl: string | null;
+  appKeys?: string[];
   requesterName: string | null;
   requesterRole: string | null;
   mine: boolean;
@@ -59,11 +60,11 @@ export const checkDuplicates = (p: { name: string; phone: string; email: string 
     `/api/employee-requests?mode=dupes&name=${encodeURIComponent(p.name)}&phone=${encodeURIComponent(p.phone)}&email=${encodeURIComponent(p.email)}`
   );
 
-export const createEmployeeRequest = (dealerCode: string, payload: EmployeeRequestPayload, photoUrl: string | null) =>
-  call<{ id: number }>("/api/employee-requests", { method: "POST", ...json({ dealerCode, payload, photoUrl }) });
+export const createEmployeeRequest = (dealerCode: string, payload: EmployeeRequestPayload, photoUrl: string | null, appKeys: string[] = []) =>
+  call<{ id: number }>("/api/employee-requests", { method: "POST", ...json({ dealerCode, payload, photoUrl, appKeys }) });
 
-export const updateEmployeeRequest = (id: number, dealerCode: string, payload: EmployeeRequestPayload, photoUrl: string | null) =>
-  call("/api/employee-requests", { method: "PATCH", ...json({ id, action: "update", dealerCode, payload, photoUrl }) });
+export const updateEmployeeRequest = (id: number, dealerCode: string, payload: EmployeeRequestPayload, photoUrl: string | null, appKeys: string[] = []) =>
+  call("/api/employee-requests", { method: "PATCH", ...json({ id, action: "update", dealerCode, payload, photoUrl, appKeys }) });
 
 export const cancelEmployeeRequest = (id: number) =>
   call("/api/employee-requests", { method: "PATCH", ...json({ id, action: "cancel" }) });

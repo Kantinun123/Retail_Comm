@@ -311,6 +311,7 @@ export async function fetchStore(dealerCode: string): Promise<StoreInfo | null> 
 
 export interface EmployeeInput {
   repCode?: string; // เว้นว่าง = สร้างใหม่ (ระบบ gen SR####)
+  appKeys?: string[]; // เฉพาะสร้างใหม่: แอปที่ขอเปิด User ทันที
   name: string;
   nickname?: string | null;
   dealerCode: string | null;
