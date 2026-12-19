@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { Icon } from "@/components/commission/icon";
 import { SalesHeader, SectionTitle, glass } from "@/components/commission/sales-home/shared";
+import { AccountsViewSwitch } from "@/components/commission/accounts/accounts-view-switch";
 import { BaManuals } from "@/components/commission/accounts/ba-manuals";
 import { cn } from "@/lib/utils";
 
@@ -176,7 +177,7 @@ export function QueueScreen() {
 
   return (
     <>
-      <SalesHeader title="คิวบัญชีแอป" />
+      <SalesHeader title="คิวบัญชีแอป" right={<AccountsViewSwitch current="queue" />} />
       {err && <p role="alert" className="mb-2 rounded-xl bg-rose-50 p-2.5 text-[12px] text-rose-700">{err}</p>}
       {flash && <p className="mb-2 rounded-xl bg-emerald-50 px-3 py-2 text-[12px] font-semibold text-emerald-800">{flash}</p>}
       <div className="mb-3 flex flex-wrap items-center gap-2">
