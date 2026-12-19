@@ -53,8 +53,11 @@ export async function GET(req: NextRequest) {
       by: x.requested_by_name, reviewer: x.reviewed_by_name, at: x.created_at, reviewedAt: x.reviewed_at,
     }));
   }
+  // ข้อมูลร้านสำหรับข้อความแชร์ (ชื่อ / ที่อยู่ / แผนที่) — ข้อมูลเดียวกับการ์ดที่ตั้งร้าน
+  const { data: d } = await sb.from("dealers").select("name, address, lat, lng").eq("code", code).maybeSingle();
+  const store = d ? { name: d.name as string, address: (d.address as string | null) ?? null, map: d.lat != null && d.lng != null ? `https://www.google.com/maps/search/?api=1&query=${d.lat},${d.lng}` : null } : null;
   return NextResponse.json({
-    ok: true, caps,
+    ok: true, caps, store,
     links: (links ?? []).map((l) => ({ id: l.id, platform: l.platform, label: l.label, url: l.url, by: l.created_by_name, approvedBy: l.approved_by_name, updatedAt: l.updated_at })),
     requests,
   }, { headers: H });

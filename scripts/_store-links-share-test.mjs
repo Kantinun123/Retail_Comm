@@ -1,0 +1,17 @@
+﻿import { cookieFor } from "./_qp-api-test.mjs";
+const B = "http://localhost:3000";
+let pass = 0, fail = 0; const t = (n, ok, x) => { ok ? pass++ : fail++; console.log(ok ? "PASS" : "FAIL", n, ok ? "" : JSON.stringify(x)); };
+const se = await cookieFor("test.se@retail-comm.local"), admin = await cookieFor("kantinkn@scg.com");
+const g = await (await fetch(B + "/api/store-links?code=5100895", { headers: { cookie: se } })).json();
+t("store info for share", !!g.store?.name && (g.store.map === null || g.store.map.startsWith("https://www.google.com/maps/")), g.store);
+t("links clean", g.links.every((l) => !/_t=|locale=|l\.facebook/.test(l.url)), g.links.map((l) => l.url));
+const post = async (b) => (await fetch(B + "/api/store-links", { method: "POST", headers: { cookie: admin, "content-type": "application/json" }, body: JSON.stringify({ code: "5100895", ...b }) })).json();
+const a = await post({ action: "add", platform: "youtube", url: "https://youtu.be/testclean?si=abc&utm_source=x" }); t("admin add w/ tracking", a.ok, a);
+const g2 = await (await fetch(B + "/api/store-links?code=5100895", { headers: { cookie: admin } })).json();
+const y = g2.links.find((l) => l.platform === "youtube"); t("tracking stripped", y?.url === "https://youtu.be/testclean", y);
+t("http website ok", (await post({ action: "update", id: y.id, platform: "website", url: "http://example-test.com/?fbclid=1" })).ok);
+const g3 = await (await fetch(B + "/api/store-links?code=5100895", { headers: { cookie: admin } })).json();
+t("http kept + fbclid removed", g3.links.find((l) => l.id === y.id)?.url === "http://example-test.com/", g3.links.find((l) => l.id === y.id));
+t("http facebook rejected", !(await post({ action: "update", id: y.id, platform: "facebook", url: "http://facebook.com/x" })).ok);
+await post({ action: "delete", id: y.id });
+console.log("pass", pass, "fail", fail);

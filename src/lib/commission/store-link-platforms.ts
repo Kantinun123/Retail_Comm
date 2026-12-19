@@ -43,6 +43,33 @@ export const PLATFORMS: Platform[] = [
 ];
 export const platformOf = (k: string) => PLATFORMS.find((p) => p.k === k) ?? PLATFORMS[PLATFORMS.length - 1];
 
+/** ลิงก์ที่ห่อด้วยหน้าเตือนของ Facebook / Google / LINE -> ปลายทางจริง */
+const REDIRECTS: { host: RegExp; param: string }[] = [
+  { host: /^(l|lm|m)\.facebook\.com$/, param: "u" },
+  { host: /^(l\.)?messenger\.com$/, param: "u" },
+  { host: /^(www\.)?google\.[a-z.]+$/, param: "q" },
+  { host: /^l\.instagram\.com$/, param: "u" },
+];
+/** พารามิเตอร์ติดตาม/แชร์ที่ไม่จำเป็น (ตัดออกให้ลิงก์สั้นและไม่ติดข้อมูลผู้แชร์) */
+const TRACKING = /^(utm_.+|fbclid|gclid|igsh|igshid|mibextid|si|_r|_t|is_from_webapp|sender_device|sender_web_id|share_app_id|share_link_id|locale|ref|refsrc|__cft__.*|__tn__|h|xmt|rdid|share_url|sfnsn|_rdr)$/i;
+/** แพลตฟอร์มที่ยอมรับ http (เว็บร้านหลายแห่งยังไม่มี https) */
+const HTTP_OK = new Set(["website", "other"]);
+
+/** แกะลิงก์ที่ถูกห่อ + ตัดพารามิเตอร์ติดตาม ; คืน URL ใหม่ */
+export function cleanUrl(u: URL): URL {
+  let cur = u;
+  for (let i = 0; i < 3; i++) {
+    const r = REDIRECTS.find((x) => x.host.test(cur.hostname.toLowerCase()));
+    const inner = r ? cur.searchParams.get(r.param) : null;
+    if (!inner || !/^https?:\/\//i.test(inner)) break;
+    try { cur = new URL(inner); } catch { break; }
+  }
+  const out = new URL(cur.toString());
+  for (const k of [...out.searchParams.keys()]) if (TRACKING.test(k)) out.searchParams.delete(k);
+  out.hash = "";
+  return out;
+}
+
 /** ตรวจ + แปลงลิงก์ : คืน { url } หรือ { error } */
 export function checkLink(k: string, raw: string): { url: string } | { error: string } {
   const p = platformOf(k);
@@ -51,9 +78,14 @@ export function checkLink(k: string, raw: string): { url: string } | { error: st
   const fromId = p.normalize?.(v);
   const s = fromId ?? (/^https?:\/\//i.test(v) ? v : `https://${v}`);
   let u: URL;
-  try { u = new URL(s); } catch { return { error: "รูปแบบลิงก์ไม่ถูกต้อง" }; }
-  if (u.protocol !== "https:") return { error: "ต้องเป็นลิงก์ https เท่านั้น" };
+  try { u = cleanUrl(new URL(s)); } catch { return { error: "รูปแบบลิงก์ไม่ถูกต้อง" }; }
+  if (u.protocol !== "https:" && !(u.protocol === "http:" && HTTP_OK.has(p.k))) return { error: "ต้องเป็นลิงก์ https เท่านั้น" };
   const host = u.hostname.replace(/^www\./, "").toLowerCase();
   if (p.hosts.length && !p.hosts.some((h) => host === h || host.endsWith(`.${h}`))) return { error: `ลิงก์ ${p.t} ต้องเป็นโดเมน ${p.hosts.slice(0, 3).join(" / ")}` };
   return { url: u.toString() };
 }
+
+/** ข้อความชื่อช่องทาง (ใช้ทั้งหน้าจอและข้อความแชร์) */
+export const linkTitle = (k: string, label: string | null | undefined) => (k === "other" ? label || "อื่นๆ" : platformOf(k).t) + (k !== "other" && label ? ` · ${label}` : "");
+/** ลิงก์ที่อ่านง่ายในข้อความแชร์ (ตัด https:// และ www.) */
+export const prettyUrl = (u: string) => u.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "");

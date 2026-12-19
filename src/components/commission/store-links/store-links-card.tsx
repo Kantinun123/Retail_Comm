@@ -6,12 +6,82 @@
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "@/components/commission/icon";
 import { cn } from "@/lib/utils";
-import { GROUP_TH, PLATFORMS, checkLink, platformOf, type GroupKey } from "@/lib/commission/store-link-platforms";
+import { GROUP_TH, PLATFORMS, checkLink, linkTitle, platformOf, prettyUrl, type GroupKey } from "@/lib/commission/store-link-platforms";
 import { PlatformBadge } from "./platform-badge";
 
 export interface StoreLink { id: number; platform: string; label: string | null; url: string; by: string | null; approvedBy: string | null; updatedAt: string }
 export interface LinkRequest { id: number; kind: "add" | "edit" | "delete"; targetId: number | null; platform: string; label: string | null; url: string; status: "pending" | "rejected"; reason: string | null; by: string | null; reviewer: string | null; at: string }
-export interface StoreLinksData { links: StoreLink[]; requests: LinkRequest[]; caps: { view: boolean; edit: boolean; request: boolean; review: boolean } }
+export interface StoreLinksData { links: StoreLink[]; requests: LinkRequest[]; caps: { view: boolean; edit: boolean; request: boolean; review: boolean }; store?: { name: string; address: string | null; map: string | null } | null }
+
+/* ---------- คัดลอก / แชร์ ---------- */
+async function copyText(text: string): Promise<boolean> {
+  try { await navigator.clipboard.writeText(text); return true; } catch {
+    // เบราว์เซอร์ที่ไม่ให้ใช้ clipboard API (เช่น http / in-app browser) -> วิธีเดิม
+    try {
+      const t = document.createElement("textarea");
+      t.value = text; t.style.position = "fixed"; t.style.opacity = "0";
+      document.body.appendChild(t); t.select();
+      const ok = document.execCommand("copy");
+      document.body.removeChild(t);
+      return ok;
+    } catch { return false; }
+  }
+}
+/** มือถือ = หน้าต่างแชร์ของเครื่อง (LINE / Messenger / อีเมล ฯลฯ) ; ไม่รองรับ = คัดลอกแทน */
+async function shareOrCopy(d: { title: string; text: string; url?: string }): Promise<"shared" | "copied" | "cancel" | "fail"> {
+  const nav = navigator as Navigator & { share?: (x: ShareData) => Promise<void> };
+  if (nav.share) {
+    try { await nav.share(d); return "shared"; } catch (e) { if (e instanceof DOMException && e.name === "AbortError") return "cancel"; }
+  }
+  return (await copyText(d.url ? `${d.text}\n${d.url}`.trim() : d.text)) ? "copied" : "fail";
+}
+const canNativeShare = () => typeof navigator !== "undefined" && typeof (navigator as Navigator & { share?: unknown }).share === "function";
+
+/** หน้าต่าง "แชร์ช่องทางของร้าน" : เลือกช่องทาง + ที่อยู่/แผนที่ -> คัดลอกข้อความ / ส่งเข้า LINE / แชร์ */
+function ShareSheet({ data, onClose }: { data: StoreLinksData; onClose: () => void }) {
+  const [pick, setPick] = useState<Set<number>>(() => new Set(data.links.map((l) => l.id)));
+  const [withMap, setWithMap] = useState(!!data.store?.map);
+  const [withAddr, setWithAddr] = useState(false);
+  const [note, setNote] = useState("");
+  const name = data.store?.name ?? "ร้าน";
+  const text = [
+    name,
+    withAddr && data.store?.address ? `ที่อยู่: ${data.store.address}` : null,
+    withMap && data.store?.map ? `แผนที่: ${data.store.map}` : null,
+    ...data.links.filter((l) => pick.has(l.id)).map((l) => `${linkTitle(l.platform, l.label)}: ${l.url}`),
+  ].filter(Boolean).join("\n");
+  const flash = (t: string) => { setNote(t); setTimeout(() => setNote(""), 2000); };
+  const toggle = (id: number) => setPick((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const empty = !pick.size && !(withMap && data.store?.map);
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label="แชร์ช่องทางของร้าน">
+      <button type="button" aria-label="ปิด" onClick={onClose} className="absolute inset-0 bg-black/40 backdrop-blur-sm" />
+      <div className="relative max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-4 sm:rounded-3xl">
+        <div className="mb-2 flex items-center gap-2"><Icon name="share" className="text-[#d32029]" /><p className="flex-1 text-[15px] font-bold text-slate-900">แชร์ช่องทางของร้าน</p><button onClick={onClose} aria-label="ปิด" className="grid h-8 w-8 place-items-center rounded-full text-slate-500 hover:bg-slate-100"><Icon name="close" /></button></div>
+        <p className="mb-2 text-[11.5px] text-slate-500">เลือกสิ่งที่จะส่ง แล้วกดคัดลอก / ส่งเข้า LINE / แชร์ · ส่งให้ลูกค้าหรือหน่วยงานได้เลย (ไม่มีข้อมูลภายในของแอป)</p>
+        <div className="space-y-1.5">
+          {data.store?.map && <label className="flex items-center gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-[12.5px]"><input type="checkbox" checked={withMap} onChange={(e) => setWithMap(e.target.checked)} className="h-4 w-4 accent-[#d32029]" /><Icon name="location_on" className="text-[#d32029]" style={{ fontSize: 18 }} /><span className="flex-1 font-semibold text-slate-700">แผนที่ร้าน (Google Maps)</span></label>}
+          {data.store?.address && <label className="flex items-center gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-[12.5px]"><input type="checkbox" checked={withAddr} onChange={(e) => setWithAddr(e.target.checked)} className="h-4 w-4 accent-[#d32029]" /><Icon name="home_pin" className="text-slate-500" style={{ fontSize: 18 }} /><span className="flex-1 font-semibold text-slate-700">ที่อยู่ร้าน</span></label>}
+          {data.links.map((l) => (
+            <label key={l.id} className="flex items-center gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-[12.5px]">
+              <input type="checkbox" checked={pick.has(l.id)} onChange={() => toggle(l.id)} className="h-4 w-4 accent-[#d32029]" />
+              <PlatformBadge k={l.platform} size={22} />
+              <span className="min-w-0 flex-1"><span className="block truncate font-semibold text-slate-700">{linkTitle(l.platform, l.label)}</span><span className="block truncate text-[10.5px] text-slate-400">{prettyUrl(l.url)}</span></span>
+            </label>
+          ))}
+        </div>
+        <p className="mb-1 mt-3 text-[11px] font-bold text-slate-500">ตัวอย่างข้อความ</p>
+        <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-xl bg-slate-900 p-3 text-[11.5px] leading-relaxed text-slate-100">{text}</pre>
+        <div className="mt-3 grid grid-cols-3 gap-2">
+          <button disabled={empty} onClick={async () => flash((await copyText(text)) ? "คัดลอกข้อความแล้ว" : "คัดลอกไม่สำเร็จ")} className="flex flex-col items-center gap-0.5 rounded-xl bg-slate-100 py-2 text-[11.5px] font-bold text-slate-700 disabled:opacity-40"><Icon name="content_copy" />คัดลอก</button>
+          <a aria-disabled={empty} href={`https://line.me/R/share?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer" className={cn("flex flex-col items-center gap-0.5 rounded-xl bg-[#06c755] py-2 text-[11.5px] font-bold text-white", empty && "pointer-events-none opacity-40")}><span className="text-[13px] font-black leading-6">LINE</span>ส่งเข้า LINE</a>
+          <button disabled={empty} onClick={async () => { const r = await shareOrCopy({ title: name, text }); if (r === "copied") flash("เครื่องนี้แชร์ตรงไม่ได้ · คัดลอกให้แล้ว"); else if (r === "fail") flash("แชร์ไม่สำเร็จ"); }} className="flex flex-col items-center gap-0.5 rounded-xl bg-[#d32029] py-2 text-[11.5px] font-bold text-white disabled:opacity-40"><Icon name="ios_share" />{canNativeShare() ? "แชร์" : "แชร์ (คัดลอก)"}</button>
+        </div>
+        {note && <p className="mt-2 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-center text-[12px] font-semibold text-emerald-800">{note}</p>}
+      </div>
+    </div>
+  );
+}
 
 /** โหลดข้อมูลช่องทางของร้าน (ใช้ร่วมกันทั้งไอคอนบนหัวร้านและการ์ด) */
 export function useStoreLinks(code: string) {
@@ -65,6 +135,8 @@ export function StoreLinksCard({ code, data, reload, startOpen = false }: { code
   const [flash, setFlash] = useState("");
   const [rejecting, setRejecting] = useState<number | null>(null);
   const [reason, setReason] = useState("");
+  const [sharing, setSharing] = useState(false);
+  const [copied, setCopied] = useState<number | null>(null);
 
   const groups = useMemo(() => {
     const m = new Map<GroupKey, StoreLink[]>();
@@ -123,6 +195,7 @@ export function StoreLinksCard({ code, data, reload, startOpen = false }: { code
       <div className="flex items-center gap-2">
         <Icon name="public" className="text-[#d32029]" />
         <h3 className="flex-1 text-[14px] font-bold text-slate-900">ช่องทางออนไลน์ของร้าน <span className="font-normal text-slate-400">({links.length})</span></h3>
+        {links.length > 0 && !edit && <button onClick={() => setSharing(true)} className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 text-[12px] font-bold text-slate-700" title="แชร์ / คัดลอกช่องทางของร้าน"><Icon name="share" style={{ fontSize: 15 }} />แชร์</button>}
         {canChange && <button onClick={() => { setEdit((v) => !v); setOpen(true); setDraft(null); setErr(""); setFlash(""); }} className={cn("rounded-full px-3 py-1 text-[12px] font-bold", edit ? "bg-slate-900 text-white" : "bg-rose-50 text-[#d32029]")}>{edit ? "เสร็จ" : caps.edit ? "แก้ไข" : "เพิ่ม / แก้ไข"}</button>}
       </div>
       {flash && <p className="mt-2 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-[12px] font-semibold text-emerald-800">{flash}</p>}
@@ -180,11 +253,14 @@ export function StoreLinksCard({ code, data, reload, startOpen = false }: { code
               <p className="mb-1.5 text-[11px] font-bold text-slate-400">{GROUP_TH[g]}</p>
               <div className="grid gap-2 md:grid-cols-2">
                 {items.map((l) => (
-                  <a key={l.id} href={l.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2.5 rounded-xl border border-slate-200 p-2 transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-sm">
-                    <PlatformBadge k={l.platform} />
-                    <span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-bold text-slate-800">{nameOf(l.platform, l.label)}</span><span className="block truncate text-[11px] text-slate-400">{pathOf(l.url)}</span></span>
-                    <Icon name="open_in_new" className="text-slate-300" style={{ fontSize: 18 }} />
-                  </a>
+                  <div key={l.id} className="flex items-center gap-1 rounded-xl border border-slate-200 p-2 transition hover:border-slate-300 hover:shadow-sm">
+                    <a href={l.url} target="_blank" rel="noopener noreferrer" className="flex min-w-0 flex-1 items-center gap-2.5">
+                      <PlatformBadge k={l.platform} />
+                      <span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-bold text-slate-800">{nameOf(l.platform, l.label)}</span><span className="block truncate text-[11px] text-slate-400">{pathOf(l.url)}</span></span>
+                    </a>
+                    <button onClick={async () => { if (await copyText(l.url)) { setCopied(l.id); setTimeout(() => setCopied((v) => (v === l.id ? null : v)), 1500); } }} title="คัดลอกลิงก์" aria-label={`คัดลอกลิงก์ ${nameOf(l.platform, l.label)}`} className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-lg", copied === l.id ? "bg-emerald-50 text-emerald-600" : "text-slate-400 hover:bg-slate-100")}><Icon name={copied === l.id ? "check" : "content_copy"} style={{ fontSize: 17 }} /></button>
+                    <button onClick={async () => { const r = await shareOrCopy({ title: `${data.store?.name ?? ""} · ${nameOf(l.platform, l.label)}`.replace(/^ · /, ""), text: `${data.store?.name ? `${data.store.name} · ` : ""}${nameOf(l.platform, l.label)}`, url: l.url }); if (r === "copied") { setCopied(l.id); setTimeout(() => setCopied((v) => (v === l.id ? null : v)), 1500); } }} title="แชร์" aria-label={`แชร์ ${nameOf(l.platform, l.label)}`} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-slate-100"><Icon name="ios_share" style={{ fontSize: 17 }} /></button>
+                  </div>
                 ))}
               </div>
             </div>
@@ -241,6 +317,7 @@ export function StoreLinksCard({ code, data, reload, startOpen = false }: { code
           )}
         </div>
       )}
+      {sharing && <ShareSheet data={data} onClose={() => setSharing(false)} />}
       {canChange && <p className="mt-3 text-[10.5px] text-slate-400">{caps.edit ? "Admin แก้แล้วมีผลทันที · คำขอจากร้านต้องให้ Admin หรือ Area/Coach ของร้านตรวจก่อนแสดง" : "ลิงก์ที่ส่งจะแสดงหลัง Admin หรือ Area/Coach ตรวจแล้ว (แจ้งผลในกระดิ่ง)"}</p>}
     </section>
   );
