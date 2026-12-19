@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { getAuthContext } from "@/lib/supabase/auth-context";
-import { repInfo, requestApps } from "@/lib/server/app-accounts";
+import { offboardApps, reactivateApps, repInfo, requestApps } from "@/lib/server/app-accounts";
 import { createClient as createServerAuthClient } from "@/lib/supabase/server";
 
 /**
@@ -186,6 +186,7 @@ export async function PATCH(req: NextRequest) {
 
   try {
     const sb = createServiceClient();
+    const { data: before } = await sb.from("sale_reps").select("is_active, dealer_code").eq("rep_code", repCode).maybeSingle();
     const { error } = await sb
       .from("sale_reps")
       .update(row)
@@ -195,7 +196,22 @@ export async function PATCH(req: NextRequest) {
         { ok: false, error: error.message },
         { status: 500 }
       );
-    return NextResponse.json({ ok: true, repCode });
+    // พักงาน / ย้ายร้าน -> งานปิด User ให้ทีมผู้ดูแลแอป ; กลับมาทำงาน -> ยกเลิกงานปิดที่ยังค้าง (ล้มเหลวไม่ทำให้การบันทึกล้ม)
+    let closeTasks = 0;
+    try {
+      const was = before?.is_active !== false;
+      const now = row.is_active === undefined ? was : row.is_active !== false;
+      const moved = "dealer_code" in row && !!before && (before.dealer_code ?? null) !== (row.dealer_code ?? null);
+      const ctx = await getAuthContext();
+      const rep = await repInfo(sb, repCode);
+      if (ctx && rep) {
+        const actor = { userId: ctx.userId, name: "Admin" };
+        if (was && !now) closeTasks = await offboardApps(sb, rep, "พักงาน", actor);
+        else if (!was && now) await reactivateApps(sb, rep, actor);
+        else if (now && moved) closeTasks = await offboardApps(sb, rep, "ย้ายร้าน", actor);
+      }
+    } catch { /* ไม่กระทบการบันทึกพนักงาน */ }
+    return NextResponse.json({ ok: true, repCode, closeTasks });
   } catch (e) {
     const msg = e instanceof Error ? e.message : "server error";
     return NextResponse.json({ ok: false, error: msg }, { status: 500 });

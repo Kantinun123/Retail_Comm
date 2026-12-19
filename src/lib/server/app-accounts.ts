@@ -178,3 +178,29 @@ export async function requestApps(sb: Sb, rep: RepInfo, keys: string[], actor: {
   }));
   return todo;
 }
+
+/**
+ * พนักงานพักงาน/ย้ายร้าน -> สร้างงาน "ปิด User" ให้ทีมเจ้าของแอป (เฉพาะแอปที่เปิดแล้ว ไม่รวม Retail Comm)
+ * คำขอที่ยังไม่ได้เปิด (req) ถูกยกเลิก (na) ; คืนจำนวนแอปที่ต้องปิด
+ */
+export async function offboardApps(sb: Sb, rep: RepInfo, reason: string, actor: { userId: string; name: string }): Promise<number> {
+  const now = new Date().toISOString();
+  const { data: rows } = await sb.from("app_accounts").select("id, app_key, status, is_test").eq("rep_code", rep.rep_code).in("status", ["done", "req"]).neq("app_key", "rc");
+  const toClose = (rows ?? []).filter((r) => r.status === "done");
+  const toCancel = (rows ?? []).filter((r) => r.status === "req");
+  if (toCancel.length) await sb.from("app_accounts").update({ status: "na", claimed_by: null, claimed_at: null, updated_at: now }).in("id", toCancel.map((r) => r.id as number));
+  if (toClose.length) await sb.from("app_accounts").update({ status: "close", closed_at: now, updated_at: now }).in("id", toClose.map((r) => r.id as number));
+  if (!toClose.length && !toCancel.length) return 0;
+  await addLog(sb, rep.rep_code, null, { userId: actor.userId }, actor.name, "offboard", `${reason}: ปิด User ${toClose.map((r) => appOf(r.app_key as string)?.t).filter(Boolean).join(", ") || "-"}${toCancel.length ? ` · ยกเลิกคำขอที่ยังไม่เปิด ${toCancel.length}` : ""}`);
+  const teams = [...new Set(toClose.map((r) => appOf(r.app_key as string)?.team).filter((t): t is TeamKey => !!t))];
+  const test = toClose.every((r) => r.is_test);
+  await Promise.all(teams.map((t) => notifyTeam(sb, t, `ขอปิด User: ${rep.nickname ?? rep.name}`, `${reason} · ${toClose.filter((r) => appOf(r.app_key as string)?.team === t).map((r) => appOf(r.app_key as string)!.t).join(" · ")}`, "/app/accounts/queue", test)));
+  return toClose.length;
+}
+
+/** พนักงานกลับมาทำงาน: งานปิด User ที่ยังไม่ได้ปิดจริง (close) กลับเป็นมี User (done) */
+export async function reactivateApps(sb: Sb, rep: RepInfo, actor: { userId: string; name: string }): Promise<number> {
+  const { data } = await sb.from("app_accounts").update({ status: "done", closed_at: null, updated_at: new Date().toISOString() }).eq("rep_code", rep.rep_code).eq("status", "close").select("id");
+  if (data?.length) await addLog(sb, rep.rep_code, null, { userId: actor.userId }, actor.name, "reactivate", "กลับมาทำงาน: ยกเลิกงานปิด User ที่ยังไม่ดำเนินการ");
+  return data?.length ?? 0;
+}
