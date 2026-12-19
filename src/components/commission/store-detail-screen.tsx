@@ -16,6 +16,7 @@ import { EvalRequiredCard } from "./eval-required-card";
 import { StoreLocationCard } from "./store-location-card";
 import { StoreAccessPanel } from "./store-access-panel";
 import { ViewAsStoreButton } from "./view-as-store-button";
+import { StoreLinksCard, StoreLinksQuick, useStoreLinks } from "./store-links/store-links-card";
 import { BottomNav } from "./bottom-nav";
 import { EmployeeEditModal } from "./employee-edit-modal";
 import { SupervisorPickerModal } from "./supervisor-picker-modal";
@@ -65,7 +66,11 @@ export function StoreDetailScreen({ code }: { code: string }) {
   const homeHref = useHomeHref();
   const caps = getStoreTeamCaps(session);
   // มาจากการค้นพนักงาน: ?emp=<รหัสพนักงาน> -> เลื่อนไปที่การ์ดคนนั้น + ไฮไลต์ (ถ้าพักงานอยู่ จะแสดงพักงานให้เอง)
-  const focusEmp = useSearchParams().get("emp");
+  const sp = useSearchParams();
+  const focusEmp = sp.get("emp");
+  // ช่องทางออนไลน์ของร้าน (ใช้ทั้งไอคอนบนหัวร้านและการ์ด) ; ?links=1 = มาจากแจ้งเตือน -> เปิดการ์ดเต็ม
+  const storeLinks = useStoreLinks(code);
+  const linksOpen = sp.get("links") === "1";
 
   const [store, setStore] = useState<StoreInfo | null>(null);
   const [stores, setStores] = useState<StoreInfo[]>([]);
@@ -272,6 +277,7 @@ export function StoreDetailScreen({ code }: { code: string }) {
                   </span>
                 )}
               </div>
+              <StoreLinksQuick data={storeLinks.data} />
             </div>
           </section>
 
@@ -283,6 +289,7 @@ export function StoreDetailScreen({ code }: { code: string }) {
 
           <ViewAsStoreButton code={store.code} />
           <StoreLocationCard code={store.code} admin={!!session?.isAdmin} />
+          <StoreLinksCard code={store.code} data={storeLinks.data} reload={storeLinks.reload} startOpen={linksOpen} />
 
           {/* ผู้บริหารร้าน -> ผู้จัดการร้าน (ต่อจากที่ตั้งร้าน) */}
           <StoreLeadSection title="ผู้บริหารร้าน" icon="workspace_premium" people={execs} emptyText="ยังไม่ระบุผู้บริหารร้าน" canEdit={caps.canEditEmployee} busy={busy} focusEmp={focusEmp} onEdit={setEditing} onToggle={onToggleEmployee} />

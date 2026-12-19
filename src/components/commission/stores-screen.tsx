@@ -22,6 +22,8 @@ import {
   setStoreActive,
   type StoreInfo,
 } from "@/lib/commission/employee-store";
+import { PlatformBadge } from "./store-links/platform-badge";
+import { platformOf } from "@/lib/commission/store-link-platforms";
 import { cn } from "@/lib/utils";
 import { modelBadgeClass } from "@/lib/commission/store-models";
 import { StoreCreateModal } from "./store-create-modal";
@@ -52,6 +54,9 @@ export function StoresScreen() {
   // Area/Coach: สถานะตรวจประเมินเดือนนี้รายร้าน (ป้ายบนการ์ดร้าน)
   const [evalMap, setEvalMap] = useState<{ map: Map<string, TrackStore>; inProgress: boolean } | null>(null);
   const isAreaUser = !!session?.isArea;
+  // ช่องทางออนไลน์ของร้าน (สรุปต่อร้าน) + ตัวกรอง "ยังไม่มี ..." / "มีคำขอรอตรวจ"
+  const [linkSum, setLinkSum] = useState<{ links: Record<string, string[]>; pending: Record<string, number> } | null>(null);
+  const [linkFilter, setLinkFilter] = useState("");
 
   useEffect(() => {
     if (!ready || !isAreaUser) return;
@@ -67,6 +72,12 @@ export function StoresScreen() {
     };
   }, [ready, isAreaUser]);
 
+  useEffect(() => {
+    if (!ready || !session || !caps.canViewAllStores) return;
+    let stop = false;
+    fetch("/api/store-links?mode=summary", { cache: "no-store" }).then((r) => r.json()).then((j) => { if (!stop && j.ok) setLinkSum({ links: j.links, pending: j.pending }); }).catch(() => {});
+    return () => { stop = true; };
+  }, [ready, session, caps.canViewAllStores]);
   useEffect(() => {
     if (!ready || !session || !caps.canViewAllStores) return;
     fetchStores()
@@ -134,9 +145,11 @@ export function StoresScreen() {
       if (status === "active" && !s.isActive) return false;
       if (status === "inactive" && s.isActive) return false;
       if (q && !s.name.toLowerCase().includes(q) && !s.code.includes(q)) return false;
+      if (linkFilter === "pending" && !linkSum?.pending[s.code]) return false;
+      if (linkFilter.startsWith("missing:") && (linkSum?.links[s.code] ?? []).includes(linkFilter.slice(8))) return false;
       return true;
     });
-  }, [stores, model, region, status, query]);
+  }, [stores, model, region, status, query, linkFilter, linkSum]);
 
   if (!ready || !session) return null;
 
@@ -297,6 +310,7 @@ export function StoresScreen() {
             total={model === ALL ? activeStores.length : regions.reduce((a, r) => a + r.count, 0)}
             onChange={setRegion}
           />
+          {linkSum && <StoreLinkFilter value={linkFilter} onChange={setLinkFilter} pending={Object.keys(linkSum.pending).length} />}
           <div className="mt-2 flex items-center justify-between px-0.5">
             <span className="text-[10.5px] text-slate-400">พบ {filtered.length} ร้าน</span>
             {(hiddenInactive > 0 || status !== "active") && (
@@ -393,6 +407,13 @@ export function StoresScreen() {
                         {s.saleFloorCount > 0 && <PosChip label="Sale floor" n={s.saleFloorCount} />}
                         {s.execCount > 0 && <PosChip label="ผู้บริหาร" n={s.execCount} />}
                         {s.otherCount > 0 && <PosChip label="อื่นๆ" n={s.otherCount} />}
+                      </div>
+                    )}
+                    {/* ช่องทางออนไลน์ (ไม่มี = ไม่แสดงอะไร) */}
+                    {((linkSum?.links[s.code]?.length ?? 0) > 0 || !!linkSum?.pending[s.code]) && (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                        {(linkSum?.links[s.code] ?? []).map((k) => <PlatformBadge key={k} k={k} size={20} />)}
+                        {!!linkSum?.pending[s.code] && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">คำขอลิงก์รอตรวจ {linkSum.pending[s.code]}</span>}
                       </div>
                     )}
                     </div>
@@ -509,6 +530,27 @@ function PosStat({
   );
 }
 
+/** ตัวกรองช่องทางออนไลน์ : ยังไม่มี (แพลตฟอร์มหลัก) / มีคำขอรอตรวจ */
+const LINK_FILTER_KEYS = ["facebook", "line_oa", "tiktok", "youtube", "website", "google_biz", "instagram", "shopee"];
+function StoreLinkFilter({ value, onChange, pending }: { value: string; onChange: (v: string) => void; pending: number }) {
+  return (
+    <div className="mt-2">
+      <p className="mb-1 text-[10.5px] font-semibold text-slate-400">ช่องทางออนไลน์</p>
+      <div className="flex flex-wrap gap-1.5">
+        <button onClick={() => onChange("")} className={cn("rounded-full px-2.5 py-1 text-[11px] font-bold border", !value ? "bg-slate-900 text-white border-slate-900" : "bg-white text-slate-600 border-slate-200")}>ทั้งหมด</button>
+        {pending > 0 && <button onClick={() => onChange(value === "pending" ? "" : "pending")} className={cn("rounded-full px-2.5 py-1 text-[11px] font-bold border", value === "pending" ? "bg-amber-500 text-white border-amber-500" : "bg-amber-50 text-amber-800 border-amber-200")}>มีคำขอรอตรวจ {pending}</button>}
+        {LINK_FILTER_KEYS.map((k) => {
+          const v = `missing:${k}`;
+          return (
+            <button key={k} onClick={() => onChange(value === v ? "" : v)} className={cn("flex items-center gap-1 rounded-full border py-0.5 pl-0.5 pr-2 text-[11px] font-bold", value === v ? "bg-rose-50 text-rose-700 border-rose-300" : "bg-white text-slate-600 border-slate-200")}>
+              <PlatformBadge k={k} size={18} />ยังไม่มี {platformOf(k).t.replace(" Page", "").replace(" / Business", "")}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 function PosChip({ label, n }: { label: string; n: number }) {
   return (
     <span className="text-[9.5px] font-semibold px-1.5 py-0.5 rounded-md bg-[#faf1f1] text-[#a11119] border border-red-100 tnum">
