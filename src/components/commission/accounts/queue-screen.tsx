@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { Icon } from "@/components/commission/icon";
 import { SalesHeader, SectionTitle, glass } from "@/components/commission/sales-home/shared";
+import { BaManuals } from "@/components/commission/accounts/ba-manuals";
 import { cn } from "@/lib/utils";
 
 type TeamKey = "admin" | "yo" | "sss";
@@ -188,6 +189,7 @@ export function QueueScreen() {
       </div>
 
       {team === "overview" && overview()}
+      {team === "overview" && (<><SectionTitle icon="menu_book" title="คู่มือ BA Portal" note="SE เปิดจากขั้นลงทะเบียน Incentive" /><BaManuals admin /></>)}
 
       {team === "sss" && sss && (
         <>

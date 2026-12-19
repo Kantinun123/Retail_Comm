@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { Icon } from "@/components/commission/icon";
 import { BottomNav } from "@/components/commission/bottom-nav";
 import { SalesHeader, SectionTitle, glass } from "@/components/commission/sales-home/shared";
+import { BaManuals } from "@/components/commission/accounts/ba-manuals";
 import { cn } from "@/lib/utils";
 
 type Status = "none" | "req" | "done" | "na" | "close" | "closed";
@@ -153,6 +154,7 @@ export function AccountsScreen() {
                 {editable && (
                   <ol className="mt-2 space-y-1 text-[12px] text-slate-600">
                     <li>1. เข้า <a href="https://partner-portal.q-chang.com/login" target="_blank" rel="noopener noreferrer" className="font-bold text-indigo-600 underline">BA Portal</a> แล้วบันทึกข้อมูล 4 หัวข้อด้านล่าง พร้อมแนบ <b>สำเนาบัตรประชาชน</b> และ <b>สำเนาสมุดบัญชี</b> ในพอร์ทัล (ดู <a href={BA_MANUAL} target="_blank" rel="noopener noreferrer" className="font-bold text-indigo-600 underline">คู่มือ BA Portal</a>)</li>
+                    <li><BaManuals /></li>
                     <li>2. กลับมาติ๊ก “ทำแล้ว” ที่หัวข้อที่บันทึกเสร็จ แล้วกด “ส่งให้ SSS ตรวจ”</li>
                     <li className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-800">ทีม SSS ตรวจข้อมูลจริงในพอร์ทัล ไม่ต้องแนบรูปในแอปนี้ · ห้ามส่งรูปบัตรประชาชนหรือสมุดบัญชีในแอปนี้</li>
                   </ol>
