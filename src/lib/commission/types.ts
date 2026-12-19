@@ -1,11 +1,14 @@
 /* Shared domain types for the commission portal */
 
-export type Role = "dealer" | "sales" | "admin" | "area" | "designer" | "marketing" | "finance" | "accounting" | "refund_approver" | "sales_central";
+export type Role = "dealer" | "sales" | "admin" | "area" | "designer" | "marketing" | "finance" | "accounting" | "refund_approver" | "sales_central" | "app_owner";
 /** บทบาททีมขอคืนเงิน (ไม่ผูกร้าน, ใช้ได้เฉพาะหน้า /app/refund)
  *  sales_central = พนักงานขายส่วนกลาง บัญชีใช้ร่วมกันหลายคน กรอกข้อมูลผู้ขอเองทุกคำขอ */
 export const REFUND_TEAM_ROLES = ["finance", "accounting", "refund_approver", "sales_central"] as const;
 export type RefundTeamRole = (typeof REFUND_TEAM_ROLES)[number];
 export const isRefundTeamRole = (r: string | null | undefined): r is RefundTeamRole => !!r && (REFUND_TEAM_ROLES as readonly string[]).includes(r);
+
+/** ผู้ดูแลแอป (ทีมโย / SSS ฯลฯ) — ใช้ได้เฉพาะหน้าคิวบัญชีแอป /app/accounts/queue */
+export const isAppOwnerRole = (r: string | null | undefined): r is "app_owner" => r === "app_owner";
 
 export type GroupKey = "solution" | "product";
 

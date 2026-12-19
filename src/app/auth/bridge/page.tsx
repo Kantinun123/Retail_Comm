@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AREA_HOME, doLogin } from "@/lib/commission/session";
 import { isAreaRole, setMustChangePassword } from "@/lib/commission/auth-login";
-import { isRefundTeamRole } from "@/lib/commission/types";
+import { isAppOwnerRole, isRefundTeamRole } from "@/lib/commission/types";
 
 interface Me {
   role: string;
@@ -51,7 +51,7 @@ export default function AuthBridgePage() {
           doLogin({ role: "dealer", dealerCode: json.me.dealerCode });
           setMustChangePassword(!!json.me.mustChangePassword);
           router.replace(json.me.mustChangePassword ? "/app/change-password" : "/app/home");
-        } else if (role === "designer" || role === "marketing" || isRefundTeamRole(role)) {
+        } else if (role === "designer" || role === "marketing" || isAppOwnerRole(role) || isRefundTeamRole(role)) {
           doLogin({ role });
           setMustChangePassword(!!json.me.mustChangePassword);
           router.replace(json.me.mustChangePassword ? "/app/change-password" : role === "marketing" ? "/app/boq/overview" : role === "designer" ? "/app/boq" : "/app/refund");
