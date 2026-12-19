@@ -104,6 +104,7 @@ export function DesktopSidebar() {
       work.push({ href: "/app/roadmap", icon: "view_timeline", label: "Project Timeline", match: under("/app/roadmap") });
       work.push({ href: "/app/rep-matching", icon: "link", label: "จับคู่ชื่อพนักงานขาย", match: under("/app/rep-matching") });
       work.push({ href: "/app/accounts/queue", icon: "key", label: "บัญชีแอปพนักงาน", match: under("/app/accounts") });
+      work.push({ href: "/app/rep-accounts", icon: "badge", label: "สร้างบัญชีให้พนักงาน", match: under("/app/rep-accounts") });
       work.push({ href: "/app/eval-tracking", icon: "fact_check", label: "ติดตามการตรวจร้าน", match: under("/app/eval-tracking") });
       work.push({ href: "/app/store-audit", icon: "rule", label: "ตรวจมาตรฐานร้าน", match: under("/app/store-audit") });
       work.push({ href: "/app/line-groups", icon: "forum", label: "ติดตามกลุ่ม Line", match: under("/app/line-groups") });
