@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import Link from "next/link";
 import { Icon } from "@/components/commission/icon";
 import { cn } from "@/lib/utils";
-import { STAGES, baht, fetchHse, hseAction, mb, nearNext, previewFinal, stepLabel, thDate, type HseData, type LogRow, type Override, type PayStatus, type Rules, type Stage, type StoreRow } from "./hse-client";
+import { STAGES, baht, daysLeft, fetchHse, hseAction, mb, nearNext, previewFinal, stepLabel, thDate, thDay, type HseData, type LogRow, type Override, type PayStatus, type Rules, type Stage, type StoreRow } from "./hse-client";
 import { HseDetailModal, type DetTab } from "./hse-detail-modal";
 
 const card = "rounded-2xl border border-slate-200/70 bg-white shadow-[0_1px_2px_rgba(15,23,42,.04),0_8px_24px_-14px_rgba(15,23,42,.18)]";
@@ -52,15 +52,21 @@ export function HseScreen() {
 
   return (
     <Shell wide={access !== "dealer"}>
-      {access === "dealer" ? <DealerView s={stores[0]} rules={round.rules} round={round.name} publishedAt={round.published_at} /> : (
+      {access === "dealer" ? <DealerView s={stores[0]} rules={round.rules} round={round} prelim={!!data.prelim} showMoney={data.showMoney !== false} /> : (
         <>
           <StageBar round={round} admin={access === "admin"} busy={busy} onStage={(k, label) => {
             const msg = k === "published" ? "เผยแพร่ให้ร้านค้าเห็นผลและยอดเงินตอนนี้?" : k === "locked" && round.stage === "review" ? "ล็อกผล? หลังล็อกจะคำนวณใหม่และปรับไม่ได้จนกว่าจะย้อนกลับ" : `เปลี่ยนเป็นขั้น "${label}"?`;
             if (window.confirm(msg)) void run("stage", { action: "stage", stage: k }, `เปลี่ยนเป็นขั้น "${label}" แล้ว`);
           }} onRecompute={() => { if (window.confirm("คำนวณใหม่จากข้อมูลล่าสุด? (การปรับของทีมยังอยู่)")) void run("recompute", { action: "recompute" }, "คำนวณใหม่แล้ว"); }} />
+          {access === "admin" && round.stage !== "published" && (
+            <DealerViewSwitch round={round} busy={busy} onSet={(p) => {
+              const msg = p.progress === true ? `ให้ร้านค้าเห็นความคืบหน้าของร้านตัวเอง (ค่าระบบ ไม่รวมการปรับ) ตั้งแต่ตอนนี้?` : p.progress === false ? "ปิด ร้านค้าจะไม่เห็นจนกว่าจะเผยแพร่?" : p.money ? "แสดงประมาณการเงินให้ร้านค้าเห็นด้วย?" : "ซ่อนตัวเลขเงิน (ร้านเห็นแค่ความคืบหน้า)?";
+              if (window.confirm(msg)) void run("dealer_view", { action: "dealer_view", ...p }, "บันทึกแล้ว");
+            }} />
+          )}
           {access === "viewer" && (
             <p className="mb-3 flex items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">
-              <Icon name="fact_check" style={{ fontSize: 18 }} />{round.stage === "published" ? "เผยแพร่ให้ร้านค้าแล้ว" : "ช่วงตรวจข้อมูล: ร้านค้ายังไม่เห็น"} · ผลร้านที่คุณดูแล (อ่านอย่างเดียว) · พบตัวเลขผิดให้แจ้ง Admin
+              <Icon name="fact_check" style={{ fontSize: 18 }} />{round.stage === "published" ? "เผยแพร่ให้ร้านค้าแล้ว" : round.dealer_progress ? `ร้านค้าเห็นความคืบหน้าของร้านตัวเอง${round.dealer_money ? " + ประมาณการเงิน" : ""} (ค่าระบบ ยังไม่ใช่ผลจริง)` : "ช่วงตรวจข้อมูล: ร้านค้ายังไม่เห็น"} · ผลร้านที่คุณดูแล (อ่านอย่างเดียว) · พบตัวเลขผิดให้แจ้ง Admin
             </p>
           )}
           {stores.length === 0 ? <Empty icon="hourglass_empty" t="ยังไม่มีผลคำนวณ" s={access === "admin" ? "กด \"คำนวณใหม่\" ด้านบน" : "รอ Admin คำนวณ"} /> : (
@@ -123,6 +129,28 @@ function StageBar({ round, admin, busy, onStage, onRecompute }: { round: HseData
           </li>
         ))}
       </ol>
+    </section>
+  );
+}
+
+/* ---------- สวิตช์ให้ร้านค้าเห็นระหว่างรอบ (Admin) ---------- */
+function DealerViewSwitch({ round, busy, onSet }: { round: HseData["round"] & object; busy: string | null; onSet: (p: { progress?: boolean; money?: boolean }) => void }) {
+  const on = !!round.dealer_progress, money = !!round.dealer_money;
+  const live = on && (round.stage === "review" || round.stage === "locked");
+  const sw = (v: boolean, click: () => void, disabled?: boolean) => (
+    <button onClick={click} disabled={!!busy || disabled} aria-pressed={v} className={cn("relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-40", v ? "bg-emerald-500" : "bg-slate-300")}>
+      <span className={cn("absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all", v ? "left-[22px]" : "left-0.5")} />
+    </button>
+  );
+  return (
+    <section className={cn(card, "mb-4 p-3.5")}>
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2.5">
+        <div className="flex items-center gap-2.5">{sw(on, () => onSet({ progress: !on }))}<div><p className="text-[13px] font-bold text-slate-800">ให้ร้านค้าเห็นความคืบหน้าระหว่างรอบ</p><p className="text-[11px] text-slate-500">ร้านเห็นเฉพาะร้านตัวเอง · ค่าระบบ ไม่รวมการปรับของทีม · ไม่เห็นที่มา/ชื่อลูกค้า</p></div></div>
+        <div className="flex items-center gap-2.5">{sw(money, () => onSet({ money: !money }), !on)}<div><p className="text-[13px] font-bold text-slate-800">แสดงประมาณการเงิน</p><p className="text-[11px] text-slate-500">ปิด = ร้านเห็นแค่ความคืบหน้า KPI</p></div></div>
+        <span className={cn("ml-auto rounded-full px-2.5 py-1 text-[11px] font-bold", live ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500")}>
+          {live ? `ร้านค้ากำลังเห็น${money ? " (มีเงิน)" : ""}` : on ? "เปิดไว้ · ร้านเห็นเมื่อเข้าขั้นตรวจสอบ" : "ร้านค้ายังไม่เห็น"}
+        </span>
+      </div>
     </section>
   );
 }
@@ -397,38 +425,71 @@ function Ov({ label, children }: { label: string; children: ReactNode }) {
   return <label className="mt-2 block"><span className="mb-0.5 block text-[11px] text-slate-500">{label}</span>{children}</label>;
 }
 
-/* ---------- ร้านค้า (หลังเผยแพร่) ---------- */
-function DealerView({ s, rules: R, round, publishedAt }: { s: Row | undefined; rules: Rules; round: string; publishedAt: string | null }) {
+/* ---------- ร้านค้า (หลังเผยแพร่ / ระหว่างรอบเมื่อ Admin เปิด) ---------- */
+function DealerView({ s, rules: R, round, prelim, showMoney }: { s: Row | undefined; rules: Rules; round: HseData["round"] & object; prelim: boolean; showMoney: boolean }) {
   if (!s) return <Empty icon="visibility_off" t="ไม่พบข้อมูลของร้าน" s="ติดต่อผู้ดูแลระบบ" />;
   const m = s.metrics, f = s.final;
+  const left = daysLeft(round.period_to);
+  const passed = [f.k1 > 0, f.k2, f.k3 > 0].filter(Boolean).length;
+  const needResp = m.served > 0 ? Math.max(0, Math.ceil(m.served * R.quality.resp) - m.csat) : 0;
+  const respPct = m.served > 0 ? (m.csat / m.served) * 100 : null;
+  const asOf = round.computed_at ? thDay(round.computed_at) : "–";
+  const nextIntake = m.intake < R.intake.s1 ? `อีก ${R.intake.s1 - m.intake} แบบ ถึง Step 1` : m.intake < R.intake.s2 ? `อีก ${R.intake.s2 - m.intake} แบบ ถึง Step 2${showMoney ? ` (เพิ่มอีก ${baht(R.intake.r2 - R.intake.r1)})` : ""}` : null;
+  const nextSales = m.sales < R.sales.s1 ? `อีก ${mb(R.sales.s1 - m.sales)} ถึง Step 1${showMoney ? ` (ได้ ${R.sales.p1 * 100}% ตั้งแต่บาทแรก ≈ ${baht(R.sales.s1 * R.sales.p1)})` : ""}` : m.sales < R.sales.s2 ? `อีก ${mb(R.sales.s2 - m.sales)} ถึง Step 2${showMoney ? ` (อัตรา ${R.sales.p2 * 100}% ทั้งยอด)` : ""}` : null;
+  const lockedWait = prelim && round.stage === "locked";
   return (
     <section className={cn(card, "overflow-hidden")}>
       <div className="bg-gradient-to-br from-[#8f1114] to-[#d32029] p-4 text-white">
-        <div className="text-[11.5px] text-white/80">{round}</div>
-        <div className="mt-1 text-[13px]">ผลประโยชน์ที่ร้านได้รับ</div>
-        <div className="text-[28px] font-bold">{baht(f.total)}</div>
-        <div className="text-[11.5px] text-white/80">{f.status === "hold" ? "ระงับไว้ก่อน · ติดต่อผู้ดูแล" : "จ่ายด้วยใบแจ้งเงินเหลือ"} · ประกาศ {thDate(publishedAt)}</div>
+        <div className="flex items-start justify-between gap-2">
+          <div className="text-[11.5px] text-white/80">{round.name}</div>
+          {prelim && <span className="shrink-0 rounded-full bg-white/20 px-2 py-0.5 text-[10.5px] font-bold">{lockedWait ? "รอประกาศผล" : "ระหว่างรอบ · ยังไม่ใช่ผลจริง"}</span>}
+        </div>
+        {prelim ? (
+          showMoney ? (<><div className="mt-1 text-[13px]">ประมาณการผลประโยชน์ ณ {asOf}</div><div className="text-[28px] font-bold">{baht(f.total)}</div></>)
+            : (<><div className="mt-1 text-[13px]">ความคืบหน้า ณ {asOf}</div><div className="text-[24px] font-bold">ผ่าน {passed} จาก 3 KPI</div></>)
+        ) : (<><div className="mt-1 text-[13px]">ผลประโยชน์ที่ร้านได้รับ</div><div className="text-[28px] font-bold">{baht(f.total)}</div></>)}
+        <div className="text-[11.5px] text-white/80">
+          {prelim ? (lockedWait ? "ปิดรอบแล้ว · ทีมกำลังตรวจสอบก่อนประกาศยอดจริง" : `เหลือ ${left} วันก่อนปิดรอบ · ตัวเลขเปลี่ยนได้ทุกวันตามข้อมูลที่เข้ามา · ผลจริงประกาศหลังทีมตรวจสอบ`)
+            : `${f.status === "hold" ? "ระงับไว้ก่อน · ติดต่อผู้ดูแล" : "จ่ายด้วยใบแจ้งเงินเหลือ"} · ประกาศ ${thDate(round.published_at)}`}
+        </div>
       </div>
-      <div className="space-y-3 p-4">
-        <Progress t="แบบรับเข้าหลังคา" v={m.intake} unit="แบบ" s1={R.intake.s1} s2={R.intake.s2} k={f.k1} money={f.r1} />
+      <div className="space-y-4 p-4">
         <div>
-          <div className="flex items-baseline justify-between text-[12.5px]"><b className="text-slate-800">มาตรฐานร้าน + ความพึงพอใจ</b><span className="font-bold">{baht(f.r2)}</span></div>
+          <Progress t="1. แบบรับเข้าหลังคา" v={m.intake} unit="แบบ" s1={R.intake.s1} s2={R.intake.s2} k={f.k1} money={f.r1} showMoney={showMoney} />
+          {prelim && nextIntake && <p className="mt-1 text-[11.5px] font-semibold text-emerald-700">{nextIntake}</p>}
+        </div>
+        <div>
+          <div className="flex items-baseline justify-between text-[12.5px]"><b className="text-slate-800">2. มาตรฐานร้าน + ความพึงพอใจ</b>{showMoney && <span className="font-bold">{baht(f.r2)}</span>}</div>
           <ul className="mt-1 space-y-0.5 text-[12px]">
             <Check ok={(m.std ?? 0) >= R.quality.std * 100} t={`Store Standard เฉลี่ย ${m.std ?? "–"}% (ต้อง ${R.quality.std * 100}%)`} />
             <Check ok={(m.top2 ?? 0) >= R.quality.top2 * 100} t={`ลูกค้าให้ 9–10 คะแนน ${m.top2 ?? "–"}% (ต้อง ${R.quality.top2 * 100}%)`} />
             <Check ok={(m.resp ?? 0) >= R.quality.resp * 100} t={`ลูกค้าตอบแบบประเมิน ${m.resp ?? "–"}% (ต้อง ${R.quality.resp * 100}%)`} />
           </ul>
+          <div className="mt-2 rounded-xl bg-slate-50 p-2.5 text-[11.5px] text-slate-600">
+            ผู้ตอบแบบประเมิน <b>{m.csat.toLocaleString("th-TH")}</b> ÷ ลูกค้าที่เปิด Opp <b>{m.served.toLocaleString("th-TH")}</b> ราย (ตัดลูกค้าซ้ำในรอบ) = <b>{respPct === null ? "–" : `${respPct.toFixed(1)}%`}</b>
+            <div className="relative mt-1.5 h-2 rounded-full bg-slate-200">
+              <div className={cn("h-full rounded-full", (respPct ?? 0) >= R.quality.resp * 100 ? "bg-emerald-500" : "bg-rose-400")} style={{ width: `${Math.min(100, respPct ?? 0)}%` }} />
+              <span className="absolute top-0 h-full w-0.5 bg-slate-500/60" style={{ left: `${R.quality.resp * 100}%` }} />
+            </div>
+            {prelim && needResp > 0 && <p className="mt-1.5 font-semibold text-amber-800">ต้องการผู้ตอบเพิ่มอีก {needResp} คน (รวม {Math.ceil(m.served * R.quality.resp)} คน) ก่อนปิดรอบ</p>}
+            {prelim && needResp > 0 && <p className="mt-0.5 text-[10.5px] text-slate-400">ชวนลูกค้าที่มาถอดแบบประมาณการ / ซื้อสินค้า สแกน QR แบบประเมินที่หน้าร้าน</p>}
+          </div>
         </div>
-        <Progress t="ยอดขายสินค้า + บริการ" v={m.sales} unit="฿" s1={R.sales.s1} s2={R.sales.s2} k={f.k3} money={f.r3} />
+        <div>
+          <Progress t="3. ยอดขายสินค้า + บริการ" v={m.sales} unit="฿" s1={R.sales.s1} s2={R.sales.s2} k={f.k3} money={f.r3} showMoney={showMoney} />
+          <p className="mt-0.5 text-[11px] text-slate-500">สินค้า HPB {mb(m.product)} + งานบริการ {mb(m.service)}</p>
+          {prelim && nextSales && <p className="mt-1 text-[11.5px] font-semibold text-emerald-700">{nextSales}</p>}
+        </div>
+        {prelim && <p className="text-[10.5px] text-slate-400">ตัวเลขระหว่างรอบคำนวณจากข้อมูลในระบบ ณ {asOf} · ผลจริงอาจต่างจากนี้หลังทีมตรวจสอบ</p>}
       </div>
     </section>
   );
 }
-function Progress({ t, v, unit, s1, s2, k, money: amt }: { t: string; v: number; unit: string; s1: number; s2: number; k: number; money: number }) {
+function Progress({ t, v, unit, s1, s2, k, money: amt, showMoney = true }: { t: string; v: number; unit: string; s1: number; s2: number; k: number; money: number; showMoney?: boolean }) {
   const fmt = (n: number) => (unit === "฿" ? mb(n) : `${n.toLocaleString("th-TH")} ${unit}`);
   return (
     <div>
-      <div className="flex items-baseline justify-between text-[12.5px]"><b className="text-slate-800">{t}</b><span className="font-bold">{baht(amt)}</span></div>
+      <div className="flex items-baseline justify-between text-[12.5px]"><b className="text-slate-800">{t}</b>{showMoney && <span className="font-bold">{baht(amt)}</span>}</div>
       <div className="relative mt-1.5 h-2.5 rounded-full bg-slate-100">
         <div className={cn("h-full rounded-full", k === 2 ? "bg-emerald-500" : k === 1 ? "bg-sky-500" : "bg-rose-400")} style={{ width: `${Math.min(100, (v / s2) * 100)}%` }} />
         <span className="absolute top-0 h-full w-0.5 bg-slate-500/60" style={{ left: `${(s1 / s2) * 100}%` }} />

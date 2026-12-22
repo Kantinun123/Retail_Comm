@@ -605,6 +605,8 @@ export function HomeHubScreen() {
             {storeCards.map((c) => (
               <HubCard key={c.key} c={c} />
             ))}
+            {/* HSE Rewarding ของร้าน (ระหว่างรอบเมื่อ Admin เปิด / หลังเผยแพร่) — ไม่มีข้อมูลให้ดู = ไม่แสดง */}
+            {session.role === "dealer" && <div className="col-span-2 empty:hidden"><HseHomeCard /></div>}
           </div>
         </section>
 
@@ -754,7 +756,6 @@ export function HomeHubScreen() {
           <BoqSummaryCard dealer={dealerCode} title="BOQ DECAAR ของร้าน" sub="งานที่พนักงานในร้านขอ (ดูอย่างเดียว) · แตะเพื่อดูรายละเอียด" rowsBy="reps" />
         )}
 
-        {session.role === "dealer" && <HseHomeCard />}
         {!v2 && !adminAllStores && dealerCode && <StoreAuditHomeCard dealer={dealerCode} />}
         {!v2 && !adminAllStores && dealerCode && <LeadHomeCard dealer={dealerCode} />}
         {!v2 && session.role === "dealer" && <TimelineHomeCard />}

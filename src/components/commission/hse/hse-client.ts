@@ -19,8 +19,16 @@ export interface Override { k1: number | null; k2: boolean | null; k3: number | 
 export interface Final { k1: number; k2: boolean; k3: number; r1: number; r2: number; r3: number; sysTotal: number; total: number; status: PayStatus; adjusted: boolean }
 export interface StoreRow { code: string; name: string; region: string | null; metrics: Metrics; override?: Override | null; final: Final }
 export interface LogRow { id: number; dealer_code: string | null; action: string; change: string | null; reason: string | null; by_email: string | null; at: string }
-export interface Round { id: number; code: string; name: string; period_from: string; period_to: string; stage: Stage; rules: Rules; computed_at: string | null; data_through: string | null; locked_at: string | null; locked_by: string | null; published_at: string | null; published_by: string | null; notify_on_publish: boolean }
-export interface HseData { ok: true; visible: boolean; access?: "admin" | "viewer" | "dealer"; round?: Round; canEdit?: boolean; stores?: StoreRow[]; log?: LogRow[] }
+export interface Round { id: number; code: string; name: string; period_from: string; period_to: string; stage: Stage; rules: Rules; computed_at: string | null; data_through: string | null; locked_at: string | null; locked_by: string | null; published_at: string | null; published_by: string | null; notify_on_publish: boolean; dealer_progress?: boolean; dealer_money?: boolean }
+/** prelim = ร้านค้ากำลังดูระหว่างรอบ (ค่าระบบ ยังไม่ใช่ผลจริง) ; showMoney = แสดงตัวเลขเงินได้ */
+export interface HseData { ok: true; visible: boolean; access?: "admin" | "viewer" | "dealer"; prelim?: boolean; showMoney?: boolean; round?: Round; canEdit?: boolean; stores?: StoreRow[]; log?: LogRow[] }
+/** วันที่เหลือจนสิ้นเดือน period_to (YYYY-MM) นับวันนี้ด้วย ; เลยแล้ว = 0 */
+export function daysLeft(periodTo: string): number {
+  const [y, m] = periodTo.split("-").map(Number);
+  const end = new Date(y, m, 0, 23, 59, 59);
+  return Math.max(0, Math.ceil((end.getTime() - Date.now()) / 86400000));
+}
+export const thDay = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "2-digit" }) : "–");
 
 export const STAGES: { k: Stage; label: string; desc: string }[] = [
   { k: "draft", label: "ร่าง", desc: "Admin คำนวณจากข้อมูลล่าสุด · Area / Coach ยังไม่เห็น" },

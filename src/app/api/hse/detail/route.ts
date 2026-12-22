@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
   q = code ? q.eq("code", code) : q.order("period_from", { ascending: false }).limit(1);
   const { data: round } = await q.maybeSingle();
   if (!round) return NextResponse.json({ ok: false, error: "ไม่พบรอบ" }, { status: 404 });
-  const access = hseAccess(ctx.role, round.stage as HseRound["stage"]);
+  const access = hseAccess(ctx.role, round.stage as HseRound["stage"]); // ร้านค้าไม่เห็นที่มา (มีชื่อลูกค้า) ไม่ว่าจะเปิดความคืบหน้าหรือไม่
   if (access !== "admin" && access !== "viewer") return NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 });
   if (access === "viewer" && ctx.allowedDealerCodes !== "all" && !ctx.allowedDealerCodes.includes(dealer)) return NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 });
   const { data, error } = await sb.from("hse_results").select("detail").eq("round_id", round.id).eq("dealer_code", dealer).maybeSingle();

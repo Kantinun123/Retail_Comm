@@ -23,6 +23,8 @@ export interface HseRound {
   stage: "draft" | "review" | "locked" | "published"; rules: HseRules;
   computed_at: string | null; data_through: string | null; locked_at: string | null; locked_by: string | null;
   published_at: string | null; published_by: string | null; notify_on_publish: boolean;
+  /** ร้านค้าเห็นความคืบหน้าระหว่างรอบ (ตรวจสอบ / ล็อกผล) ; dealer_money = แสดงประมาณการเงินด้วย */
+  dealer_progress?: boolean; dealer_money?: boolean;
 }
 export interface HseMetrics {
   intake: number; intakeAll: number; intakeMonths: Record<string, number>; k1: number; r1: number;
@@ -187,10 +189,11 @@ export function finalOf(m: HseMetrics, R: HseRules, o: HseOverride | null | unde
   return { k1, k2, k3, r1, r2, r3, sysTotal: m.total, total: status === "pay" ? r1 + r2 + r3 : 0, status, adjusted };
 }
 
-/** ใครเห็นอะไร: admin = ทุกร้าน+ปรับได้ ; area/coach/re/area_head = ร้านที่ดูแล อ่านอย่างเดียว (ยกเว้นขั้นร่าง) ; dealer = ร้านตัวเอง หลังเผยแพร่เท่านั้น */
-export function hseAccess(role: string, stage: HseRound["stage"]): "admin" | "viewer" | "dealer" | null {
+/** ใครเห็นอะไร: admin = ทุกร้าน+ปรับได้ ; area/coach/re/area_head = ร้านที่ดูแล อ่านอย่างเดียว (ยกเว้นขั้นร่าง) ;
+ *  dealer = ร้านตัวเอง หลังเผยแพร่ หรือระหว่างรอบ (ตรวจสอบ / ล็อกผล) เมื่อ Admin เปิด dealer_progress */
+export function hseAccess(role: string, stage: HseRound["stage"], dealerProgress = false): "admin" | "viewer" | "dealer" | null {
   if (role === "admin") return "admin";
   if (["area", "coach", "re", "area_head"].includes(role)) return stage === "draft" ? null : "viewer";
-  if (role === "dealer") return stage === "published" ? "dealer" : null;
+  if (role === "dealer") return stage === "published" || (dealerProgress && (stage === "review" || stage === "locked")) ? "dealer" : null;
   return null;
 }

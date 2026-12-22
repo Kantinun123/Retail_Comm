@@ -89,3 +89,7 @@ values ('H2-2026', 'Housing Expert Rewarding H.2 Y2026', '2026-07', '2026-12', '
   "merge": { "5100761": "5100676" }
 }'::jsonb)
 on conflict (code) do nothing;
+
+-- (ธ.ค. 69) ให้ร้านค้าเห็นความคืบหน้าระหว่างรอบ (migration hse_dealer_preview)
+alter table public.hse_rounds add column if not exists dealer_progress boolean not null default false;
+alter table public.hse_rounds add column if not exists dealer_money boolean not null default false;

@@ -8,7 +8,8 @@ import { pushToUser } from "@/lib/server/push";
  * HSE Rewarding
  * - GET  ?round=CODE  : admin = ทุกร้าน + การปรับ + ประวัติ ; Area / Coach / หัวหน้า Area = ร้านที่ดูแล (ไม่รวมขั้นร่าง)
  *                       ร้านค้า = ร้านตัวเองหลังเผยแพร่เท่านั้น (ก่อนนั้นตอบ visible:false ไม่มีข้อมูล)
- * - POST (admin)      : recompute / stage / override / notify
+ *                       (Admin เปิด dealer_progress = ร้านค้าเห็นค่าระบบของร้านตัวเองระหว่างขั้นตรวจสอบ / ล็อกผล ; dealer_money = พร้อมประมาณการเงิน)
+ * - POST (admin)      : recompute / stage / override / notify / dealer_view
  */
 const STAGE_NEXT: Record<HseRound["stage"], HseRound["stage"][]> = { draft: ["review"], review: ["draft", "locked"], locked: ["review", "published"], published: ["locked"] };
 const STAGE_LABEL: Record<HseRound["stage"], string> = { draft: "ร่าง", review: "ตรวจสอบ", locked: "ล็อกผล", published: "เผยแพร่" };
@@ -27,8 +28,11 @@ export async function GET(req: NextRequest) {
   if (!ctx) return NextResponse.json({ ok: false, error: "unauthenticated" }, { status: 401 });
   const round = await loadRound(req.nextUrl.searchParams.get("round"));
   if (!round) return NextResponse.json({ ok: true, visible: false });
-  const access = hseAccess(ctx.role, round.stage);
+  const access = hseAccess(ctx.role, round.stage, !!round.dealer_progress);
   if (!access) return NextResponse.json({ ok: true, visible: false });
+  // ร้านค้าระหว่างรอบ (ก่อนเผยแพร่) = ค่าระบบล้วน ไม่รวมการปรับของทีม ; ซ่อนเงินถ้า Admin ไม่เปิด dealer_money
+  const prelim = access === "dealer" && round.stage !== "published";
+  const showMoney = !prelim || !!round.dealer_money;
   const sb = createServiceClient();
   const [{ data: res, error }, { data: ovs }] = await Promise.all([
     sb.from("hse_results").select("dealer_code, dealer_name, region, metrics, computed_at").eq("round_id", round.id).order("dealer_code"),
@@ -43,6 +47,12 @@ export async function GET(req: NextRequest) {
       const o = ov.get(r.dealer_code as string) ?? null;
       const f = finalOf(m, round.rules, o);
       // ร้านค้าเห็นเฉพาะผลสุดท้าย ไม่เห็นค่าระบบ/การปรับ
+      if (prelim) {
+        const p = finalOf(m, round.rules, null);
+        const mm = showMoney ? m : { ...m, r1: 0, r2: 0, r3: 0, total: 0 };
+        const pf = showMoney ? { ...p, status: "pay" as const, total: p.r1 + p.r2 + p.r3, sysTotal: p.r1 + p.r2 + p.r3 } : { ...p, r1: 0, r2: 0, r3: 0, total: 0, sysTotal: 0, status: "pay" as const };
+        return { code: r.dealer_code, name: r.dealer_name, region: r.region, metrics: mm, final: { ...pf, adjusted: false } };
+      }
       if (access === "dealer") return { code: r.dealer_code, name: r.dealer_name, region: r.region, metrics: m, final: { ...f, sysTotal: f.total, adjusted: false } };
       return { code: r.dealer_code, name: r.dealer_name, region: r.region, metrics: m, override: access === "admin" ? o : null, final: f };
     });
@@ -52,9 +62,12 @@ export async function GET(req: NextRequest) {
     log = data ?? [];
   }
   const { rules, ...rest } = round;
+  const roundOut = access === "dealer"
+    ? { id: rest.id, code: rest.code, name: rest.name, period_from: rest.period_from, period_to: rest.period_to, stage: rest.stage, computed_at: rest.computed_at, data_through: rest.data_through, published_at: rest.published_at, locked_at: null, locked_by: null, published_by: null, notify_on_publish: false, dealer_progress: true, dealer_money: showMoney }
+    : rest;
   return NextResponse.json({
-    ok: true, visible: true, access,
-    round: { ...rest, rules: access === "dealer" ? { intake: rules.intake, quality: rules.quality, sales: rules.sales } : rules },
+    ok: true, visible: true, access, prelim, showMoney,
+    round: { ...roundOut, rules: access === "dealer" ? { intake: rules.intake, quality: rules.quality, sales: rules.sales } : rules },
     canEdit: access === "admin" && (round.stage === "draft" || round.stage === "review"),
     stores, log,
   });
@@ -115,6 +128,19 @@ export async function POST(req: NextRequest) {
 
   if (body.action === "notify") {
     await sb.from("hse_rounds").update({ notify_on_publish: !!body.value }).eq("id", round.id);
+    return NextResponse.json({ ok: true });
+  }
+
+  // ให้ร้านค้าเห็นความคืบหน้าระหว่างรอบ (+ ประมาณการเงิน) — แยก 2 สวิตช์
+  if (body.action === "dealer_view") {
+    const patch: { dealer_progress?: boolean; dealer_money?: boolean } = {};
+    if (typeof body.progress === "boolean") patch.dealer_progress = body.progress;
+    if (typeof body.money === "boolean") patch.dealer_money = body.money;
+    if (!Object.keys(patch).length) return NextResponse.json({ ok: false, error: "ไม่มีค่าที่ต้องเปลี่ยน" }, { status: 400 });
+    const { error: e } = await sb.from("hse_rounds").update(patch).eq("id", round.id);
+    if (e) return NextResponse.json({ ok: false, error: e.message }, { status: 500 });
+    const parts = [patch.dealer_progress !== undefined ? `ร้านค้าเห็นความคืบหน้า: ${patch.dealer_progress ? "เปิด" : "ปิด"}` : null, patch.dealer_money !== undefined ? `แสดงประมาณการเงิน: ${patch.dealer_money ? "เปิด" : "ปิด"}` : null].filter(Boolean);
+    await log("dealer_view", parts.join(" · "));
     return NextResponse.json({ ok: true });
   }
 
