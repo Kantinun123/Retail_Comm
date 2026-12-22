@@ -27,7 +27,8 @@ type DRow = { ok: boolean; cells: (string | number | null)[]; why: string | null
 const crmOpp = (op: string) => `https://scglhs.outsystemsenterprise.com/SCGLHSCRM/Opportunity?OpportunityId=${encodeURIComponent(op)}`;
 const d10 = (s: string | null | undefined) => (s ? String(s).slice(0, 10) : "–");
 
-export function HseDetailModal({ s, tab: tab0, round, canExcel, onClose }: { s: StoreRow; tab: DetTab; round: string; canExcel: boolean; onClose: () => void }) {
+/** dealer = ร้านค้าดูร้านตัวเอง (รายการแบบการ์ด ไม่มีลิงก์ CRM / Excel) ; prelim = ระหว่างรอบ (แนะนำให้แก้ข้อมูลได้) */
+export function HseDetailModal({ s, tab: tab0, round, canExcel, onClose, dealer = false, prelim = false }: { s: StoreRow; tab: DetTab; round: string; canExcel: boolean; onClose: () => void; dealer?: boolean; prelim?: boolean }) {
   const [d, setD] = useState<Detail | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [tab, setTab] = useState<DetTab>(tab0);
@@ -50,9 +51,22 @@ export function HseDetailModal({ s, tab: tab0, round, canExcel, onClose }: { s: 
       : tab === "served" ? d.served.map((r) => ({ ok: r.ok, why: r.why, link: r.src === "Opp CRM" ? crmOpp(r.ref) : undefined, linkCol: 1, cells: [r.src, r.ref, r.cust ?? "–", d10(r.date), r.p] }))
       : tab === "product" ? d.product.map((r) => ({ ok: r.ok, why: r.why, linkCol: -1, cells: [r.p, r.g5 ? `${r.g5} (${r.grp})` : r.grp, `${r.cg ?? ""} ${r.cgName ?? ""}`.trim() || "–", r.bw ?? "–", r.n, baht(r.a)] }))
       : d.service.map((r) => ({ ok: r.ok, why: r.why, linkCol: -1, cells: [r.src, r.ref ?? "–", r.cust ?? "–", d10(r.date), r.g3 ?? "–", r.sub ?? "–", baht(r.a)] }));
+    // ร้านค้า: ไม่มีลิงก์ CRM (ร้านอาจไม่มีสิทธิ์) ; ระหว่างรอบ บอกวิธีแก้แบบรับเข้าที่ไม่ระบุสินค้า
+    const fixed = dealer ? all.map((r) => ({ ...r, link: undefined, why: prelim && tab === "intake" && r.why?.startsWith("ไม่ระบุสินค้า") ? `${r.why} → แก้ใน CRM แล้วจะนับในรอบ sync ถัดไป` : r.why })) : all;
     const s2 = q.trim().toLowerCase();
-    return all.filter((r) => (show === "all" || (show === "ok") === r.ok) && (!s2 || r.cells.some((c) => String(c ?? "").toLowerCase().includes(s2))));
-  }, [d, tab, show, q]);
+    return fixed.filter((r) => (show === "all" || (show === "ok") === r.ok) && (!s2 || r.cells.some((c) => String(c ?? "").toLowerCase().includes(s2))));
+  }, [d, tab, show, q, dealer, prelim]);
+  /** ยอดสินค้าแยกตามเหตุผลที่ไม่นับ (ตอบคำถาม "ทำไมยอด HSE น้อยกว่ายอดขาย") */
+  const productWhy = useMemo(() => {
+    if (!d || tab !== "product") return null;
+    const g = new Map<string, { a: number; ok: boolean }>();
+    for (const r of d.product) {
+      const k = r.ok ? "นับ (Home Owner / Local Contractor · 5 กลุ่มสินค้า)" : !r.g5 ? "กลุ่มสินค้าไม่อยู่ใน 5 กลุ่ม (เช่น WINDSOR)" : r.ex ? `${r.ex}` : `ลูกค้า ${r.bw ?? "ไม่ระบุบทบาท"}`;
+      const v = g.get(k) ?? { a: 0, ok: r.ok }; v.a += r.a; g.set(k, v);
+    }
+    const tot = [...g.values()].reduce((n, v) => n + v.a, 0);
+    return { tot, rows: [...g].map(([k, v]) => ({ k, ...v })).sort((a, b) => Number(b.ok) - Number(a.ok) || b.a - a.a) };
+  }, [d, tab]);
   const counts = useMemo(() => {
     if (!d) return null;
     const arr = (d[tab] as { ok?: boolean; top2?: boolean }[]).map((r) => (tab === "csat" ? !!r.top2 : !!r.ok));
@@ -77,8 +91,8 @@ export function HseDetailModal({ s, tab: tab0, round, canExcel, onClose }: { s: 
         </div>
         <div className="flex flex-wrap gap-1.5 border-b border-slate-100 px-4 py-2">
           {TABS.map((t) => (
-            <button key={t.k} onClick={() => { setTab(t.k); setShow("all"); setQ(""); }} className={cn("rounded-full px-3 py-1 text-[12px] font-semibold ring-1", tab === t.k ? "bg-indigo-600 text-white ring-indigo-600" : "bg-white text-slate-600 ring-slate-200")}>
-              <span className="mr-1 opacity-70">{t.kpi}</span>{t.t}
+            <button key={t.k} onClick={() => { setTab(t.k); setShow("all"); setQ(""); }} className={cn("rounded-full px-3 py-1 text-[12px] font-semibold ring-1", tab === t.k ? (dealer ? "bg-[#d32029] text-white ring-[#d32029]" : "bg-indigo-600 text-white ring-indigo-600") : "bg-white text-slate-600 ring-slate-200")}>
+              <span className="mr-1 opacity-70">{t.kpi}</span>{dealer && t.k === "served" ? "ลูกค้าที่เปิด Opp" : dealer && t.k === "csat" ? "ผู้ตอบแบบประเมิน" : t.t}
             </button>
           ))}
         </div>
@@ -89,8 +103,35 @@ export function HseDetailModal({ s, tab: tab0, round, canExcel, onClose }: { s: 
           ))}
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นในรายการ" className="w-40 rounded-lg border border-slate-200 px-2.5 py-1 text-[12px]" />
         </div>
+        {productWhy && productWhy.tot > 0 && (
+          <div className="mx-4 mb-2 rounded-xl bg-slate-50 p-2.5 text-[12px]">
+            <p className="mb-1 font-bold text-slate-700">ยอดสินค้าทั้งหมด {mb(productWhy.tot)} แยกตามเหตุผล</p>
+            {productWhy.rows.map((r) => (
+              <div key={r.k} className="flex items-center gap-2 py-0.5">
+                <span className="w-24 shrink-0"><span className={cn("block h-2 rounded-full", r.ok ? "bg-emerald-500" : "bg-rose-300")} style={{ width: `${Math.max(2, (r.a / productWhy.tot) * 100)}%` }} /></span>
+                <span className="min-w-0 flex-1 truncate text-slate-600">{r.k}</span><b className={r.ok ? "text-emerald-700" : "text-slate-500"}>{mb(r.a)}</b>
+              </div>
+            ))}
+          </div>
+        )}
         <div className="min-h-0 flex-1 overflow-auto px-4 pb-4">
-          {err ? <p className="py-10 text-center text-[13px] text-rose-600">{err}</p> : !d ? <p className="py-10 text-center text-[13px] text-slate-400">กำลังโหลดรายละเอียด…</p> : (
+          {err ? <p className="py-10 text-center text-[13px] text-rose-600">{err}</p> : !d ? <p className="py-10 text-center text-[13px] text-slate-400">กำลังโหลดรายละเอียด…</p> : dealer ? (
+            <ul className="divide-y divide-slate-100">
+              {rows.slice(0, 500).map((r, i) => {
+                const [main, ...rest] = r.cells.map((c) => (c === null || c === "" ? null : String(c)));
+                return (
+                  <li key={i} className={cn("flex items-start gap-2.5 px-1 py-2", !r.ok && "bg-rose-50/40")}>
+                    <span className={cn("mt-0.5 inline-flex h-5 shrink-0 items-center rounded px-1.5 text-[10px] font-bold", r.ok ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-600")}>{tab === "csat" ? (r.ok ? "9–10" : "< 9") : r.ok ? "นับ" : "ไม่นับ"}</span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[12.5px] font-semibold text-slate-800">{main ?? "–"}</p>
+                      <p className="text-[11.5px] text-slate-500">{rest.map((c, j) => (c && c !== "–" ? `${HEAD[tab][j + 1]}: ${c}` : null)).filter(Boolean).join(" · ")}</p>
+                      {r.why && <p className="text-[11.5px] text-rose-600">{r.why}</p>}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
             <table className="w-full whitespace-nowrap text-[12px]">
               <thead className="sticky top-0 bg-white"><tr className="text-left text-[10.5px] font-semibold text-slate-400">
                 <th className="py-1.5 pr-2">นับ</th>{HEAD[tab].map((h) => <th key={h} className="px-2">{h}</th>)}<th className="px-2">เหตุผลที่ไม่นับ</th>

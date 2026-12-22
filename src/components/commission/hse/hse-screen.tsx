@@ -51,8 +51,8 @@ export function HseScreen() {
   const detRow = det ? stores.find((s) => s.code === det.code) ?? null : null;
 
   return (
-    <Shell wide={access !== "dealer"}>
-      {access === "dealer" ? <DealerView s={stores[0]} rules={round.rules} round={round} prelim={!!data.prelim} showMoney={data.showMoney !== false} /> : (
+    <Shell wide={access === "dealer" ? "mid" : true}>
+      {access === "dealer" ? <DealerView s={stores[0]} rules={round.rules} round={round} prelim={!!data.prelim} showMoney={data.showMoney !== false} onDetail={(tab) => stores[0] && setDet({ code: stores[0].code, tab })} /> : (
         <>
           <StageBar round={round} admin={access === "admin"} busy={busy} onStage={(k, label) => {
             const msg = k === "published" ? "เผยแพร่ให้ร้านค้าเห็นผลและยอดเงินตอนนี้?" : k === "locked" && round.stage === "review" ? "ล็อกผล? หลังล็อกจะคำนวณใหม่และปรับไม่ได้จนกว่าจะย้อนกลับ" : `เปลี่ยนเป็นขั้น "${label}"?`;
@@ -81,15 +81,15 @@ export function HseScreen() {
           onClose={() => setSel(null)} onDetail={(tab) => setDet({ code: selRow.code, tab })}
           onSave={async (o, reason) => { if (await run("override", { action: "override", dealer: selRow.code, k1: o.k1, k2: o.k2, k3: o.k3, r3Amount: o.r3_amount, status: o.status, reason }, "บันทึกการปรับแล้ว")) setSel(null); }} />
       )}
-      {detRow && det && <HseDetailModal s={detRow} tab={det.tab} round={round.code} canExcel={access === "admin"} onClose={() => setDet(null)} />}
+      {detRow && det && <HseDetailModal s={detRow} tab={det.tab} round={round.code} canExcel={access === "admin"} dealer={access === "dealer"} prelim={!!data.prelim && round.stage === "review"} onClose={() => setDet(null)} />}
       {toast && <div className="fixed bottom-20 left-1/2 z-[60] -translate-x-1/2 rounded-xl bg-slate-900 px-4 py-2 text-[12.5px] text-white shadow-lg lg:bottom-6">{toast}</div>}
     </Shell>
   );
 }
 
-function Shell({ children, wide }: { children: ReactNode; wide?: boolean }) {
+function Shell({ children, wide }: { children: ReactNode; wide?: boolean | "mid" }) {
   return (
-    <div className={cn("mx-auto w-full min-w-0 px-3 pb-24 pt-4 md:px-5", wide ? "max-w-[1440px]" : "max-w-xl")}>
+    <div className={cn("mx-auto w-full min-w-0 px-3 pb-24 pt-4 md:px-5", wide === "mid" ? "max-w-5xl" : wide ? "max-w-[1440px]" : "max-w-xl")}>
       <div className="mb-3 flex items-center gap-2">
         <Link href="/app/home" aria-label="กลับ" className="grid h-9 w-9 place-items-center rounded-full bg-white shadow-sm"><Icon name="arrow_back" /></Link>
         <h1 className="text-[18px] font-bold text-slate-900">HSE Rewarding</h1>
@@ -426,7 +426,7 @@ function Ov({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /* ---------- ร้านค้า (หลังเผยแพร่ / ระหว่างรอบเมื่อ Admin เปิด) ---------- */
-function DealerView({ s, rules: R, round, prelim, showMoney }: { s: Row | undefined; rules: Rules; round: HseData["round"] & object; prelim: boolean; showMoney: boolean }) {
+function DealerView({ s, rules: R, round, prelim, showMoney, onDetail }: { s: Row | undefined; rules: Rules; round: HseData["round"] & object; prelim: boolean; showMoney: boolean; onDetail: (tab: DetTab) => void }) {
   if (!s) return <Empty icon="visibility_off" t="ไม่พบข้อมูลของร้าน" s="ติดต่อผู้ดูแลระบบ" />;
   const m = s.metrics, f = s.final;
   const left = daysLeft(round.period_to);
@@ -437,11 +437,22 @@ function DealerView({ s, rules: R, round, prelim, showMoney }: { s: Row | undefi
   const nextIntake = m.intake < R.intake.s1 ? `อีก ${R.intake.s1 - m.intake} แบบ ถึง Step 1` : m.intake < R.intake.s2 ? `อีก ${R.intake.s2 - m.intake} แบบ ถึง Step 2${showMoney ? ` (เพิ่มอีก ${baht(R.intake.r2 - R.intake.r1)})` : ""}` : null;
   const nextSales = m.sales < R.sales.s1 ? `อีก ${mb(R.sales.s1 - m.sales)} ถึง Step 1${showMoney ? ` (ได้ ${R.sales.p1 * 100}% ตั้งแต่บาทแรก ≈ ${baht(R.sales.s1 * R.sales.p1)})` : ""}` : m.sales < R.sales.s2 ? `อีก ${mb(R.sales.s2 - m.sales)} ถึง Step 2${showMoney ? ` (อัตรา ${R.sales.p2 * 100}% ทั้งยอด)` : ""}` : null;
   const lockedWait = prelim && round.stage === "locked";
+  const canAct = prelim && !lockedWait; // ระหว่างรอบที่ยังแก้/เพิ่มข้อมูลได้
+  // แบบรับเข้าที่ไม่นับเพราะไม่ระบุสินค้า -> แก้ใน CRM ได้ ; บอกว่าแก้กี่แบบถึง Step ถัดไป
+  const intakeMiss = Math.max(0, m.intakeAll - m.intake);
+  const nextS = m.intake < R.intake.s1 ? { n: 1, at: R.intake.s1, gain: R.intake.r1 } : m.intake < R.intake.s2 ? { n: 2, at: R.intake.s2, gain: R.intake.r2 - R.intake.r1 } : null;
+  const intakeFix = nextS && intakeMiss >= nextS.at - m.intake ? nextS.at - m.intake : null;
+  const productMiss = Math.max(0, m.productAll - m.product);
+  const tip = "mt-2 rounded-xl bg-amber-50 p-2 text-[11.5px] text-amber-900";
+  const more = (t: string, tab: DetTab) => (
+    <button onClick={() => onDetail(tab)} className="inline-flex items-center gap-0.5 rounded-lg bg-red-50 px-2.5 py-1 text-[11.5px] font-bold text-[#d32029] transition-colors hover:bg-red-100">{t}<Icon name="chevron_right" style={{ fontSize: 15 }} /></button>
+  );
+  const box = cn(card, "p-4");
   return (
-    <section className={cn(card, "overflow-hidden")}>
-      <div className="bg-gradient-to-br from-[#8f1114] to-[#d32029] p-4 text-white">
+    <div className="space-y-3">
+      <section className="rounded-2xl bg-gradient-to-br from-[#8f1114] to-[#d32029] p-4 text-white shadow-sm">
         <div className="flex items-start justify-between gap-2">
-          <div className="text-[11.5px] text-white/80">{round.name}</div>
+          <div className="text-[11.5px] text-white/80">{round.name} · {s.name}</div>
           {prelim && <span className="shrink-0 rounded-full bg-white/20 px-2 py-0.5 text-[10.5px] font-bold">{lockedWait ? "รอประกาศผล" : "ระหว่างรอบ · ยังไม่ใช่ผลจริง"}</span>}
         </div>
         {prelim ? (
@@ -452,13 +463,20 @@ function DealerView({ s, rules: R, round, prelim, showMoney }: { s: Row | undefi
           {prelim ? (lockedWait ? "ปิดรอบแล้ว · ทีมกำลังตรวจสอบก่อนประกาศยอดจริง" : `เหลือ ${left} วันก่อนปิดรอบ · ตัวเลขเปลี่ยนได้ทุกวันตามข้อมูลที่เข้ามา · ผลจริงประกาศหลังทีมตรวจสอบ`)
             : `${f.status === "hold" ? "ระงับไว้ก่อน · ติดต่อผู้ดูแล" : "จ่ายด้วยใบแจ้งเงินเหลือ"} · ประกาศ ${thDate(round.published_at)}`}
         </div>
-      </div>
-      <div className="space-y-4 p-4">
-        <div>
+      </section>
+      <div className="grid gap-3 md:grid-cols-3 md:items-start">
+        <section className={box}>
           <Progress t="1. แบบรับเข้าหลังคา" v={m.intake} unit="แบบ" s1={R.intake.s1} s2={R.intake.s2} k={f.k1} money={f.r1} showMoney={showMoney} />
-          {prelim && nextIntake && <p className="mt-1 text-[11.5px] font-semibold text-emerald-700">{nextIntake}</p>}
-        </div>
-        <div>
+          {canAct && nextIntake && <p className="mt-1 text-[11.5px] font-semibold text-emerald-700">{nextIntake}</p>}
+          {intakeMiss > 0 && (
+            <p className={tip}>
+              <b>มีแบบที่ยังไม่นับ {intakeMiss} แบบ</b> เพราะไม่ระบุสินค้าที่นำเสนอใน CRM
+              {canAct && intakeFix !== null && nextS && <> · แก้ให้ครบอีก {intakeFix} แบบ = <b>ได้ Step {nextS.n}{showMoney ? ` (+${baht(nextS.gain)})` : ""}</b></>}
+            </p>
+          )}
+          <div className="mt-2.5">{more("ดูรายการแบบรับเข้า", "intake")}</div>
+        </section>
+        <section className={box}>
           <div className="flex items-baseline justify-between text-[12.5px]"><b className="text-slate-800">2. มาตรฐานร้าน + ความพึงพอใจ</b>{showMoney && <span className="font-bold">{baht(f.r2)}</span>}</div>
           <ul className="mt-1 space-y-0.5 text-[12px]">
             <Check ok={(m.std ?? 0) >= R.quality.std * 100} t={`Store Standard เฉลี่ย ${m.std ?? "–"}% (ต้อง ${R.quality.std * 100}%)`} />
@@ -471,18 +489,20 @@ function DealerView({ s, rules: R, round, prelim, showMoney }: { s: Row | undefi
               <div className={cn("h-full rounded-full", (respPct ?? 0) >= R.quality.resp * 100 ? "bg-emerald-500" : "bg-rose-400")} style={{ width: `${Math.min(100, respPct ?? 0)}%` }} />
               <span className="absolute top-0 h-full w-0.5 bg-slate-500/60" style={{ left: `${R.quality.resp * 100}%` }} />
             </div>
-            {prelim && needResp > 0 && <p className="mt-1.5 font-semibold text-amber-800">ต้องการผู้ตอบเพิ่มอีก {needResp} คน (รวม {Math.ceil(m.served * R.quality.resp)} คน) ก่อนปิดรอบ</p>}
-            {prelim && needResp > 0 && <p className="mt-0.5 text-[10.5px] text-slate-400">ชวนลูกค้าที่มาถอดแบบประมาณการ / ซื้อสินค้า สแกน QR แบบประเมินที่หน้าร้าน</p>}
           </div>
-        </div>
-        <div>
+          {canAct && needResp > 0 && <p className={tip}><b>ต้องการผู้ตอบเพิ่มอีก {needResp} คน</b> (รวม {Math.ceil(m.served * R.quality.resp)} คน) ก่อนปิดรอบ · ชวนลูกค้าที่มาถอดแบบประมาณการ / ซื้อสินค้า สแกน QR แบบประเมินที่หน้าร้าน</p>}
+          <div className="mt-2.5 flex flex-wrap gap-1.5">{more("ผลตรวจร้าน", "evals")}{more("ผู้ตอบแบบประเมิน", "csat")}{more("ลูกค้าที่เปิด Opp", "served")}</div>
+        </section>
+        <section className={box}>
           <Progress t="3. ยอดขายสินค้า + บริการ" v={m.sales} unit="฿" s1={R.sales.s1} s2={R.sales.s2} k={f.k3} money={f.r3} showMoney={showMoney} />
-          <p className="mt-0.5 text-[11px] text-slate-500">สินค้า HPB {mb(m.product)} + งานบริการ {mb(m.service)}</p>
-          {prelim && nextSales && <p className="mt-1 text-[11.5px] font-semibold text-emerald-700">{nextSales}</p>}
-        </div>
-        {prelim && <p className="text-[10.5px] text-slate-400">ตัวเลขระหว่างรอบคำนวณจากข้อมูลในระบบ ณ {asOf} · ผลจริงอาจต่างจากนี้หลังทีมตรวจสอบ</p>}
+          <p className="mt-0.5 text-[11px] text-slate-500">สินค้า HPB {mb(m.product)}{productMiss > 0 ? ` (จากทั้งหมด ${mb(m.productAll)})` : ""} + งานบริการ {mb(m.service)}</p>
+          {canAct && nextSales && <p className="mt-1 text-[11.5px] font-semibold text-emerald-700">{nextSales}</p>}
+          {productMiss > 0 && <p className={tip}>ยอดสินค้า <b>{mb(productMiss)}</b> ไม่นับ (นับเฉพาะลูกค้า Home Owner / Local Contractor ใน 5 กลุ่มสินค้า) · ดูเหตุผลแยกตามกลุ่มในรายการยอดสินค้า</p>}
+          <div className="mt-2.5 flex flex-wrap gap-1.5">{more("ยอดสินค้า HPB", "product")}{more("งานบริการ", "service")}</div>
+        </section>
       </div>
-    </section>
+      {prelim && <p className="text-[10.5px] text-slate-400">ตัวเลขระหว่างรอบคำนวณจากข้อมูลในระบบ ณ {asOf} · ผลจริงอาจต่างจากนี้หลังทีมตรวจสอบ</p>}
+    </div>
   );
 }
 function Progress({ t, v, unit, s1, s2, k, money: amt, showMoney = true }: { t: string; v: number; unit: string; s1: number; s2: number; k: number; money: number; showMoney?: boolean }) {
