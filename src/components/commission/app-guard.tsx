@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { AREA_HOME, useSession } from "@/lib/commission/session";
 import { useDatasetReady } from "@/lib/commission/dataset";
 import { TestAccountBanner } from "./test-account-banner";
+import { LeaderModeBar } from "./leader-mode-bar";
 import { isAppOwnerRole, isRefundTeamRole } from "@/lib/commission/types";
 
 /** หน้าที่ Area ใช้ได้โดยยังไม่ต้องเลือกร้าน (ที่เหลือเป็นหน้าข้อมูลรายร้าน) */
@@ -88,6 +89,7 @@ export function AppGuard({ children }: { children: React.ReactNode }) {
   return (
     <>
       <TestAccountBanner />
+      <LeaderModeBar />
       {children}
     </>
   );

@@ -63,8 +63,21 @@ export interface MeInfo {
   storeCodes: string[] | null;
   mustChangePassword?: boolean;
   email?: string | null;
+  /** ผู้บริหาร/ผู้จัดการร้าน: store = ทำงานในนามร้าน (role dealer) ; mine = มุมมองส่วนตัว (role sales) */
+  leader?: { position: string; mode: "store" | "mine" } | null;
   /** admin กำลังดูในฐานะผู้ใช้นี้ */
   viewAs?: { adminEmail: string | null; startedAt: string } | null;
+}
+/** ผู้บริหาร/ผู้จัดการร้าน: จำข้อมูลไว้ให้แถบสลับมุมมอง (ล้างตอนออกจากระบบ) */
+export const LEADER_INFO_KEY = "leaderInfo";
+export const LEADER_MODE_COOKIE = "rc_leader_mode";
+export interface LeaderInfo { position: string; mode: "store" | "mine"; name: string | null }
+export function readLeaderInfo(): LeaderInfo | null {
+  try { const v = sessionStorage.getItem(LEADER_INFO_KEY); return v ? (JSON.parse(v) as LeaderInfo) : null; } catch { return null; }
+}
+export function syncLeaderInfo(me: { leader?: { position: string; mode: "store" | "mine" } | null; name?: string | null }) {
+  if (me.leader) sessionStorage.setItem(LEADER_INFO_KEY, JSON.stringify({ position: me.leader.position, mode: me.leader.mode, name: me.name ?? null }));
+  else sessionStorage.removeItem(LEADER_INFO_KEY);
 }
 /** sessionStorage key ของแถบ "ดูในฐานะผู้ใช้" (อ่านใน view-as.ts) */
 export const VIEW_AS_INFO_KEY = "viewAsInfo";
@@ -138,6 +151,19 @@ export async function loginWithEmail(
       await sb.auth.signOut();
       return { ok: false, error: "ไม่พบข้อมูลพนักงาน หรือพนักงานพักงานอยู่ ติดต่อผู้ดูแลระบบ" };
     }
+    // ผู้บริหาร/ผู้จัดการร้าน: login ใหม่เริ่มที่หน้าร้านเสมอ (ล้างมุมมองส่วนตัวที่เลือกไว้รอบก่อน แล้วอ่านตัวตนใหม่)
+    let me2: MeInfo = json.me;
+    if (json.me.leader) {
+      document.cookie = `${LEADER_MODE_COOKIE}=; path=/; max-age=0; SameSite=Lax`;
+      const r2 = await fetch("/api/me", { cache: "no-store" }).then((x) => x.json() as Promise<{ ok?: boolean; me?: MeInfo }>).catch(() => null);
+      if (r2?.ok && r2.me) me2 = r2.me;
+    }
+    syncLeaderInfo(me2);
+    if (me2.role === "dealer" && me2.leader && me2.dealerCode) {
+      doLogin({ role: "dealer", dealerCode: me2.dealerCode });
+      setMustChangePassword(!!profile.must_change_password);
+      return { ok: true, role: "dealer", mustChangePassword: !!profile.must_change_password };
+    }
     doLogin({ role: "sales", dealerCode: json.me.dealerCode, repCode: json.me.repCode, repName: json.me.name ?? undefined });
     setMustChangePassword(!!profile.must_change_password);
     return { ok: true, role: "sales", mustChangePassword: !!profile.must_change_password };
@@ -205,6 +231,7 @@ export async function restoreSession(next?: string | null): Promise<string | nul
     sessionStorage.removeItem(VIEW_AS_INFO_KEY);
   }
 
+  syncLeaderInfo(me);
   let role: Role;
   if (me.role === "admin") {
     role = "admin";
@@ -229,6 +256,13 @@ export async function restoreSession(next?: string | null): Promise<string | nul
   return safeNext(next) ?? homeForRole(role);
 }
 
+/** ผู้บริหาร/ผู้จัดการร้าน: สลับ หน้าร้าน <-> มุมมองส่วนตัว ; คืนหน้าที่ควรไป (null = สลับไม่ได้) */
+export async function switchLeaderMode(mode: "store" | "mine"): Promise<string | null> {
+  if (mode === "mine") document.cookie = `${LEADER_MODE_COOKIE}=mine; path=/; max-age=${60 * 60 * 24 * 30}; SameSite=Lax`;
+  else document.cookie = `${LEADER_MODE_COOKIE}=; path=/; max-age=0; SameSite=Lax`;
+  sessionStorage.removeItem(LOGGED_OUT_KEY);
+  return restoreSession();
+}
 /** ออกจากระบบทั้ง Supabase session และ sessionStorage */
 export async function logoutAll(): Promise<void> {
   const sb = createClient();

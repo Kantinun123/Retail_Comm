@@ -353,6 +353,9 @@ export function doLogout() {
     fetch("/api/admin/view-as", { method: "DELETE" }).catch(() => {});
   }
   sessionStorage.removeItem(TEST_ACCOUNT_KEY);
+  // ผู้บริหาร/ผู้จัดการร้าน: ล้างข้อมูลมุมมอง + cookie เลือกมุมมองส่วนตัว (login รอบหน้าเริ่มที่หน้าร้านเสมอ)
+  sessionStorage.removeItem("leaderInfo");
+  document.cookie = "rc_leader_mode=; path=/; max-age=0; SameSite=Lax";
   sessionStorage.setItem(LOGGED_OUT_KEY, "1");
   // ออกจาก Supabase session จริงด้วย (ไม่แตะ anonymous ของเดโม) กัน API ฝั่ง server ยัง scope ตามผู้ใช้เดิม
   const sb = createClient();

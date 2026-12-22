@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AREA_HOME, doLogin } from "@/lib/commission/session";
-import { isAreaRole, setMustChangePassword } from "@/lib/commission/auth-login";
+import { isAreaRole, setMustChangePassword, syncLeaderInfo } from "@/lib/commission/auth-login";
 import { isAppOwnerRole, isRefundTeamRole } from "@/lib/commission/types";
 
 interface Me {
@@ -13,6 +13,7 @@ interface Me {
   dealerCode: string | null;
   repCode?: string | null;
   mustChangePassword?: boolean;
+  leader?: { position: string; mode: "store" | "mine" } | null;
 }
 
 /** หลัง login ด้วย Microsoft: อ่านตัวตนจริงจาก /api/me แล้วตั้ง session (identity bridge) */
@@ -27,6 +28,8 @@ export default function AuthBridgePage() {
         // login ใหม่ = ออกจากโหมด "ดูในฐานะผู้ใช้" ที่อาจค้างอยู่ (cookie) ก่อนอ่านตัวตน
         await fetch("/api/admin/view-as", { method: "DELETE" }).catch(() => {});
         sessionStorage.removeItem("viewAsInfo");
+        // ผู้บริหาร/ผู้จัดการร้าน: login ใหม่เริ่มที่หน้าร้าน (ล้างมุมมองส่วนตัวที่เลือกไว้รอบก่อน) ก่อนอ่านตัวตน
+        document.cookie = "rc_leader_mode=; path=/; max-age=0; SameSite=Lax";
         const res = await fetch("/api/me", { cache: "no-store" });
         if (cancelled) return;
         if (res.status === 403) {
@@ -40,6 +43,8 @@ export default function AuthBridgePage() {
           return;
         }
         const { role, name, storeCodes } = json.me;
+        // ผู้บริหาร/ผู้จัดการร้าน: จำข้อมูลไว้ให้แถบสลับมุมมอง
+        syncLeaderInfo(json.me);
         if (role === "admin") {
           doLogin({ role: "admin" });
           router.replace("/app/home");

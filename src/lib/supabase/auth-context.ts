@@ -22,6 +22,8 @@ export interface AuthContext {
   allowedDealerCodes: "all" | string[];
   /** บัญชีทดสอบ (ผูกกับคนจริงเพื่อเช็คหน้าจอ) — แก้ข้อมูลส่วนตัวไม่ได้ */
   isTest: boolean;
+  /** ผู้บริหารร้าน / ผู้จัดการร้านที่เข้าใช้งานในนามร้าน (role = dealer) หรือเลือกดูมุมมองส่วนตัว (role = sales) ; ใช้บันทึกว่าใครทำจริง */
+  leader?: { repCode: string; position: "store_exec" | "store_mgr"; mode: "store" | "mine" };
   /** มีค่าเมื่อ admin กำลัง "ดูในฐานะผู้ใช้" นี้ (อ่านอย่างเดียว) — ตัวตนจริงของผู้ดูอยู่ที่นี่ */
   viewAs?: { adminId: string; adminEmail: string | null; logId: number | null; startedAt: number; /** ผู้ดูแลร้าน (พนักงานที่ Admin เปิดสิทธิ์) เป็นผู้ดู ไม่ใช่ Admin/Area */ byLeader?: boolean };
 }
@@ -82,6 +84,8 @@ export async function getRealAuthContext(): Promise<AuthContext | null> {
   return contextFromProfile(user.id, user.email ?? null, profile);
 }
 
+/** cookie เลือกมุมมองของผู้บริหาร/ผู้จัดการร้าน (ตั้งจาก client ; มีแต่ค่า "mine" = ลดสิทธิ์เป็นพนักงาน จึงไม่ใช่ช่องโหว่) */
+export const LEADER_MODE_COOKIE = "rc_leader_mode";
 export interface ProfileForContext {
   role: string | null;
   status: string | null;
@@ -120,12 +124,23 @@ export async function contextFromProfile(userId: string, email: string | null, p
     if (!profile.rep_code) return null;
     const { data: rep } = await createServiceClient()
       .from("sale_reps")
-      .select("dealer_code, is_active")
+      .select("dealer_code, is_active, position, leader_dealer_access")
       .eq("rep_code", profile.rep_code)
       .maybeSingle();
     if (!rep || rep.is_active === false || !rep.dealer_code) return null;
     profile.dealer_code = rep.dealer_code as string;
     allowed = [profile.dealer_code];
+    // ผู้บริหารร้าน / ผู้จัดการร้าน: ทำงานในนามร้านเท่าบัญชีร้าน (role = dealer) ; Admin ปิดสิทธิ์รายคนได้ ; cookie rc_leader_mode=mine = เลือกดูมุมมองส่วนตัว (พนักงาน)
+    const pos = rep.position as string | null;
+    if ((pos === "store_exec" || pos === "store_mgr") && rep.leader_dealer_access !== false) {
+      let mine = false;
+      try { mine = (await cookies()).get(LEADER_MODE_COOKIE)?.value === "mine"; } catch { /* นอก request scope */ }
+      const leader: NonNullable<AuthContext["leader"]> = { repCode: profile.rep_code, position: pos, mode: mine ? "mine" : "store" };
+      if (!mine) {
+        return { userId, email, role: "dealer", repCode: profile.rep_code, dealerCode: profile.dealer_code, mustChangePassword: !!profile.must_change_password, allowedDealerCodes: allowed, isTest: profile.is_test === true, leader };
+      }
+      return { userId, email, role: "sales", repCode: profile.rep_code, dealerCode: profile.dealer_code, mustChangePassword: !!profile.must_change_password, allowedDealerCodes: allowed, isTest: profile.is_test === true, leader };
+    }
   } else if (profile.dealer_code) {
     allowed = [profile.dealer_code];
   }

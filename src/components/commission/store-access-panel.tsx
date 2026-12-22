@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Icon } from "./icon";
 import { cn } from "@/lib/utils";
 
-interface Rep { repCode: string; name: string; nickname: string | null; position: string | null; isActive: boolean; override: "hide" | "show" | null; access: number; hasAccount: boolean; pending: { id: number; level: number; expiresAt: string } | null }
+interface Rep { repCode: string; name: string; nickname: string | null; position: string | null; isActive: boolean; override: "hide" | "show" | null; access: number; hasAccount: boolean; leaderDealerAccess?: boolean; pending: { id: number; level: number; expiresAt: string } | null }
 interface LogRow { id: number; at: string; actor_email: string | null; kind: string; rep_code: string | null; old_value: string | null; new_value: string | null; note: string | null }
 interface Data { store: { code: string; name: string; hide: boolean; note: string | null }; reps: Rep[]; log: LogRow[] }
 
@@ -21,7 +21,7 @@ const fmtVal = (kind: string, v: string | null) => {
   return ACC_LABEL[Number(v ?? 0)] ?? v ?? "";
 };
 const KIND_LABEL: Record<string, string> = {
-  store_hide: "ซ่อนผลประโยชน์ทั้งร้าน", person_hide: "ซ่อนผลประโยชน์รายคน", person_access: "สิทธิ์ดูข้อมูลร้าน (Admin ปรับ)",
+  store_hide: "ซ่อนผลประโยชน์ทั้งร้าน", person_hide: "ซ่อนผลประโยชน์รายคน", person_access: "สิทธิ์ดูข้อมูลร้าน (Admin ปรับ)", leader_access: "เข้าหน้าร้านค้า (ผู้บริหาร/ผู้จัดการ)",
   access_request: "Admin ขอสิทธิ์ให้ร้านอนุมัติ", access_approved: "ร้านอนุมัติสิทธิ์", access_rejected: "ร้านไม่อนุมัติสิทธิ์", access_revoked: "ร้านยกเลิกสิทธิ์", access_request_cancel: "Admin ยกเลิกคำขอ",
 };
 
@@ -97,11 +97,21 @@ export function StoreAccessPanel({ dealerCode }: { dealerCode: string }) {
                       <option value="inherit">ตามร้าน</option><option value="hide">ซ่อน</option><option value="show">แสดง</option>
                     </select>
                   </label>
+                  {(r.position === "store_exec" || r.position === "store_mgr") ? (
+                    <label className="flex items-center gap-1.5 text-[11px] text-slate-500" title="ผู้บริหาร/ผู้จัดการร้านเข้าหน้าร้านค้าและทำงานในนามร้านได้ทันทีหลัง login (สิทธิ์เท่าบัญชีร้าน)">
+                      เข้าหน้าร้านค้า (ในนามร้าน)
+                      <button type="button" role="switch" aria-checked={r.leaderDealerAccess !== false} disabled={busy} onClick={() => post({ action: "person", repCode: r.repCode, leaderDealerAccess: r.leaderDealerAccess === false })} className={cn("relative h-6 w-11 rounded-full transition disabled:opacity-50", r.leaderDealerAccess !== false ? "bg-emerald-500" : "bg-slate-300")}>
+                        <span className={cn("absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all", r.leaderDealerAccess !== false ? "left-[22px]" : "left-0.5")} />
+                      </button>
+                      <span className="font-bold">{r.leaderDealerAccess !== false ? "เปิด" : "ปิด (เห็นแบบพนักงาน)"}</span>
+                    </label>
+                  ) : (
                   <label className="text-[11px] text-slate-500">ดูข้อมูลร้าน
                     <select disabled={busy || !r.hasAccount} value={r.access} onChange={(e) => post({ action: "person", repCode: r.repCode, storeViewAccess: Number(e.target.value) })} className="ml-1 rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-[12px] font-semibold disabled:opacity-50">
                       {ACC_LABEL.map((t, i) => <option key={t} value={i}>{t}</option>)}
                     </select>
                   </label>
+                  )}
                   {!r.hasAccount && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-bold text-slate-500">ยังไม่มีบัญชี</span>}
                   {r.pending && (
                     <span className="flex items-center gap-1.5 rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] font-bold text-amber-700">

@@ -55,7 +55,7 @@ export async function GET(req: NextRequest) {
     }
     const [{ data: d }, { data: reps }, { data: log }, { data: reqs }] = await Promise.all([
       sb.from("dealers").select("code, name, hide_staff_benefits, hide_benefits_note").eq("code", dealerCode).maybeSingle(),
-      sb.from("sale_reps").select("rep_code, name, nickname, position, is_active, benefits_override, store_view_access, store_view_dealer").eq("dealer_code", dealerCode).limit(500),
+      sb.from("sale_reps").select("rep_code, name, nickname, position, is_active, benefits_override, store_view_access, store_view_dealer, leader_dealer_access").eq("dealer_code", dealerCode).limit(500),
       sb.from("store_access_log").select("id, at, actor_email, kind, rep_code, old_value, new_value, note").eq("dealer_code", dealerCode).order("at", { ascending: false }).limit(30),
       sb.from("store_access_requests").select("id, rep_code, level, status, requested_at, expires_at, decided_at, approver_name, approver_position, decision_note").eq("dealer_code", dealerCode).order("requested_at", { ascending: false }).limit(60),
     ]);
@@ -75,6 +75,7 @@ export async function GET(req: NextRequest) {
         override: r.benefits_override ?? null,
         // ระดับที่ "ทำงานจริง" = ต้องผูกกับร้านปัจจุบัน (ย้ายร้านแล้วสิทธิ์ไม่ทำงาน)
         access: r.store_view_dealer === dealerCode ? ((r.store_view_access as number) ?? 0) : 0,
+        leaderDealerAccess: r.leader_dealer_access !== false,
         pending: pending.get(r.rep_code as string) ?? null,
         hasAccount: hasAccount.has(r.rep_code as string),
       })),
@@ -116,7 +117,7 @@ export async function POST(req: NextRequest) {
     if (body.action === "person") {
       const repCode = typeof body.repCode === "string" ? body.repCode.trim() : "";
       if (!repCode) return fail(400, "ข้อมูลไม่ครบ");
-      const { data: rep } = await sb.from("sale_reps").select("name, dealer_code, is_active, benefits_override, store_view_access, store_view_dealer").eq("rep_code", repCode).maybeSingle();
+      const { data: rep } = await sb.from("sale_reps").select("name, position, dealer_code, is_active, benefits_override, store_view_access, store_view_dealer, leader_dealer_access").eq("rep_code", repCode).maybeSingle();
       if (!rep) return fail(404, "ไม่พบพนักงาน");
       const patch: Record<string, unknown> = {};
       const logs: { kind: string; old_value: string; new_value: string }[] = [];
@@ -126,6 +127,14 @@ export async function POST(req: NextRequest) {
         if (v !== null && v !== "hide" && v !== "show") return fail(400, "ค่าไม่ถูกต้อง");
         patch.benefits_override = v;
         logs.push({ kind: "person_hide", old_value: String(rep.benefits_override ?? "inherit"), new_value: String(v ?? "inherit") });
+      }
+      if ("leaderDealerAccess" in body) {
+        // ผู้บริหาร/ผู้จัดการร้าน: เข้าหน้าร้านค้า (ทำงานในนามร้าน) อัตโนมัติ ; Admin ปิด/เปิดรายคนได้ มีผลทันที
+        if (typeof body.leaderDealerAccess !== "boolean") return fail(400, "ค่าไม่ถูกต้อง");
+        const pos = (rep as { position?: string | null }).position;
+        if (pos !== "store_exec" && pos !== "store_mgr") return fail(400, "ตั้งได้เฉพาะผู้บริหารร้าน / ผู้จัดการร้าน");
+        patch.leader_dealer_access = body.leaderDealerAccess;
+        logs.push({ kind: "leader_access", old_value: String(rep.leader_dealer_access !== false), new_value: String(body.leaderDealerAccess) });
       }
       if ("storeViewAccess" in body) {
         const v = body.storeViewAccess;

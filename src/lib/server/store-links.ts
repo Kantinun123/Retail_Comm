@@ -7,6 +7,7 @@
 import { canAccessDealer, type AuthContext } from "@/lib/supabase/auth-context";
 import type { createServiceClient } from "@/lib/supabase/service";
 import { pushToUser } from "@/lib/server/push";
+import { storeUsers } from "@/lib/server/store-users";
 
 type Sb = ReturnType<typeof createServiceClient>;
 export const REVIEW_ROLES = new Set(["area", "coach", "re", "area_head"]);
@@ -25,6 +26,7 @@ export function linkCaps(ctx: AuthContext, code: string) {
 export async function actorName(sb: Sb, ctx: AuthContext): Promise<string> {
   const { data } = await sb.from("profiles").select("full_name, role").eq("id", ctx.userId).maybeSingle();
   const n = (data?.full_name as string | null)?.trim();
+  if (ctx.leader) return `${ctx.leader.position === "store_mgr" ? "ผู้จัดการร้าน" : "ผู้บริหารร้าน"} ${n ?? ""}`.trim();
   if (ctx.role === "dealer") return n ? `ร้าน (${n})` : "บัญชีร้าน";
   const label = ctx.role === "admin" ? "Admin" : ctx.role === "coach" || ctx.role === "re" ? "Coach" : ctx.role === "area_head" ? "หัวหน้า Area" : "Area";
   return n ? `${label} ${n}` : label;
@@ -49,8 +51,8 @@ export async function notifyReviewers(sb: Sb, code: string, title: string, body:
   await send(sb, [...(admins ?? []), ...(sup ?? [])].map((p) => p.id as string), title, body, `/app/store/${code}?links=1`, isTest);
 }
 
-/** ตรวจแล้ว -> บัญชีร้านของร้านนั้น */
+/** ตรวจแล้ว -> บัญชีร้าน + ผู้บริหาร/ผู้จัดการของร้านนั้น */
 export async function notifyStore(sb: Sb, code: string, title: string, body: string, isTest: boolean) {
-  const { data } = await sb.from("profiles").select("id").eq("role", "dealer").eq("dealer_code", code).eq("status", "approved");
-  await send(sb, (data ?? []).map((p) => p.id as string), title, body, `/app/store/${code}?links=1`, isTest);
+  const users = await storeUsers(sb, code);
+  await send(sb, users.map((p) => p.id), title, body, `/app/store/${code}?links=1`, isTest);
 }

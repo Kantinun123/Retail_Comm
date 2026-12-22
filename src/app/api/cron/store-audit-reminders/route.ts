@@ -26,7 +26,10 @@ export async function GET(req: NextRequest) {
   const open = day <= 3 ? prevPeriod(cur) : cur;
 
   const { data: profs } = await sb.from("profiles").select("id, role, dealer_code, rep_code, is_test").eq("status", "approved").in("role", ["dealer", "area", "coach", "re"]);
-  const people = (profs ?? []).filter((p) => !trial || p.is_test);
+  // ผู้บริหาร/ผู้จัดการร้านทำงานในนามร้าน -> นับเป็นฝั่งร้านด้วย (ได้รับแจ้งเตือนเหมือนบัญชีร้าน)
+  const { leaderUsers } = await import("@/lib/server/store-users");
+  const leaders = (await leaderUsers(sb)).map((l) => ({ id: l.id, role: "dealer", dealer_code: l.dealer_code, rep_code: null, is_test: l.is_test }));
+  const people = [...(profs ?? []), ...leaders].filter((p) => !trial || p.is_test);
   const dealers = people.filter((p) => p.role === "dealer" && p.dealer_code);
   const areas = people.filter((p) => p.role !== "dealer" && p.rep_code);
   const { data: act } = await sb.from("dealers").select("code").eq("is_active", true);

@@ -106,7 +106,9 @@ export async function POST(req: NextRequest) {
       const { data: res } = await sb.from("hse_results").select("dealer_code").eq("round_id", round.id);
       const codes = (res ?? []).map((r) => r.dealer_code as string);
       const { data: users } = codes.length ? await sb.from("profiles").select("id").eq("role", "dealer").eq("status", "approved").in("dealer_code", codes) : { data: [] };
-      for (const u of users ?? []) pushed += await pushToUser(sb, u.id as string, { title: "ผล HSE Rewarding ออกแล้ว", body: `${round.name} · ดูผลประโยชน์ของร้าน`, url: "/app/hse", tag: `hse-${round.code}` });
+      const { leaderUsers } = await import("@/lib/server/store-users");
+      const ids = [...new Set([...(users ?? []).map((u) => u.id as string), ...(await leaderUsers(sb, codes)).map((l) => l.id)])];
+      for (const id of ids) pushed += await pushToUser(sb, id, { title: "ผล HSE Rewarding ออกแล้ว", body: `${round.name} · ดูผลประโยชน์ของร้าน`, url: "/app/hse", tag: `hse-${round.code}` });
     }
     return NextResponse.json({ ok: true, stage: next, pushed });
   }

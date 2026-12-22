@@ -49,6 +49,8 @@ export async function GET() {
       repCode: ctx.repCode,
       dealerCode: ctx.dealerCode,
       mustChangePassword: ctx.mustChangePassword,
+      /** ผู้บริหาร/ผู้จัดการร้าน: mode = store (ในนามร้าน) | mine (มุมมองส่วนตัว) */
+      leader: ctx.leader ? { position: ctx.leader.position, mode: ctx.leader.mode } : null,
       storeCodes: ctx.allowedDealerCodes === "all" ? null : ctx.allowedDealerCodes,
       /** admin กำลังดูในฐานะผู้ใช้นี้ (อ่านอย่างเดียว) */
       viewAs: ctx.viewAs ? { adminEmail: ctx.viewAs.adminEmail, startedAt: new Date(ctx.viewAs.startedAt).toISOString() } : null,

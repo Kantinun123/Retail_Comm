@@ -1,0 +1,38 @@
+// ทดสอบ: ผู้บริหาร/ผู้จัดการร้านเข้าหน้าร้านค้า (role dealer) ต้องมีบัญชีทดสอบ SR9992 (store_mgr) / SR9993 (store_exec) ของร้าน 5100895 ก่อน (สร้างด้วย /api/admin/rep-accounts แล้วตั้ง profiles.is_test=true) ; ลบทิ้งหลังทดสอบ
+import { cookieFor } from "./_qp-api-test.mjs";
+const B = "http://localhost:3001", C = "5100895";
+const call = async (ck, path, method = "GET", body) => { const r = await fetch(B + path, { method, headers: { cookie: ck, "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined }); return { s: r.status, j: await r.json().catch(() => null) }; };
+let pass = 0, fail = 0; const t = (n, ok, x) => { ok ? pass++ : fail++; console.log(ok ? "PASS" : "FAIL", n, ok ? "" : String(JSON.stringify(x)).slice(0, 260)); };
+const mgr = await cookieFor("sr9992@retail-comm.local"), exe = await cookieFor("sr9993@retail-comm.local"), area = await cookieFor("test.area@retail-comm.local"), admin = await cookieFor("kantinkn@scg.com"), se = await cookieFor("test.se@retail-comm.local");
+const me = await call(mgr, "/api/me"); t("mgr -> role dealer + leader", me.j?.me?.role === "dealer" && me.j.me.dealerCode === C && me.j.me.leader?.position === "store_mgr" && me.j.me.leader.mode === "store" && me.j.me.repCode === "SR9992", me.j?.me);
+const mx = await call(exe, "/api/me"); t("exec -> role dealer + leader", mx.j?.me?.role === "dealer" && mx.j.me.leader?.position === "store_exec", mx.j?.me);
+const mine = await call(mgr + "; rc_leader_mode=mine", "/api/me"); t("cookie mine -> role sales (leader.mode mine)", mine.j?.me?.role === "sales" && mine.j.me.leader?.mode === "mine", mine.j?.me);
+const sesales = await call(se, "/api/me"); t("normal SE unchanged (sales, no leader)", sesales.j?.me?.role === "sales" && !sesales.j.me.leader, sesales.j?.me);
+t("dealer-home as leader 200", (await call(mgr, `/api/dealer-home?dealerCode=${C}`)).s === 200);
+t("dealer-home mine mode 403", (await call(mgr + "; rc_leader_mode=mine", `/api/dealer-home?dealerCode=${C}`)).s === 403);
+t("sales-home work in mine mode 200", (await call(mgr + "; rc_leader_mode=mine", "/api/sales-home?part=work")).s === 200);
+t("other store links 403", (await call(mgr, "/api/store-links?code=5100034")).s === 403);
+const g = await call(mgr, `/api/store-links?code=${C}`); t("links caps.request for leader", g.j?.caps?.request === true && !g.j.caps.edit, g.j?.caps);
+t("leader direct add 403", (await call(mgr, "/api/store-links", "POST", { action: "add", code: C, platform: "facebook", url: "https://facebook.com/ld-test" })).s === 403);
+const r1 = await call(mgr, "/api/store-links", "POST", { action: "request", code: C, kind: "add", platform: "facebook", label: "ทดสอบ", url: "https://facebook.com/ld-test-1" }); t("leader request link", r1.s === 200, r1);
+const ga = await call(area, `/api/store-links?code=${C}`); const rq = ga.j?.requests?.find((q) => q.url.includes("ld-test-1"));
+t("request shows leader as requester", /ผู้จัดการร้าน/.test(rq?.by ?? ""), rq);
+t("area approves", (await call(area, "/api/store-links", "POST", { action: "approve", id: rq?.id })).s === 200);
+const gx = await call(exe, `/api/store-links?code=${C}`); t("exec sees approved link", gx.j?.links?.some((l) => l.url.includes("ld-test-1")), gx.j?.links);
+const ge = await call(admin, `/api/store-links?code=${C}`); const lid = ge.j.links.find((l) => l.url.includes("ld-test-1"))?.id;
+await call(admin, "/api/store-links", "POST", { action: "delete", code: C, id: lid });
+const er = await call(mgr, "/api/employee-requests", "POST", { dealerCode: C, payload: { name: "ทดสอบ ผู้ขอ", nickname: "ทดสอบLD", position: "se", level: null, phone: "0800000001", email: "test.ldreq@example.com", lineId: null, birthDate: null, startDate: null, education: null, major: null, notes: "ทดสอบ" } });
+t("leader submits employee request", er.s === 200, er);
+const lst = await call(mgr, "/api/employee-requests?status=pending"); const mine1 = lst.j?.requests?.find((q) => q.id === er.j?.id);
+t("request role label", mine1?.requesterRole === "ผู้จัดการร้าน" && mine1?.requesterName?.includes("ทดสอบ"), mine1);
+t("cancel request", (await call(mgr, "/api/employee-requests", "PATCH", { id: er.j?.id, action: "cancel" })).s === 200);
+t("other store employee request 400", (await call(mgr, "/api/employee-requests", "POST", { dealerCode: "5100034", payload: {} })).s === 400);
+t("store-access list (dealer-only) 200", (await call(mgr, "/api/store-access")).s === 200);
+// Admin ปิดสิทธิ์รายคน
+const off = await call(admin, "/api/admin/store-access", "POST", { action: "person", repCode: "SR9992", leaderDealerAccess: false }); t("admin turn off", off.s === 200, off);
+const me2 = await call(mgr, "/api/me"); t("after off -> role sales no leader", me2.j?.me?.role === "sales" && !me2.j.me.leader, me2.j?.me);
+t("exec still dealer", (await call(exe, "/api/me")).j?.me?.role === "dealer");
+t("admin turn off non-leader rejected", (await call(admin, "/api/admin/store-access", "POST", { action: "person", repCode: "SR0067", leaderDealerAccess: false })).s === 400);
+const on = await call(admin, "/api/admin/store-access", "POST", { action: "person", repCode: "SR9992", leaderDealerAccess: true }); t("admin turn on", on.s === 200, on);
+t("after on -> dealer again", (await call(mgr, "/api/me")).j?.me?.role === "dealer");
+console.log("pass", pass, "fail", fail);

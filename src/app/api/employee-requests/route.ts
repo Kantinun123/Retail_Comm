@@ -133,7 +133,7 @@ export async function POST(req: NextRequest) {
       requested_by: ctx.userId,
       // บัญชีทดสอบ: ติดป้ายให้ Admin รู้ว่าไม่ใช่คำขอจริง
       requester_name: `${ctx.isTest ? "[ทดสอบ] " : ""}${await requesterName(sb, ctx)}`,
-      requester_role: ROLE_LABEL[ctx.role] ?? ctx.role,
+      requester_role: ctx.leader ? (ctx.leader.position === "store_mgr" ? "ผู้จัดการร้าน" : "ผู้บริหารร้าน") : ROLE_LABEL[ctx.role] ?? ctx.role,
       requester_rep: ctx.repCode,
       app_keys: cleanKeys(body.appKeys),
     })

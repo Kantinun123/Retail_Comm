@@ -75,7 +75,13 @@ export async function notifyProfiles(filter: { role?: string; dealerCode?: strin
     if (filter.dealerCode) q = q.eq("dealer_code", filter.dealerCode);
     if (filter.repCode) q = q.eq("rep_code", filter.repCode);
     const { data } = await q.limit(50);
-    await Promise.all((data ?? []).map((u) => pushToUser(sb, u.id as string, msg).catch(() => 0)));
+    const ids = new Set((data ?? []).map((u) => u.id as string));
+    // แจ้งร้าน = รวมผู้บริหาร/ผู้จัดการที่ทำงานในนามร้านด้วย
+    if (filter.role === "dealer" && filter.dealerCode) {
+      const { leaderUsers } = await import("@/lib/server/store-users");
+      (await leaderUsers(sb, [filter.dealerCode])).forEach((l) => ids.add(l.id));
+    }
+    await Promise.all([...ids].map((id) => pushToUser(sb, id, msg).catch(() => 0)));
   } catch {
     /* ไม่บล็อกงานหลัก */
   }
