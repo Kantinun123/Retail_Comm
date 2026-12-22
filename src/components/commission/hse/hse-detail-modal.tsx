@@ -62,7 +62,7 @@ export function HseDetailModal({ s, tab: tab0, round, canExcel, onClose }: { s: 
     intake: `นับ ${m.intake} แบบ (แบบที่ระบุสินค้า) จากแบบรับเข้าทั้งหมด ${m.intakeAll}`,
     evals: `Store Standard เฉลี่ย ${m.std ?? "–"}% จาก ${m.stdMonths} ครั้งที่นับ`,
     csat: `Top 2 Box ${m.top2 ?? "–"}% · ${m.csat} แบบประเมิน (ตัวตั้งของอัตราตอบ)`,
-    served: `ผู้ใช้บริการ ${m.served} ราย (ตัดลูกค้าซ้ำภายในช่วงโปรแกรม) · อัตราตอบ ${m.resp ?? "–"}%`,
+    served: `ผู้ใช้บริการ ${m.served} ราย (Opp CRM ตัดลูกค้าซ้ำภายในช่วงโปรแกรม ไม่รวมงานสำรวจ BA) · อัตราตอบ ${m.resp ?? "–"}%`,
     product: `สินค้า HPB ที่นับ ${mb(m.product)} จากยอดสินค้าทั้งหมด ${mb(m.productAll)}`,
     service: `งานบริการ B2C ที่นับ ${mb(m.service)}`,
   };

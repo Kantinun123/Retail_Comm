@@ -1,5 +1,5 @@
 -- สัดส่วนผู้ประเมิน (Cust Sat response rate) = คนที่ตอบแบบประเมิน / ลูกค้าที่ใช้บริการ
---   HE        : ผู้ประเมิน = cust_sat_lines ; ลูกค้าที่ใช้บริการ = Opp CRM ทั้งหมด (design_intake_lines) + งานสำรวจ BA type S (ba_service_sales_lines)
+--   HE        : ผู้ประเมิน = cust_sat_lines ; ลูกค้าที่ใช้บริการ = Opp CRM (design_intake_lines) อย่างเดียว ไม่รวมงานสำรวจ BA (ตรง HSE KPI2)
 --   SCG Home  : ผู้ประเมิน = scghome_sat_lines ; ลูกค้าที่ใช้บริการ = Job ที่ขายสินค้าได้ใน Odoo (odoo_job_counts, ลูกค้าเดียวกันซื้อซ้ำใกล้กันนับ 1)
 -- ตารางนี้ถูกเขียนโดย scripts/sync-odoo-jobs.mjs (service role) ; RLS เปิดไม่มี policy
 
@@ -29,27 +29,18 @@ as $$
       and ((p_dealer is null and report_active) or code = p_dealer)
   ),
   he_resp as (
-    select c.period, count(*)::int n from cust_sat_lines c join scope s on s.code = c.dealer_code and s.model = 'Housing Expert' group by c.period
+    select c.period, count(*)::int n from cust_sat_lines c join scope s on s.code = (case when c.dealer_code = '5100761' then '5100676' else c.dealer_code end) and s.model = 'Housing Expert' group by c.period
   ),
-  -- ตัดลูกค้าซ้ำ: ลูกค้า 1 ราย (Opp = account_id, BA = ชื่อลูกค้า) นับ 1 ครั้งต่อร้านต่อปี ในเดือนแรกที่ปรากฏ
-  -- (ลูกค้าที่อยู่ทั้ง Opp และ BA แยกไม่ได้ เพราะไม่มีรหัสเชื่อมกัน)
+  -- ตัดลูกค้าซ้ำ: ลูกค้า 1 ราย (Opp = account_id) นับ 1 ครั้งต่อร้านต่อครึ่งปี (ม.ค.-มิ.ย. / ก.ค.-ธ.ค. ตรงช่วงรอบ HSE) ในเดือนแรกที่ปรากฏ ; ร้าน 5100761 รวมเข้า 5100676 เหมือน HSE
   he_opp as (
     select period, count(*)::int n from (
       select min(i.period) period
-      from design_intake_lines i join scope s on s.code = i.dealer_code and s.model = 'Housing Expert'
-      group by i.dealer_code, coalesce(nullif(i.account_id, ''), i.opp_id), substr(i.period, 1, 4)
-    ) x group by period
-  ),
-  he_ba as (
-    select period, count(*)::int n from (
-      select min(b.period) period
-      from ba_service_sales_lines b join scope s on s.code = b.dealer_code and s.model = 'Housing Expert'
-      where b.type_of_job = 'S'
-      group by b.dealer_code, regexp_replace(lower(coalesce(nullif(trim(b.customer_name), ''), b.job_code)), '\s+', '', 'g'), substr(b.period, 1, 4)
+      from design_intake_lines i join scope s on s.code = (case when i.dealer_code = '5100761' then '5100676' else i.dealer_code end) and s.model = 'Housing Expert'
+      group by s.code, coalesce(nullif(i.account_id, ''), i.opp_id), substr(i.period, 1, 4) || case when substr(i.period, 6, 2)::int <= 6 then 'A' else 'B' end
     ) x group by period
   ),
   he_periods as (
-    select period from he_resp union select period from he_opp union select period from he_ba
+    select period from he_resp union select period from he_opp
   ),
   scg_resp as (
     select c.period, count(*)::int n from scghome_sat_lines c join scope s on s.code = c.dealer_code and s.model = 'SCG Home' group by c.period
@@ -72,7 +63,8 @@ as $$
         select jsonb_build_object('model', 'Housing Expert', 'period', p.period,
                  'respondents', coalesce((select n from he_resp where period = p.period), 0),
                  'jobs_a', coalesce((select n from he_opp where period = p.period), 0),
-                 'jobs_b', coalesce((select n from he_ba where period = p.period), 0)) r
+                 -- jobs_b (งานสำรวจ BA) ไม่นับเป็นผู้ใช้บริการแล้ว (ตรง HSE KPI2 แบบ 2: ผู้ประเมิน ÷ Opp)
+                 'jobs_b', 0) r
         from he_periods p
         union all
         select jsonb_build_object('model', 'SCG Home', 'period', p.period,

@@ -203,7 +203,7 @@ function MainView(p: { rows: Row[]; round: HseData["round"] & object; admin: boo
           </div>
           <div className="mt-3 rounded-xl border border-dashed border-indigo-200 bg-indigo-50/60 p-3 text-[11.5px] leading-relaxed text-indigo-900">
             <b>เกณฑ์</b> · สินค้า HPB = DI ลูกค้า Home Owner + Local Contractor (= ช่องทาง Retail) 5 กลุ่ม ไม่นับ WINDSOR / HOME IMPROVEMENT / สินค้างานบริการ / GL-METAL SHEET
-            · งานบริการ B2C 3 กลุ่ม · ผู้ใช้บริการ = Opp CRM + BA สำรวจ ตัดลูกค้าซ้ำภายในช่วงโปรแกรม · เทียบ Power BI ก่อนล็อกผล
+            · งานบริการ B2C 3 กลุ่ม · ผู้ใช้บริการ = Opp CRM (ไม่รวมงานสำรวจ BA) ตัดลูกค้าซ้ำภายในช่วงโปรแกรม · เทียบ Power BI ก่อนล็อกผล
           </div>
         </section>
         {p.admin && (

@@ -2,7 +2,7 @@
 
 /* =============================================================
    สัดส่วนผู้ประเมิน = คนที่ตอบแบบประเมิน / ลูกค้าที่ใช้บริการ
-   - Housing Expert : ผู้ประเมินแบบสอบถามงานบริการ / (Opp CRM ทั้งหมด + งานสำรวจ BA)
+   - Housing Expert : ผู้ประเมินแบบสอบถามงานบริการ / Opp CRM (ไม่รวมงานสำรวจ BA ตรงกับ HSE KPI2)
    - SCG Home       : ผู้ประเมินแบบสอบถามสินค้าและร้าน / Job ที่ขายสินค้าได้ใน Odoo (ลูกค้าซ้ำใกล้กันนับ 1)
    ร้านเดียว = แสดงเฉพาะโมเดลของร้านนั้น ; admin/หัวหน้า Area ทุกร้าน = แสดงทั้งสองโมเดล
    ============================================================= */
@@ -47,14 +47,19 @@ function ModelBlock({ model, rows, year, range }: { model: Row["model"]; rows: R
             ผู้ประเมิน {n0(resp)} / ลูกค้าที่ใช้บริการ {n0(jobs)}
           </p>
           <p className="text-[10px] text-slate-400">
-            {he ? `ลูกค้า Opp CRM ${n0(a)} + ลูกค้า BA สำรวจ ${n0(b)} (ตัดลูกค้าซ้ำแล้ว)` : `Job Odoo ${n0(a)} (ลูกค้าซ้ำใกล้กันนับ 1)`}
+            {he ? `ลูกค้า Opp CRM ${n0(a)} (ตัดลูกค้าซ้ำแล้ว · ไม่รวมงานสำรวจ BA)` : `Job Odoo ${n0(a)} (ลูกค้าซ้ำใกล้กันนับ 1)`}
           </p>
         </div>
         <p className="tnum text-[26px] font-bold leading-none text-[#a11119] shrink-0">{fmtPct(total)}</p>
       </div>
       <div className="mt-2.5 space-y-1.5">
         {months.map((r) => {
-          const v = pct(r.respondents, r.jobs_a + r.jobs_b);
+          /* สะสมภายในครึ่งปีเดียวกัน (ม.ค.-มิ.ย. / ก.ค.-ธ.ค.) ให้ตรงกับช่วงตัดลูกค้าซ้ำ — คำตอบมักมาหลังลูกค้าเข้าใช้บริการ รายเดือนเดี่ยวจึงเกิน 100% ได้ */
+          const half = (p: string) => p.slice(0, 4) + (Number(p.slice(5, 7)) <= 6 ? "A" : "B");
+          const upto = months.filter((m) => half(m.period) === half(r.period) && m.period <= r.period);
+          const cr = upto.reduce((s, m) => s + m.respondents, 0);
+          const cj = upto.reduce((s, m) => s + m.jobs_a + m.jobs_b, 0);
+          const v = pct(cr, cj);
           return (
             <div key={r.period} className="flex items-center gap-2 text-[11px]">
               <span className="w-9 text-slate-500 shrink-0">{mLabel(r.period)}</span>
@@ -62,7 +67,7 @@ function ModelBlock({ model, rows, year, range }: { model: Row["model"]; rows: R
                 <div className="h-full rounded-full bg-[#d32029]" style={{ width: `${Math.min(100, (v ?? 0) * (he ? 2.5 : 10))}%` }} />
               </div>
               <span className="tnum w-28 text-right text-slate-500 shrink-0">
-                {n0(r.respondents)}/{n0(r.jobs_a + r.jobs_b)} · <b className="text-slate-700">{fmtPct(v)}</b>
+                {n0(cr)}/{n0(cj)} · <b className="text-slate-700">{fmtPct(v)}</b>
               </span>
             </div>
           );
@@ -104,7 +109,7 @@ export function EvalResponseCard({ dealerCode, year }: { dealerCode: string | nu
       <ModelBlock model="Housing Expert" rows={rows} year={y} range={range} />
       <ModelBlock model="SCG Home" rows={rows} year={y} range={range} />
       <p className="text-[10px] text-slate-400">
-        ผู้ประเมิน ÷ ลูกค้าที่ใช้บริการ · นับเฉพาะเดือนที่มีการเก็บแบบสอบถาม · ตัวเลขอาจต่างจากรายงาน Power BI เล็กน้อย เพราะวิธีรวมลูกค้าและคัดกรองต่างกัน
+        ผู้ประเมิน ÷ ลูกค้าที่ใช้บริการ · รายเดือนเป็นยอดสะสมในครึ่งปี (ม.ค.-มิ.ย. / ก.ค.-ธ.ค.) และตัดลูกค้าซ้ำตามครึ่งปี เหมือนเกณฑ์ HSE · นับเฉพาะเดือนที่มีการเก็บแบบสอบถาม · ตัวเลขอาจต่างจากรายงาน Power BI เล็กน้อย เพราะวิธีรวมลูกค้าและคัดกรองต่างกัน
       </p>
     </section>
   );

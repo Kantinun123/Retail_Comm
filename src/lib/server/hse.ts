@@ -3,7 +3,7 @@
  * เกณฑ์ (ผู้ใช้ยืนยัน 1–3 ธ.ค. 69):
  *  KPI1 แบบรับเข้าหลังคา = design_intake_lines ที่ design_type ไม่ว่าง และระบุสินค้า (product_solution ไม่ว่าง)
  *  KPI2 Store Standard เฉลี่ย (store_eval_effective) + Top 2 Box (cust_sat overall 9–10) + อัตราตอบ
- *       ผู้ใช้บริการ = Opp CRM (ตัดซ้ำ account_id) + งานสำรวจ BA แถว S (ตัดซ้ำชื่อลูกค้า) นับครั้งเดียวต่อร้าน ภายในช่วงโปรแกรม
+ *       ผู้ใช้บริการ = Opp CRM อย่างเดียว (ตัดซ้ำ account_id) นับครั้งเดียวต่อร้าน ภายในช่วงโปรแกรม (ไม่รวมงานสำรวจ BA)
  *  KPI3 สินค้า = hse_product_lines ลูกค้า Home Owner / Local Contractor 5 กลุ่ม ไม่นับงานบริการ / GL-METAL
  *       + งานบริการ B2C 3 กลุ่ม (service_sales_union = Rudy OB/NONRES + BA)
  *  rules.merge = รหัสร้านเดิม -> ร้านปัจจุบัน (เจ้าของเดียวกัน)
@@ -113,10 +113,7 @@ export async function computeRound(sb: Sb, round: Pick<HseRound, "period_from" |
   const first = new Map<string, SvcRow>(); const svc: SvcRow[] = [];
   const seen = (row: SvcRow) => { svc.push(row); const k = `${row.code}|${row.key}`; const f = first.get(k); if (!f || row.p < f.p || (row.p === f.p && String(row.date) < String(f.date))) first.set(k, row); };
   for (const r of intakeAll) { const c = to(r.dealer_code); if (c && S.has(c)) seen({ code: c, key: "o:" + (r.account_id || r.opp_id), src: "Opp CRM", ref: r.opp_id, cust: r.account_id ? `บัญชี ${r.account_id}` : null, p: r.period, date: r.created_date }); }
-  type Ba = { dealer_code: string | null; period: string; win_date: string | null; customer_name: string | null; job_code: string };
-  for (const r of await all<Ba>(sb, "ba_service_sales_lines", "dealer_code, period, win_date, customer_name, job_code", ["id"], (q) => q.gte("period", FROM).lte("period", TO).eq("type_of_job", "S"))) {
-    const c = to(r.dealer_code); if (c && S.has(c)) seen({ code: c, key: "b:" + String(r.customer_name?.trim() || r.job_code).toLowerCase().replace(/\s+/g, ""), src: "BA สำรวจ (S)", ref: r.job_code, cust: r.customer_name, p: r.period, date: r.win_date });
-  }
+  // ไม่รวมงานสำรวจ BA (หัวหน้าอนุมัติใช้แบบ 2: ผู้ประเมิน ÷ Opp เพราะแบบสอบถามเน้นงานถอดแบบประมาณการ)
   for (const r of svc) {
     const f = first.get(`${r.code}|${r.key}`)!;
     const ok = f === r;
