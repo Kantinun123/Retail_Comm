@@ -65,7 +65,8 @@ function PickerSheet({ mode, onClose }: { mode: Mode; onClose: () => void }) {
           <div><h3 className="text-[15px] font-bold text-slate-900">{mode === "store" ? "ดูผลประโยชน์ร้านค้า" : "ดูผลประโยชน์พนักงาน"}</h3><p className="text-[11px] text-slate-500">{mode === "store" ? "เลือกร้านที่ดูแล · เห็นเหมือนที่ร้านเห็น (อ่านอย่างเดียว)" : "เลือกร้าน แล้วเลือกพนักงาน · อ่านอย่างเดียว"}</p></div>
           <button type="button" onClick={onClose} aria-label="ปิด" className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-500"><Icon name="close" style={{ fontSize: 18 }} /></button>
         </div>
-        <div className="space-y-3 overflow-y-auto px-4 py-3">
+        {/* flex-1: ให้พื้นที่ยืดเต็มหน้าต่าง ไม่งั้นรายการร้าน (dropdown แบบ absolute) ถูกตัดที่ขอบล่างของกล่องที่เลื่อนได้ */}
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
           {models.length > 1 && (
             <div className="flex flex-wrap gap-1.5">
               {["", ...models].map((m) => <button key={m || "all"} type="button" onClick={() => { setModel(m); setDealer(""); setRep(""); }} className={cn("rounded-full px-3 py-1 text-[11.5px] font-semibold ring-1", model === m ? "bg-[#d32029] text-white ring-[#d32029]" : "bg-white text-slate-600 ring-slate-200")}>{m || "ทุกโมเดล"}</button>)}
