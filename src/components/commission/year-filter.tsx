@@ -45,6 +45,28 @@ export function computeYearFilter<T extends { period: string }>(
   return { years, activeYear, multiYear, filtered };
 }
 
+/** ข้อความเมื่อปีที่เลือกไม่มีรายการ: ร้านมีข้อมูลปีอื่น -> "ปี X ยังไม่มีรายการ" + ชวนเลือกปีก่อน ; ไม่เคยมีเลย -> fallback */
+export function EmptyYearNote({
+  hasAny,
+  year,
+  fallback,
+  bare,
+}: {
+  hasAny: boolean;
+  year: string | null;
+  fallback: string;
+  /** true = ไม่ใส่ระยะห่างด้านบน (กล่องที่ไม่มีไอคอน) */
+  bare?: boolean;
+}) {
+  if (!hasAny || !year) return <p className={(bare ? "" : "mt-2 ") + "text-[13px] text-slate-500"}>{fallback}</p>;
+  return (
+    <>
+      <p className={(bare ? "" : "mt-2 ") + "text-[13px] font-semibold text-slate-700"}>ปี {Number(year) + 543} ยังไม่มีรายการ</p>
+      <p className="mt-0.5 text-[11.5px] text-slate-500">เลือกปีก่อนหน้าด้านบนเพื่อดูรายการเดิม</p>
+    </>
+  );
+}
+
 /** รวมยอดของ months ตามปีที่เลือก (year=null -> ทุกปี). getVal ดึงค่าจากแต่ละ month */
 export function sumByYear<T extends { period: string }>(
   months: T[] | undefined | null,

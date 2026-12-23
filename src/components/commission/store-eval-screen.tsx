@@ -16,7 +16,7 @@ import { Icon } from "./icon";
 import { BottomNav } from "./bottom-nav";
 import { doLogout, useHomeHref, useSession } from "@/lib/commission/session";
 import { ProfileCard } from "./profile-card";
-import { YearFilter, computeYearFilter } from "./year-filter";
+import { YearFilter, computeYearFilter, EmptyYearNote } from "./year-filter";
 import {
   fetchEvalSummary,
   fetchEvalMonthLines,
@@ -315,7 +315,7 @@ export function StoreEvalScreen() {
   if (session.isSales) return null;
 
   const allMonths = summary?.months ?? [];
-  const yf = computeYearFilter(allMonths, selectedYear);
+  const yf = computeYearFilter(allMonths, selectedYear, { includeCurrent: true });
   const months = yf.filtered as EvalMonth[];
   const latest = summary?.latest ?? null;
   const count = summary?.count ?? 0;
@@ -452,7 +452,7 @@ export function StoreEvalScreen() {
               <div className="w-12 h-12 mx-auto rounded-2xl bg-red-50 text-[#d32029] flex items-center justify-center">
                 <Icon name="fact_check" className="text-2xl" />
               </div>
-              <p className="mt-2 text-[13px] text-slate-500">ยังไม่มีผลตรวจประเมินสำหรับร้านนี้</p>
+              <EmptyYearNote hasAny={allMonths.length > 0} year={yf.activeYear} fallback="ยังไม่มีผลตรวจประเมินสำหรับร้านนี้" />
             </div>
           ) : (
             <div className="space-y-2">

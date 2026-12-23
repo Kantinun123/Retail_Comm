@@ -17,7 +17,7 @@ import { Icon } from "./icon";
 import { BottomNav } from "./bottom-nav";
 import { doLogout, useHomeHref, useSession } from "@/lib/commission/session";
 import { ProfileCard } from "./profile-card";
-import { YearFilter, computeYearFilter } from "./year-filter";
+import { YearFilter, computeYearFilter, EmptyYearNote } from "./year-filter";
 import { fetchBackMarginSummary } from "@/lib/commission/back-margin-store";
 import { fetchProfitShareSummary } from "@/lib/commission/ba-profit-share-store";
 import { fetchCommissionSummary } from "@/lib/commission/commission-product-store";
@@ -174,7 +174,7 @@ export function BenefitRollupScreen({ kind }: { kind: RollupKind }) {
     .filter((r) => r.total !== 0);
 
   // ตัวกรองปี (auto-show)
-  const yf = computeYearFilter(monthRows, selectedYear);
+  const yf = computeYearFilter(monthRows, selectedYear, { includeCurrent: true });
   const months = yf.filtered as MonthRow[];
 
   // ยอดรวม hero + แยกต่อระบบ คิดเฉพาะปีที่เลือก (ขยับตามปีที่เลือก)
@@ -297,7 +297,7 @@ export function BenefitRollupScreen({ kind }: { kind: RollupKind }) {
               <div className="w-12 h-12 mx-auto rounded-2xl bg-red-50 text-[#d32029] flex items-center justify-center">
                 <Icon name={heroIcon} className="text-2xl" />
               </div>
-              <p className="mt-2 text-[13px] text-slate-500">ยังไม่มีข้อมูลสำหรับร้านนี้</p>
+              <EmptyYearNote hasAny={monthRows.length > 0} year={yf.activeYear} fallback="ยังไม่มีข้อมูลสำหรับร้านนี้" />
             </div>
           ) : (
             <div className="space-y-2 lg:space-y-0 lg:grid lg:grid-cols-2 xl:grid-cols-3 lg:gap-3 lg:items-start">

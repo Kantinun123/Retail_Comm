@@ -11,7 +11,7 @@ import { Icon } from "./icon";
 import { BottomNav } from "./bottom-nav";
 import { useHomeHref, useSession } from "@/lib/commission/session";
 import { ProfileCard } from "./profile-card";
-import { YearFilter, computeYearFilter } from "./year-filter";
+import { YearFilter, computeYearFilter, EmptyYearNote } from "./year-filter";
 import { modelFeatures } from "@/lib/commission/store-models";
 import {
   fetchStoreFeeLines,
@@ -114,7 +114,7 @@ export function LhsStoreFeeScreen() {
   if (!ready || !session) return null;
 
   const allowed = session.isAdmin || modelFeatures(session.dealer?.model).lhsStoreFee;
-  const yf = computeYearFilter(summary?.months ?? [], selectedYear);
+  const yf = computeYearFilter(summary?.months ?? [], selectedYear, { includeCurrent: true });
   const months = yf.filtered;
   const total = months.reduce((s, m) => s + m.transfer, 0);
   const totalFee = months.reduce((s, m) => s + m.dealerFee, 0);
@@ -178,7 +178,7 @@ export function LhsStoreFeeScreen() {
                 </div>
               ) : months.length === 0 ? (
                 <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 text-center text-[13px] text-slate-500">
-                  ยังไม่มีข้อมูลค่าบริการร้าน
+                  <EmptyYearNote hasAny={(summary?.months ?? []).length > 0} year={yf.activeYear} fallback="ยังไม่มีข้อมูลค่าบริการร้าน" bare />
                 </div>
               ) : (
                 <div className="space-y-2 lg:space-y-0 lg:grid lg:grid-cols-2 xl:grid-cols-3 lg:gap-3">

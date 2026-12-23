@@ -16,7 +16,7 @@ import { Icon } from "./icon";
 import { BottomNav } from "./bottom-nav";
 import { doLogout, useHomeHref, useSession } from "@/lib/commission/session";
 import { ProfileCard } from "./profile-card";
-import { YearFilter, computeYearFilter } from "./year-filter";
+import { YearFilter, computeYearFilter, EmptyYearNote } from "./year-filter";
 import { ScghomeSatSection } from "./scghome-sat-section";
 import { EvalResponseCard } from "./eval-response-card";
 import {
@@ -335,7 +335,7 @@ export function CustSatScreen() {
   if (session.isSales) return null;
 
   const allMonths = summary?.months ?? [];
-  const yf = computeYearFilter(allMonths, selectedYear);
+  const yf = computeYearFilter(allMonths, selectedYear, { includeCurrent: true });
   const months = yf.filtered as CsMonth[];
   const count = summary?.count ?? 0;
   const avgPct = summary?.avgPct ?? 0;
@@ -456,7 +456,7 @@ export function CustSatScreen() {
               <div className="w-12 h-12 mx-auto rounded-2xl bg-red-50 text-[#d32029] flex items-center justify-center">
                 <Icon name="reviews" className="text-2xl" />
               </div>
-              <p className="mt-2 text-[13px] text-slate-500">ยังไม่มีข้อมูลความพึงพอใจสำหรับร้านนี้</p>
+              <EmptyYearNote hasAny={allMonths.length > 0} year={yf.activeYear} fallback="ยังไม่มีข้อมูลความพึงพอใจสำหรับร้านนี้" />
             </div>
           ) : (
             <div className="space-y-2">

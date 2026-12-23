@@ -14,7 +14,7 @@ import { Icon } from "./icon";
 import { BottomNav } from "./bottom-nav";
 import { doLogout, useHomeHref, useSession } from "@/lib/commission/session";
 import { ProfileCard } from "./profile-card";
-import { YearFilter, computeYearFilter } from "./year-filter";
+import { YearFilter, computeYearFilter, EmptyYearNote } from "./year-filter";
 import {
   fetchBaSummary,
   fetchBaMonthLines,
@@ -301,7 +301,7 @@ export function BaIncentiveScreen() {
 
   const allMonths = summary?.months ?? [];
   // กรองปี (auto-show เมื่อ >1 ปี)
-  const yf = computeYearFilter(allMonths, selectedYear);
+  const yf = computeYearFilter(allMonths, selectedYear, { includeCurrent: true });
   const months = yf.filtered;
   // ยอดรวม hero คิดจากเดือนที่กรองปีแล้ว (ขยับตามปีที่เลือก)
   const totalIncentive = months.reduce((s, m) => s + m.incentive, 0);
@@ -399,7 +399,7 @@ BA Commission รายเดือน
               <div className="w-12 h-12 mx-auto rounded-2xl bg-red-50 text-[#d32029] flex items-center justify-center">
                 <Icon name="home_repair_service" className="text-2xl" />
               </div>
-              <p className="mt-2 text-[13px] text-slate-500">ยังไม่มีข้อมูลค่าคอมฯ งานบริการสำหรับร้านนี้</p>
+              <EmptyYearNote hasAny={allMonths.length > 0} year={yf.activeYear} fallback="ยังไม่มีข้อมูลค่าคอมฯ งานบริการสำหรับร้านนี้" />
             </div>
           ) : (
             <div className="space-y-2 lg:space-y-0 lg:grid lg:grid-cols-2 xl:grid-cols-3 lg:gap-3">
