@@ -29,9 +29,13 @@ export function yearsOf(periods: string[]): string[] {
  *  T ต้องมี field period เป็น 'YYYY-MM' */
 export function computeYearFilter<T extends { period: string }>(
   items: T[],
-  selected: string | null
+  selected: string | null,
+  /** includeCurrent: มีข้อมูลอยู่แล้วแต่ปีปัจจุบันยังไม่มีรายการ -> ยังให้ปีปัจจุบันเป็นค่าตั้งต้น (แสดง ฿0 + "ยังไม่มีรายการ") แทนการเด้งไปปีก่อน */
+  opts?: { includeCurrent?: boolean }
 ) {
-  const years = yearsOf(items.map((i) => i.period));
+  let years = yearsOf(items.map((i) => i.period));
+  const cur = String(new Date().getFullYear());
+  if (opts?.includeCurrent && years.length && !years.includes(cur)) years = [cur, ...years];
   const activeYear = selected && years.includes(selected) ? selected : years[0] ?? null;
   const multiYear = years.length > 1;
   // ไม่ว่าจะมีกี่ปี ไม่แสดงรายการของปีที่เก่ากว่าช่วงที่กำหนด

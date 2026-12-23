@@ -163,7 +163,8 @@ export function LhsPurchaseDiscountScreen() {
   if (session.isSales) return null;
 
   const allMonths = summary?.months ?? [];
-  const yf = computeYearFilter(allMonths, selectedYear);
+  // เปิดที่ปีปัจจุบันเสมอ (ไม่มีรายการ = ฿0 + แจ้งว่ายังไม่มี) ; เลือกดูปีก่อนได้
+  const yf = computeYearFilter(allMonths, selectedYear, { includeCurrent: true });
   const months = yf.filtered as PdMonth[];
   // ยอดรวม hero คิดจากเดือนที่กรองปีแล้ว (ขยับตามปีที่เลือก)
   const totalDiscount = months.reduce((s, m) => s + m.discount, 0);
@@ -261,7 +262,14 @@ LHS Channel Discount รายเดือน
               <div className="w-12 h-12 mx-auto rounded-2xl bg-red-50 text-[#d32029] flex items-center justify-center">
                 <Icon name="sell" className="text-2xl" />
               </div>
-              <p className="mt-2 text-[13px] text-slate-500">ยังไม่มีข้อมูล LHS Channel Discount สำหรับร้านนี้</p>
+              {allMonths.length > 0 && yf.activeYear ? (
+                <>
+                  <p className="mt-2 text-[13px] font-semibold text-slate-700">ปี {Number(yf.activeYear) + 543} ยังไม่มีรายการ LHS Channel Discount</p>
+                  <p className="mt-0.5 text-[11.5px] text-slate-500">ร้านยังไม่มีงานหลังคาผ่าน LHS ที่ปิด PO ในปีนี้ · เลือกปีก่อนหน้าด้านบนเพื่อดูรายการเดิม</p>
+                </>
+              ) : (
+                <p className="mt-2 text-[13px] text-slate-500">ยังไม่มีข้อมูล LHS Channel Discount สำหรับร้านนี้</p>
+              )}
             </div>
           ) : (
             <div className="space-y-2 lg:space-y-0 lg:grid lg:grid-cols-2 xl:grid-cols-3 lg:gap-3">
