@@ -196,6 +196,7 @@ const BUILTIN: Faq[] = [
   { q: "เปลี่ยนรหัสผ่าน", keywords: ["เปลี่ยนรหัส", "รหัสผ่าน", "password"], a: "เปลี่ยนรหัสผ่านได้ที่เมนู ฉัน → เปลี่ยนรหัสผ่าน ถ้าลืมรหัส กด \"ลืมรหัสผ่าน\" ที่หน้า login แล้ว Admin จะรีเซ็ตให้", roles: null, href: "/app/change-password", cta: "เปลี่ยนรหัสผ่าน" },
   { q: "ติดตั้งแอปบนมือถือ", keywords: ["ติดตั้งแอป", "หน้าจอโฮม", "home screen", "ไอคอน"], a: "เปิดแอปใน Safari (iPhone) หรือ Chrome (Android) แล้วเลือก \"เพิ่มลงหน้าจอโฮม\" (ใน LINE ติดตั้งไม่ได้ ต้องเปิดในเบราว์เซอร์ก่อน) เปิดแจ้งเตือนได้ที่เมนู ฉัน", roles: null, href: null, cta: null },
   { q: "ติดต่อผู้ดูแลระบบ", keywords: ["ติดต่อ", "ผู้ดูแล", "เจ้าหน้าที่", "admin", "แอดมิน"], a: "__contact__", roles: null, href: null, cta: null },
+  { q: "โปรโมชั่นเดือนนี้มีอะไร", keywords: ["โปรโมชั่น", "โปรโมชัน", "promotion", "ส่วนลด", "ของแถม"], a: "รวมโปรโมชั่นทั้งหมดอยู่ในลิงก์ด้านล่างค่ะ (อยู่ที่หน้าเครื่องมือ หัวข้อ โปรโมชั่น ด้วย)", roles: ["sales", "dealer", "area", "admin"], href: "/api/promo/go?k=storemate", cta: "เปิดรวมโปรโมชั่น" },
 ];
 let faqCache: { at: number; faqs: Faq[] } | null = null;
 const clean = (s: string | undefined) => String(s ?? "").replace(/\s+/g, " ").trim();

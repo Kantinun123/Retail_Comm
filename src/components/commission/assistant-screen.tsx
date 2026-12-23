@@ -327,7 +327,9 @@ export function AssistantScreen() {
                 {m.ans?.items && <ul className="mt-2 space-y-1.5">{m.ans.items.map((it) => <li key={it.key}><BriefRow it={it} /></li>)}</ul>}
                 {m.ans?.node && <div className="mt-2.5">{m.ans.node}</div>}
                 {m.ans?.draft && <DraftBox text={m.ans.draft} />}
-                {m.ans?.cta && <Link href={m.ans.cta.href} className="mt-2 inline-flex items-center gap-1 rounded-xl bg-red-50 px-3 py-1.5 text-[12px] font-bold text-[#d32029]">{m.ans.cta.label}<Icon name="chevron_right" style={{ fontSize: 16 }} /></Link>}
+                {m.ans?.cta && (/^(https?:|\/api\/)/.test(m.ans.cta.href)
+            ? <a href={m.ans.cta.href} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex items-center gap-1 rounded-xl bg-red-50 px-3 py-1.5 text-[12px] font-bold text-[#d32029]">{m.ans.cta.label}<Icon name="open_in_new" style={{ fontSize: 15 }} /></a>
+            : <Link href={m.ans.cta.href} className="mt-2 inline-flex items-center gap-1 rounded-xl bg-red-50 px-3 py-1.5 text-[12px] font-bold text-[#d32029]">{m.ans.cta.label}<Icon name="chevron_right" style={{ fontSize: 16 }} /></Link>)}
               </div>
             </div>
           ))}

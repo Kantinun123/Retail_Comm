@@ -14,6 +14,7 @@ import { useSession } from "@/lib/commission/session";
 import { DESIGNER_PHASE, baht, dateTh, fetchBoqList, needLabel, slaBadge, type BoqListItem, type BoqRole, type BoqStatus } from "@/lib/commission/boq-store";
 import { BoqHeader, StatusPill, btn, card } from "./boq-shared";
 import { BoqViewSwitch, canSwitchBoqView, rememberedBoqView } from "./boq-view-switch";
+import { PromotionsSection } from "../promotions-section";
 
 type Tab = { key: string; label: string; match: (j: BoqListItem) => boolean };
 
@@ -202,6 +203,7 @@ export function BoqListScreen() {
         {(role === "designer" || role === "marketing" || role === "sales") && (
           <PushToggle hideWhenOn offNote={role === "designer" ? "เปิดไว้เพื่อรู้ทันทีเมื่อมีคำขอ BOQ ใหม่ / ถูกขอแก้ไข" : role === "sales" ? "เปิดไว้เพื่อรู้ทันทีเมื่อห้องแบบรับงาน / ส่ง BOQ แล้ว" : "เปิดไว้รับสรุปรายสัปดาห์ และงานที่เกินกำหนด"} />
         )}
+        {role === "marketing" && <PromotionsSection />}
         {data && role !== "sales" && role !== "designer" && (
           <div className="flex gap-2 lg:hidden">
             <Link href="/app/boq/overview" className="flex-1 text-center py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-[12px] font-bold">ภาพรวม</Link>

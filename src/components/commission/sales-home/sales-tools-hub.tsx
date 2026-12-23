@@ -11,6 +11,7 @@ import { KIND_META, categoriesOf, fetchSalesTools, type SalesTool } from "@/lib/
 import { SalesHeader, SectionTitle, glass } from "./shared";
 import { AreaBenefitCards } from "./area-benefit-picker";
 import { LeaderViewCard } from "./leader-view-card";
+import { PromotionsSection } from "@/components/commission/promotions-section";
 
 const FORMS = [
   { t: "ขอ BOQ DECAAR", s: "ส่งงานให้ห้องแบบทำ BOQ / 3D", i: "design_services", href: "/app/boq/new" },
@@ -95,6 +96,8 @@ export function SalesToolsHub({ variant = "sales" }: { variant?: "sales" | "deal
           </Link>
         ))}
       </div>
+
+      <PromotionsSection className="mt-5" />
 
       <SectionTitle icon="open_in_new" title="ระบบที่ใช้ร่วม" note="เปิดแท็บใหม่" />
       <div className="grid grid-cols-2 gap-2 xl:grid-cols-3">

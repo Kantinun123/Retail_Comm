@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "./icon";
 import { BottomNav } from "./bottom-nav";
+import { PromotionsSection } from "./promotions-section";
 import { cn } from "@/lib/utils";
 import { useHomeHref, useSession } from "@/lib/commission/session";
 import { KIND_META, categoriesOf, fetchSalesTools, type SalesTool } from "@/lib/commission/sales-tools-store";
@@ -69,6 +70,7 @@ export function SalesToolsScreen() {
         </div>
       </header>
       <div className="space-y-3 pb-24">
+        <PromotionsSection />
         <div className="relative">
           <Icon name="search" className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" style={{ fontSize: 18 }} />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหา เช่น Truss, ราคา, รางน้ำ" className="w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 py-2.5 text-[13px] outline-none focus:border-teal-400" />
