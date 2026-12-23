@@ -158,6 +158,49 @@ for (let r = 1; r < d.length; r++) {
 }
 console.log(`ชีต: ${lines.size} การตรวจ | ข้ามซ้ำ ${dupSub} | ไม่มีรหัสร้าน ${noCode} | วันที่อ่านไม่ได้ ${noDate} | รหัสร้านไม่อยู่ในระบบ ${unknownDealer}`);
 
+/* ---------- ตรวจคะแนนขัดกันเอง (Jotform คิดคะแนนไม่ครบ) ----------
+   เกณฑ์ 2026: ข้อร้าน x3 ; ความพร้อมพนักงาน 2/2/3 ; ออกแบบประมาณการ x5 ; พนักงานขาย x5
+   หมวดพนักงาน = เฉลี่ยคนที่ถูกตรวจ (คนที่ 1-3) ; ไม่มีคน = 0
+   คะแนนรวมไม่ตรงกับผลรวมรายด้าน หรือไม่ตรงกับ % -> คิดใหม่จากข้อย่อย
+   ใช้ค่าที่คิดใหม่เฉพาะเมื่อตรงกับ % ของชีต (2 แหล่งยืนยันกัน) ; ไม่ตรง = คงค่าชีตไว้ แค่แจ้ง Admin */
+const WEIGHT = { s1_sign: [3], s2_booth: Array(7).fill(3), s3_counter: Array(3).fill(3), s4_staff: [2, 2, 3], s5_estimate: Array(5).fill(5), s6_sales: Array(7).fill(5) };
+const CATS = Object.keys(WEIGHT);
+function recompute(its) {
+  const out = {};
+  for (const cat of CATS) {
+    const w = WEIGHT[cat];
+    const byPerson = new Map();
+    for (const it of its) {
+      if (it.category_key !== cat) continue;
+      const k = it.staff_no ?? 0;
+      byPerson.set(k, (byPerson.get(k) ?? 0) + (it.passed ? w[it.item_no - 1] ?? 0 : 0));
+    }
+    const vals = [...byPerson.values()];
+    out[cat] = vals.length ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 100) / 100 : 0;
+  }
+  out.total = Math.round(CATS.reduce((a, c) => a + out[c], 0) * 100) / 100;
+  return out;
+}
+// ทดสอบ: --simulate-mismatch <submission_id> = ทำให้คะแนนของ submission นั้นเสียแบบ Jotform (เฉพาะในหน่วยความจำ)
+{ const i = process.argv.indexOf("--simulate-mismatch"); const ln = i >= 0 ? lines.get(process.argv[i + 1]) : null;
+  if (ln) { for (const c of CATS) ln[c] = 0; ln.s4_staff = 7; ln.total_score = 7; console.log(`(จำลอง) ${ln.submission_id} คะแนนรวม 7`); } }
+const mismatches = []; // { line, calc, fixed }
+let calcAgree = 0;
+for (const [subId, ln] of lines) {
+  const calc = recompute(items.get(subId) ?? []);
+  const secSum = CATS.reduce((a, c) => a + Number(ln[c] ?? 0), 0);
+  if (Math.abs(calc.total - Number(ln.total_score)) <= 0.5) calcAgree++;
+  else if (!APPLY) console.log(`  (สูตรต่างจากชีต) ${subId} ${ln.dealer_code} ${ln.eval_date}: ชีต ${ln.total_score} [${CATS.map((c) => ln[c]).join("/")}] | ข้อย่อย ${calc.total} [${CATS.map((c) => calc[c]).join("/")}]`);
+  const max = Number(ln.max_score) || 100;
+  const bad = Math.abs(secSum - Number(ln.total_score)) > 0.5 || Math.abs(Number(ln.total_score) / max - Number(ln.pct)) > 0.01;
+  if (!bad) continue;
+  const fixed = Math.abs(calc.total / max - Number(ln.pct)) <= 0.01;
+  if (fixed) { for (const c of CATS) ln[c] = calc[c]; ln.total_score = calc.total; }
+  mismatches.push({ line: ln, calc, fixed });
+}
+console.log(`ตรวจคะแนน: คิดจากข้อย่อยตรงกับชีต ${calcAgree}/${lines.size} | คะแนนขัดกันเอง ${mismatches.length} (แก้จากข้อย่อย ${mismatches.filter((m) => m.fixed).length})`);
+mismatches.forEach((m) => console.log(`  ! ${m.line.submission_id} ${m.line.dealer_code} ${m.line.eval_date}: ชีต ${m.fixed ? "(แก้แล้ว) " : ""}% ${Math.round(Number(m.line.pct) * 1000) / 10} | คิดจากข้อย่อย ${m.calc.total}`));
+
 /* ---------- ฐานข้อมูล ---------- */
 async function pageAll(table, cols) {
   const out = [];
@@ -224,3 +267,30 @@ for (let i = 0; i < delIds.length; i += 200) {
 }
 const { count } = await sb.from("store_eval_lines").select("id", { count: "exact", head: true });
 console.log(`\nDONE: เพิ่ม ${toInsert.length} | แก้ ${toUpdate.length} | ลบ ${toDelete.length} | ข้อย่อยเขียนใหม่ ${newItems.length} แถว | ทั้งตาราง ${count} การตรวจ`);
+
+/* ---------- แจ้ง Admin (กระดิ่งในแอป) เมื่อพบคะแนนขัดกันเอง : 1 ครั้งต่อ submission ---------- */
+if (mismatches.length) {
+  const emails = String(env.STORE_EVAL_ALERT_EMAILS ?? "kantinkn@scg.com").toLowerCase().split(",").map((s) => s.trim()).filter(Boolean);
+  const userIds = [];
+  for (let page = 1; page < 20; page++) {
+    const { data, error } = await sb.auth.admin.listUsers({ page, perPage: 1000 });
+    if (error) { console.error("หา Admin ที่ต้องแจ้งไม่สำเร็จ:", error.message); break; }
+    data.users.forEach((u) => { if (emails.includes(String(u.email ?? "").toLowerCase())) userIds.push(u.id); });
+    if (data.users.length < 1000) break;
+  }
+  let sent = 0;
+  for (const m of mismatches) {
+    const tag = `store-eval-mismatch-${m.line.submission_id}`;
+    const { count: had } = await sb.from("user_notifications").select("id", { count: "exact", head: true }).eq("tag", tag);
+    if (had) continue;
+    const name = m.line.dealer_name ?? m.line.dealer_code;
+    const body = m.fixed
+      ? `${name} ตรวจ ${m.line.eval_date}: คะแนนรวมในชีตไม่ตรงกับผลข้อย่อย แอปคิดใหม่จากข้อย่อยเป็น ${m.calc.total}/100 แล้ว — แจ้งเจ้าของฟอร์มให้บันทึก Submission ${m.line.submission_id} ใน Jotform ใหม่`
+      : `${name} ตรวจ ${m.line.eval_date}: คะแนนรวม/รายด้าน/% ในชีตขัดกันเอง (Submission ${m.line.submission_id}) — ตรวจใน Jotform`;
+    const rows = userIds.map((uid) => ({ user_id: uid, title: "ผลตรวจร้านคะแนนไม่ตรงกัน", body, url: "/app/store-eval", tag }));
+    if (!rows.length) continue;
+    const { error } = await sb.from("user_notifications").insert(rows);
+    if (error) console.error("บันทึกแจ้งเตือนไม่สำเร็จ:", error.message); else sent++;
+  }
+  console.log(`แจ้ง Admin: ${sent} รายการ`);
+}
