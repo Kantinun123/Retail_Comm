@@ -36,6 +36,7 @@ const F = {
   lhs: SP + "RSS  System - PRD_CSD/win_contract_all.xlsx",
   crm: SP + "RSS  System - PRD_CSD/crm_trn_opportunity.xlsx",
   crmLead: SP + "RSS  System - PRD_CSD/crm_trn_lead.xlsx",
+  crmAccount: SP + "RSS  System - PRD_CSD/crm_trn_account.xlsx",
   rudyAll: SP + "RSS  System - PRD_CSD/rudy_project_all.xlsx",
   neo: SP + "RSS  System - rawdata_neo/NEO Report.xlsx",
   lhsCommHe: SP + "RSS  System - commission/summaryData_HousingExpert_2026.xlsx",
@@ -67,6 +68,8 @@ const JOBS = [
   // ไฟล์เดียวกับ LHS/Rudy: อัปเดตลูกค้าของงาน + คำนวณสถานะกลุ่ม Line ใหม่ (ต้องอยู่หลังงาน "lhs")
   { id: "line-groups", group: "sharepoint", label: "กลุ่ม Line ลูกค้า", file: F.lhs, args: ["scripts/import-line-groups.mjs", "--apply", "--win", F.lhs] },
   { id: "design-intake", group: "sharepoint", label: "แบบรับเข้า (CRM)", file: F.crm, args: ["scripts/sync-design-intake.mjs", "--apply", "--file", F.crm] },
+  // ชื่อ/เบอร์ลูกค้าของ Opp (รายละเอียดสัดส่วนผู้ประเมิน) — ต้องอยู่หลัง design-intake
+  { id: "crm-accounts", group: "sharepoint", label: "ชื่อลูกค้า CRM (บัญชีของ Opp)", file: F.crmAccount, args: ["--max-old-space-size=6144", "scripts/sync-crm-accounts.mjs", "--apply", "--file", F.crmAccount] },
   // Timeline ลูกค้า: Rudy (rudy_project_all + win_contract_all + rudy_upload_file) + App Script + Sheet BA + DB — ตรวจการเปลี่ยนจากไฟล์ Rudy
   { id: "customer-timeline", group: "sharepoint", label: "Timeline ลูกค้า", file: F.rudyAll, args: ["scripts/sync-customer-timeline.mjs", "--apply"] },
   { id: "customer-timeline-neo", group: "sharepoint", label: "Timeline ลูกค้า (ติดตั้ง/ส่งมอบจาก NEO)", file: F.neo, args: ["scripts/sync-customer-timeline.mjs", "--apply"] },
