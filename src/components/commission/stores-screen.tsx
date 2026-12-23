@@ -24,6 +24,7 @@ import {
 } from "@/lib/commission/employee-store";
 import { PlatformBadge } from "./store-links/platform-badge";
 import { platformOf } from "@/lib/commission/store-link-platforms";
+import { openStoreView } from "@/lib/commission/open-store-view";
 import { cn } from "@/lib/utils";
 import { modelBadgeClass } from "@/lib/commission/store-models";
 import { StoreCreateModal } from "./store-create-modal";
@@ -201,9 +202,11 @@ export function StoresScreen() {
   );
 
   // Area/Coach/หัวหน้า Area: เลือกร้านแล้วเปิดหน้าหลักของร้านนั้น (ทุกกล่องกรองเฉพาะร้านนี้)
-  function openStoreData(code: string) {
-    setAreaStore(code);
-    router.push("/app/home");
+  // -> ดูในมุมร้านค้า (เห็นเหมือนที่ร้านเห็น) ; ร้านที่ยังไม่มีบัญชีร้านค้า = แบบเดิม (เลือกร้านแล้วเปิดหน้าหลัก)
+  async function openStoreData(code: string) {
+    const r = await openStoreView(code, "/app/stores");
+    if (!r.ok) { window.alert(r.error); return; }
+    if (r.fallback) router.push(r.href); else router.replace(r.href);
   }
 
   function pickStatus(v: "active" | "all" | "inactive") {

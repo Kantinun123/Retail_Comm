@@ -47,7 +47,7 @@ export async function POST(req: NextRequest) {
   const action = String(body.action ?? "");
   if (!Number.isFinite(id)) return NextResponse.json({ ok: false, error: "missing id" }, { status: 400 });
   const sb = createServiceClient();
-  const { data: row } = await sb.from("employee_requests").select("id, status, dealer_code, payload, photo_url, app_keys").eq("id", id).maybeSingle();
+  const { data: row } = await sb.from("employee_requests").select("id, status, dealer_code, payload, photo_url, app_keys").eq("id", id).eq("kind", "new").maybeSingle();
   if (!row) return NextResponse.json({ ok: false, error: "ไม่พบคำขอ" }, { status: 404 });
   if (row.status !== "pending") return NextResponse.json({ ok: false, error: "คำขอนี้ดำเนินการไปแล้ว" }, { status: 409 });
   const now = new Date().toISOString();

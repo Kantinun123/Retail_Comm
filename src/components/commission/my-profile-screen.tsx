@@ -33,6 +33,9 @@ import {
   type Person,
 } from "@/lib/commission/my-profile-store";
 import { fetchEmployeeRequests, type EmployeeRequest } from "@/lib/commission/employee-request-store";
+import { useViewAs } from "@/lib/commission/view-as";
+import { EmployeeEditRequestSheet } from "./employee-edit-request-sheet";
+import { openStoreView } from "@/lib/commission/open-store-view";
 import { cn } from "@/lib/utils";
 
 const KIND: Record<MeKind, { label: string; hero: string; sub: string; node: string; nodeSub: string; avatar: string }> = {
@@ -45,7 +48,8 @@ const KIND: Record<MeKind, { label: string; hero: string; sub: string; node: str
 
 const PAGE = 4; // ร้านที่แสดงก่อนกด "ดูเพิ่ม"
 
-type SheetPerson = { c: Contact; sub: string; tone: string; tenure?: string | null };
+/** editRep = รหัสพนักงานในร้านที่ขอแก้ไขข้อมูลได้ (Area / Coach ไม่อยู่ในคำขอนี้) */
+type SheetPerson = { c: Contact; sub: string; tone: string; tenure?: string | null; editRep?: string };
 
 export function MyProfileScreen() {
   const { session, ready } = useSession();
@@ -56,6 +60,9 @@ export function MyProfileScreen() {
   const [reload, setReload] = useState(0);
   const [editing, setEditing] = useState(false);
   const [sheet, setSheet] = useState<SheetPerson | null>(null);
+  // ขอแก้ไขข้อมูลพนักงาน (Area / Coach) -> Admin อนุมัติ ; โหมดดูในฐานะ = อ่านอย่างเดียว
+  const [reqEdit, setReqEdit] = useState<{ repCode: string; name: string } | null>(null);
+  const viewAs = useViewAs();
   const [pending, setPending] = useState<Map<string, EmployeeRequest[]>>(() => new Map());
 
   // คำขอเพิ่มพนักงานที่รออนุมัติ (กลุ่ม Area) -> แสดงเป็นเส้นประในร้าน
@@ -145,7 +152,7 @@ export function MyProfileScreen() {
             {data.me.kind === "admin" ? (
               <AdminTeam admins={data.admins} onOpen={(c) => setSheet({ c, sub: c.title ?? "ผู้ดูแลระบบ", tone: KIND.admin.avatar })} />
             ) : (
-              <OrgView data={data} isArea={session.isArea} pending={pending} onOpen={setSheet} onOpenStore={(code) => { setAreaStore(code); router.push("/app/home"); }} />
+              <OrgView data={data} isArea={session.isArea} pending={pending} onOpen={setSheet} onOpenStore={(code) => { void openStoreView(code, "/app/member").then((r) => { if (!r.ok) window.alert(r.error); else if (r.fallback) router.push(r.href); else router.replace(r.href); }); }} />
             )}
           </>
         )}
@@ -161,7 +168,14 @@ export function MyProfileScreen() {
           }}
         />
       )}
-      {sheet && <ContactSheet p={sheet} onClose={() => setSheet(null)} />}
+      {sheet && (
+        <ContactSheet
+          p={sheet}
+          onClose={() => setSheet(null)}
+          onRequestEdit={session.isArea && !viewAs && sheet.editRep ? () => { setReqEdit({ repCode: sheet.editRep!, name: sheet.c.nickname ? `${sheet.c.name} (${sheet.c.nickname})` : sheet.c.name }); setSheet(null); } : undefined}
+        />
+      )}
+      {reqEdit && <EmployeeEditRequestSheet repCode={reqEdit.repCode} name={reqEdit.name} onClose={() => setReqEdit(null)} />}
 
       <BottomNav active="member" />
     </>
@@ -288,7 +302,8 @@ function OrgView({
     const store = stores.find((s) => s.code === p.dealerCode);
     const pos = p.position ? POSITION_LABEL[p.position] : "พนักงาน";
     const lv = p.level ? ` ระดับ ${p.level}` : "";
-    return { c: p, sub: `${pos}${lv}${store ? ` · ${store.name}` : ""}`, tone: toneOf(p.position), tenure: tenureFromStartDate(p.startDate) };
+    const staff = !!p.dealerCode && p.position !== "area_mng" && p.position !== "coach";
+    return { c: p, sub: `${pos}${lv}${store ? ` · ${store.name}` : ""}`, tone: toneOf(p.position), tenure: tenureFromStartDate(p.startDate), editRep: staff ? p.repCode : undefined };
   };
   const supSheet = (p: Person, label: string, n: number): SheetPerson => ({ c: p, sub: `${label} · ดูแล ${n} ร้าน`, tone: toneOf(p.position) });
 
@@ -707,7 +722,7 @@ function Avatar({ c, size, tone }: { c: Contact; size: number; tone: string }) {
 
 /* ---------------- การ์ดติดต่อ (bottom sheet) ---------------- */
 
-function ContactSheet({ p, onClose }: { p: SheetPerson; onClose: () => void }) {
+function ContactSheet({ p, onClose, onRequestEdit }: { p: SheetPerson; onClose: () => void; onRequestEdit?: () => void }) {
   const { c } = p;
   const tel = c.phone ? `tel:${c.phone.replace(/[^0-9+]/g, "")}` : null;
   const actions = [
@@ -746,6 +761,12 @@ function ContactSheet({ p, onClose }: { p: SheetPerson; onClose: () => void }) {
           <InfoRow k="Line" v={c.lineId} />
           <InfoRow k="อีเมล" v={c.email} />
         </dl>
+        {onRequestEdit && (
+          <button type="button" onClick={onRequestEdit} className="mt-4 flex w-full items-center justify-center gap-1.5 rounded-2xl border border-slate-200 py-2.5 text-[12.5px] font-bold text-slate-700 hover:border-red-200 hover:text-[#d32029]">
+            <Icon name="edit_note" style={{ fontSize: 17 }} />
+            ขอแก้ไขข้อมูลพนักงาน (Admin อนุมัติ)
+          </button>
+        )}
       </div>
     </div>
   );

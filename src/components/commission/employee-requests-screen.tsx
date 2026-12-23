@@ -13,6 +13,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Icon } from "./icon";
 import { BottomNav } from "./bottom-nav";
 import { EmployeeRequestForm, type StoreOpt } from "./employee-request-form";
+import { EmployeeEditsPanel } from "./employee-edits-panel";
 import { useHomeHref, useSession } from "@/lib/commission/session";
 import { refreshAdminPending } from "@/lib/commission/admin-pending";
 import { fetchMyProfile } from "@/lib/commission/my-profile-store";
@@ -53,6 +54,7 @@ export function EmployeeRequestsScreen() {
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [tab, setTab] = useState<Tab>("pending");
+  const [kind, setKind] = useState<"new" | "edit">(() => (sp.get("tab") === "edit" ? "edit" : "new"));
   const [onlyMine, setOnlyMine] = useState(false);
   const [form, setForm] = useState<FormState>(() =>
     sp.get("new") === "1" ? { initial: { dealerCode: sp.get("store") } } : null
@@ -175,13 +177,27 @@ export function EmployeeRequestsScreen() {
             <Icon name="arrow_back" className="text-xl" />
           </Link>
           <div className="flex flex-col">
-            <span className="font-bold text-[15px] text-[#231313] leading-tight">{isAdmin ? "คำขอเพิ่มพนักงาน" : "แจ้งเพิ่มพนักงานใหม่"}</span>
-            <span className="text-[11px] font-semibold text-[#b21e1e]">{isAdmin ? "ตรวจ / แก้ / อนุมัติ" : "คำขอของฉัน + ร้านที่ดูแล"}</span>
+            <span className="font-bold text-[15px] text-[#231313] leading-tight">คำขอพนักงาน</span>
+            <span className="text-[11px] font-semibold text-[#b21e1e]">{isAdmin ? "เพิ่มใหม่ / ขอแก้ไข · ตรวจและอนุมัติ" : "คำขอของฉัน + ร้านที่ดูแล"}</span>
           </div>
         </div>
       </header>
 
       <div className="space-y-3 pb-24">
+        {/* ประเภทคำขอ: เพิ่มพนักงานใหม่ / ขอแก้ไขข้อมูลพนักงาน (?tab=edit จากแจ้งเตือน) */}
+        <div className="grid grid-cols-2 gap-1 rounded-2xl bg-slate-100 p-1" role="tablist" aria-label="ประเภทคำขอ">
+          {([["new", "เพิ่มพนักงานใหม่", "person_add"], ["edit", "ขอแก้ไขข้อมูล", "edit_note"]] as const).map(([k, l, i]) => (
+            <button key={k} type="button" role="tab" aria-selected={kind === k} onClick={() => setKind(k)} className={cn("flex items-center justify-center gap-1 rounded-xl py-2 text-[12.5px] font-bold transition", kind === k ? "bg-white text-slate-900 shadow-sm" : "text-slate-500")}>
+              <Icon name={i} style={{ fontSize: 16 }} />{l}
+            </button>
+          ))}
+        </div>
+        {kind === "edit" ? (
+          <>
+            {!isAdmin && <p className="rounded-xl bg-white px-3 py-2 text-[11.5px] text-slate-500">ขอแก้ไขได้จากปุ่ม &quot;ขอแก้ไข&quot; บนการ์ดพนักงานในหน้ารายละเอียดร้าน{session.isArea ? " หรือรายชื่อพนักงานในหน้า \"ฉัน\"" : ""} · Admin อนุมัติก่อนมีผล</p>}
+            <EmployeeEditsPanel isAdmin={isAdmin} />
+          </>
+        ) : (<>
         {!isAdmin && (
           <button
             type="button"
@@ -352,6 +368,7 @@ export function EmployeeRequestsScreen() {
             );
           })
         )}
+        </>)}
       </div>
 
       {form && (

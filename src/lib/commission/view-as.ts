@@ -67,11 +67,11 @@ export async function fetchLeaderViewAs(): Promise<{ level: 1 | 2; dealerCode: s
 /** หน้าที่ต้องกลับไปเมื่อออกจากโหมด (ตั้งตอน Area/Coach เริ่มดูในมุมร้านค้า) */
 const RETURN_KEY = "viewAsReturn";
 /** เริ่มดูในฐานะผู้ใช้ (Admin ส่ง userId ; Area/Coach/หัวหน้า Area ส่ง dealerCode = ดูในมุมร้านค้า) -> คืนหน้าแรกของผู้ใช้คนนั้น (หรือข้อความผิดพลาด) */
-export async function startViewAs(userId: string, opts?: { dealerCode?: string; repCode?: string; returnTo?: string }): Promise<{ ok: true; href: string } | { ok: false; error: string }> {
+export async function startViewAs(userId: string, opts?: { dealerCode?: string; repCode?: string; returnTo?: string }): Promise<{ ok: true; href: string } | { ok: false; error: string; status?: number }> {
   const body = opts?.repCode ? { repCode: opts.repCode } : opts?.dealerCode ? { dealerCode: opts.dealerCode } : { userId };
   const res = await fetch("/api/admin/view-as", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const j = await res.json().catch(() => null);
-  if (!res.ok || !j?.ok) return { ok: false, error: j?.error ?? `HTTP ${res.status}` };
+  if (!res.ok || !j?.ok) return { ok: false, error: j?.error ?? `HTTP ${res.status}`, status: res.status };
   if (opts?.returnTo) sessionStorage.setItem(RETURN_KEY, opts.returnTo);
   sessionStorage.setItem(KEY, JSON.stringify({ ...j.target, startedAt: new Date().toISOString() }));
   sessionStorage.removeItem(LOGGED_OUT_KEY);

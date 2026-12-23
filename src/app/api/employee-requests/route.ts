@@ -64,6 +64,7 @@ export async function GET(req: NextRequest) {
   let q = sb
     .from("employee_requests")
     .select("id, status, dealer_code, payload, photo_url, requested_by, requester_name, requester_role, created_at, updated_at, reviewed_at, reject_reason, created_rep_code, app_keys")
+    .eq("kind", "new") // คำขอแก้ไขข้อมูล (kind = edit) อยู่ที่ /api/employee-edits
     .order("created_at", { ascending: false })
     .limit(300);
   if (status && STATUSES.has(status)) q = q.eq("status", status);
@@ -156,7 +157,7 @@ export async function PATCH(req: NextRequest) {
   const action = String(body.action ?? "");
   if (!Number.isFinite(id)) return NextResponse.json({ ok: false, error: "missing id" }, { status: 400 });
   const sb = createServiceClient();
-  const { data: row } = await sb.from("employee_requests").select("id, status, requested_by, dealer_code").eq("id", id).maybeSingle();
+  const { data: row } = await sb.from("employee_requests").select("id, status, requested_by, dealer_code").eq("id", id).eq("kind", "new").maybeSingle();
   if (!row || row.requested_by !== ctx.userId) return NextResponse.json({ ok: false, error: "ไม่พบคำขอของคุณ" }, { status: 404 });
   if (row.status !== "pending") return NextResponse.json({ ok: false, error: "คำขอนี้ไม่ได้อยู่ในสถานะรออนุมัติแล้ว" }, { status: 409 });
 

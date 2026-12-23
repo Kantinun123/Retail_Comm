@@ -29,6 +29,7 @@ import { fetchSaleReps, type SaleRep } from "@/lib/commission/sale-reps-store";
 import { fetchEmployeeRequests } from "@/lib/commission/employee-request-store";
 import { chronicText, EVAL_FORM_URL, fetchTracking, monthLabel, shortDate, type TrackStore, type Tracking } from "@/lib/commission/eval-tracking-store";
 import { enablePush, getPushState, type PushState } from "@/lib/commission/push-client";
+import { openStoreView } from "@/lib/commission/open-store-view";
 import { cn } from "@/lib/utils";
 
 type Picker = null | "store" | "staff";
@@ -158,10 +159,12 @@ export function AreaHomeScreen() {
     setDealer("");
     setRep("");
   }
-  function goStore() {
+  // ดูในมุมร้านค้า ; ร้านที่ยังไม่มีบัญชีร้านค้า = แบบเดิม
+  async function goStore() {
     if (!dealer) return;
-    setAreaStore(dealer);
-    router.push("/app/home");
+    const r = await openStoreView(dealer, "/app/area-home");
+    if (!r.ok) { window.alert(r.error); return; }
+    if (r.fallback) router.push(r.href); else router.replace(r.href);
   }
   function goStaff() {
     if (!dealer || !rep) return;

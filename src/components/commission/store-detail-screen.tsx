@@ -19,6 +19,9 @@ import { ViewAsStoreButton } from "./view-as-store-button";
 import { StoreLinksCard, StoreLinksQuick, useStoreLinks } from "./store-links/store-links-card";
 import { BottomNav } from "./bottom-nav";
 import { EmployeeEditModal } from "./employee-edit-modal";
+import { EmployeeEditRequestSheet } from "./employee-edit-request-sheet";
+import { usePendingEdits } from "@/lib/commission/employee-edit-store";
+import { useViewAs } from "@/lib/commission/view-as";
 import { SupervisorPickerModal } from "./supervisor-picker-modal";
 import { useSession, useHomeHref } from "@/lib/commission/session";
 import { getStoreTeamCaps } from "@/lib/commission/permissions";
@@ -82,6 +85,11 @@ export function StoreDetailScreen({ code }: { code: string }) {
   const [msg, setMsg] = useState<string | null>(null);
   // modal แก้ไขพนักงาน: undefined = ปิด, null = เพิ่มใหม่, Employee = แก้
   const [editing, setEditing] = useState<Employee | null | undefined>(undefined);
+  // ขอแก้ไขข้อมูลพนักงาน (ร้านค้า / Area / Coach) -> Admin อนุมัติ ; โหมดดูในฐานะ = อ่านอย่างเดียว ไม่แสดงปุ่ม
+  const viewAs = useViewAs();
+  const [reqEdit, setReqEdit] = useState<Employee | null>(null);
+  const [editBump, setEditBump] = useState(0);
+  const pendingEdits = usePendingEdits(code, editBump);
   // modal เลือก Area/Coach
   const [picking, setPicking] = useState<SupervisorRole | null>(null);
   // รูปร้าน: กำลังอัปโหลด / เปิดดูเต็มจอ
@@ -144,6 +152,8 @@ export function StoreDetailScreen({ code }: { code: string }) {
   }, [focusEmp, loading, roster, members.length]);
 
   if (!ready || !session || blocked) return null;
+  const canRequestEdit = !caps.canEditEmployee && !viewAs && (session.role === "dealer" || session.isArea);
+  const reqFor = (e: Employee) => (canRequestEdit ? () => setReqEdit(e) : undefined);
 
   const backHref = caps.canViewAllStores ? "/app/stores" : homeHref;
 
@@ -292,8 +302,8 @@ export function StoreDetailScreen({ code }: { code: string }) {
           <StoreLinksCard code={store.code} data={storeLinks.data} reload={storeLinks.reload} startOpen={linksOpen} />
 
           {/* ผู้บริหารร้าน -> ผู้จัดการร้าน (ต่อจากที่ตั้งร้าน) */}
-          <StoreLeadSection title="ผู้บริหารร้าน" icon="workspace_premium" people={execs} emptyText="ยังไม่ระบุผู้บริหารร้าน" canEdit={caps.canEditEmployee} busy={busy} focusEmp={focusEmp} onEdit={setEditing} onToggle={onToggleEmployee} />
-          <StoreLeadSection title="ผู้จัดการร้าน" icon="manage_accounts" people={managers} emptyText="ยังไม่ระบุผู้จัดการร้าน" canEdit={caps.canEditEmployee} busy={busy} focusEmp={focusEmp} onEdit={setEditing} onToggle={onToggleEmployee} />
+          <StoreLeadSection title="ผู้บริหารร้าน" icon="workspace_premium" people={execs} emptyText="ยังไม่ระบุผู้บริหารร้าน" canEdit={caps.canEditEmployee} onRequestEdit={canRequestEdit ? setReqEdit : undefined} pendingEdits={pendingEdits} busy={busy} focusEmp={focusEmp} onEdit={setEditing} onToggle={onToggleEmployee} />
+          <StoreLeadSection title="ผู้จัดการร้าน" icon="manage_accounts" people={managers} emptyText="ยังไม่ระบุผู้จัดการร้าน" canEdit={caps.canEditEmployee} onRequestEdit={canRequestEdit ? setReqEdit : undefined} pendingEdits={pendingEdits} busy={busy} focusEmp={focusEmp} onEdit={setEditing} onToggle={onToggleEmployee} />
 
           {/* Admin: เปิด/ปิดการตรวจประเมินรายเดือนของร้าน (มีผลตั้งแต่เดือนนี้) */}
           {caps.canToggleStore && store.isActive && <EvalRequiredCard dealerCode={store.code} />}
@@ -430,6 +440,8 @@ export function StoreDetailScreen({ code }: { code: string }) {
                     busy={busy === e.repCode}
                     onEdit={caps.canEditEmployee ? () => setEditing(e) : undefined}
                     onToggle={caps.canEditEmployee ? () => onToggleEmployee(e) : undefined}
+                    onRequestEdit={reqFor(e)}
+                    pendingEdit={pendingEdits.has(e.repCode)}
                   />
                 ))}
               </div>
@@ -468,6 +480,16 @@ export function StoreDetailScreen({ code }: { code: string }) {
           defaultDealer={code}
           onClose={() => setEditing(undefined)}
           onSaved={() => reload()}
+        />
+      )}
+
+      {/* คำขอแก้ไขข้อมูลพนักงาน (ร้านค้า / Area / Coach) */}
+      {reqEdit && (
+        <EmployeeEditRequestSheet
+          repCode={reqEdit.repCode}
+          name={`${reqEdit.name}${reqEdit.nickname ? ` (${reqEdit.nickname})` : ""}`}
+          onClose={() => setReqEdit(null)}
+          onSent={() => setEditBump((n) => n + 1)}
         />
       )}
 
@@ -603,6 +625,8 @@ function StoreLeadSection({
   focusEmp,
   onEdit,
   onToggle,
+  onRequestEdit,
+  pendingEdits,
 }: {
   title: string;
   icon: string;
@@ -613,6 +637,8 @@ function StoreLeadSection({
   focusEmp: string | null;
   onEdit: (e: Employee) => void;
   onToggle: (e: Employee) => void;
+  onRequestEdit?: (e: Employee) => void;
+  pendingEdits?: Set<string>;
 }) {
   if (people.length === 0 && !canEdit) return null;
   return (
@@ -628,7 +654,7 @@ function StoreLeadSection({
       ) : (
         <div className="space-y-2.5">
           {people.map((e) => (
-            <StaffCard key={e.repCode} highlight={e.repCode === focusEmp} emp={e} busy={busy === e.repCode} onEdit={canEdit ? () => onEdit(e) : undefined} onToggle={canEdit ? () => onToggle(e) : undefined} />
+            <StaffCard key={e.repCode} highlight={e.repCode === focusEmp} emp={e} busy={busy === e.repCode} onEdit={canEdit ? () => onEdit(e) : undefined} onToggle={canEdit ? () => onToggle(e) : undefined} onRequestEdit={onRequestEdit ? () => onRequestEdit(e) : undefined} pendingEdit={!!pendingEdits?.has(e.repCode)} />
           ))}
         </div>
       )}
@@ -643,12 +669,17 @@ function StaffCard({
   highlight,
   onEdit,
   onToggle,
+  onRequestEdit,
+  pendingEdit,
 }: {
   emp: Employee;
   busy: boolean;
   highlight?: boolean;
   onEdit?: () => void;
   onToggle?: () => void;
+  /** ร้านค้า / Area / Coach: ส่งคำขอแก้ไขให้ Admin อนุมัติ */
+  onRequestEdit?: () => void;
+  pendingEdit?: boolean;
 }) {
   const isNew = isNewEmployee(emp.startDate);
   const age = ageFromBirthDate(emp.birthDate);
@@ -690,6 +721,11 @@ function StaffCard({
           {!emp.isActive && (
             <span className="text-[9.5px] font-bold px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-500 border border-slate-200">
               พักงาน
+            </span>
+          )}
+          {pendingEdit && (
+            <span className="text-[9.5px] font-bold px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200">
+              มีคำขอแก้ไขรออนุมัติ
             </span>
           )}
         </div>
@@ -739,6 +775,19 @@ function StaffCard({
           <p className="mt-1.5 text-[10.5px] text-amber-700 bg-amber-50/60 border border-amber-100 rounded-lg px-2 py-1 leading-snug">
             {emp.notes}
           </p>
+        )}
+        {onRequestEdit && (
+          <div className="mt-2 flex justify-end">
+            <button
+              onClick={onRequestEdit}
+              disabled={pendingEdit}
+              className="inline-flex items-center gap-1 px-3 h-7 rounded-full text-[11px] font-semibold border border-slate-200 bg-white text-slate-600 hover:text-[#d32029] hover:border-red-200 active:scale-95 transition disabled:opacity-50"
+              title={pendingEdit ? "มีคำขอแก้ไขรออนุมัติอยู่แล้ว" : "ส่งคำขอแก้ไขให้ Admin อนุมัติ"}
+            >
+              <Icon name="edit_note" style={{ fontSize: 16 }} />
+              ขอแก้ไข
+            </button>
+          </div>
         )}
         {onToggle && (
           <div className="mt-2 flex justify-end">
