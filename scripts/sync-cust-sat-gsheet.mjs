@@ -96,6 +96,11 @@ if (!/csv|text\/plain/i.test(res.headers.get("content-type") ?? "") || /^\s*<!do
 }
 const d = parseCsv(text).filter((r) => r.some((x) => String(x ?? "").trim() !== ""));
 const head = d[0].map((h) => String(h).replace(/\s+/g, " ").trim());
+// --heads: พิมพ์เฉพาะชื่อหัวคอลัมน์ + จำนวนแถวที่มีค่า (ไม่พิมพ์ข้อมูลลูกค้า) แล้วจบ
+if (process.argv.includes("--heads")) {
+  head.forEach((h, i) => console.log(`[${i}] ${h} · มีค่า ${d.slice(1).filter((r) => String(r[i] ?? "").trim() !== "").length} แถว`));
+  process.exit(0);
+}
 const EXPECT = { 0: "ประทับเวลา", 3: "สาขา", 12: "ความพึงพอใจโดยรวม", 13: "แนะนำบุคคลอื่น" };
 for (const [i, w] of Object.entries(EXPECT)) {
   if (!head[i] || !head[i].includes(w)) { console.error(`คอลัมน์ [${i}] ไม่ใช่ "${w}" (ได้ "${head[i] ?? ""}") — โครงสร้างเปลี่ยน ยกเลิก`); process.exit(1); }
