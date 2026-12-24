@@ -39,7 +39,7 @@ export function clearViewAsLocal() {
 
 export const VIEW_AS_ROLE_LABEL: Record<string, string> = {
   store_lead: "ผู้ดูแลร้าน", admin: "Admin", area_head: "หัวหน้า Area", area: "Area", coach: "Coach", re: "Coach", dealer: "ร้านค้า", sales: "พนักงานขาย",
-  sales_central: "พนักงานขายส่วนกลาง", designer: "ห้องแบบ", marketing: "Marketing", finance: "Finance", accounting: "บัญชี", refund_approver: "ผู้อนุมัติคืนเงิน", app_owner: "ผู้ดูแลแอป",
+  sales_central: "พนักงานขายส่วนกลาง", designer: "ห้องแบบ", marketing: "Marketing", finance: "Finance", accounting: "บัญชี", refund_approver: "ผู้อนุมัติคืนเงิน", sale_admin: "Sale Admin", app_owner: "ผู้ดูแลแอป",
 };
 
 export async function fetchViewAsUsers(): Promise<{ ok: true; allowed: boolean; users: ViewAsUser[]; active: ViewAsInfo | null } | { ok: false; error: string }> {

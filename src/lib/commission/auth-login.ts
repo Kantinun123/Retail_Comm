@@ -11,7 +11,7 @@
 import { createClient } from "@/lib/supabase/client";
 import { AREA_HOME, doLogin, LOGGED_OUT_KEY } from "./session";
 import type { Role } from "./types";
-import { isAppOwnerRole, isRefundTeamRole } from "@/lib/commission/types";
+import { isAppOwnerRole, isRefundTeamRole, isSaleAdminRole } from "@/lib/commission/types";
 
 export interface AuthLoginResult {
   ok: boolean;
@@ -170,7 +170,7 @@ export async function loginWithEmail(
   }
 
   // ห้องแบบ / Marketing (BOQ DECAAR) / ทีมขอคืนเงิน: ไม่ผูกร้าน
-  if (profile.role === "designer" || profile.role === "marketing" || isAppOwnerRole(profile.role) || isRefundTeamRole(profile.role)) {
+  if (profile.role === "designer" || profile.role === "marketing" || isAppOwnerRole(profile.role) || isRefundTeamRole(profile.role) || isSaleAdminRole(profile.role)) {
     doLogin({ role: profile.role });
     setMustChangePassword(!!profile.must_change_password);
     return { ok: true, role: profile.role, mustChangePassword: !!profile.must_change_password };
@@ -194,6 +194,7 @@ export function homeForRole(role: Role | undefined | null): string {
   if (role === "designer") return "/app/boq";
   if (isRefundTeamRole(role)) return "/app/refund";
   if (isAppOwnerRole(role)) return "/app/accounts/queue";
+  if (isSaleAdminRole(role)) return "/app/paylink";
   return role === "sales" ? "/app/home-staff" : role === "area" ? AREA_HOME : "/app/home";
 }
 
@@ -242,7 +243,7 @@ export async function restoreSession(next?: string | null): Promise<string | nul
   } else if (me.role === "dealer" && me.dealerCode) {
     role = "dealer";
     doLogin({ role, dealerCode: me.dealerCode });
-  } else if (me.role === "designer" || me.role === "marketing" || isAppOwnerRole(me.role) || isRefundTeamRole(me.role)) {
+  } else if (me.role === "designer" || me.role === "marketing" || isAppOwnerRole(me.role) || isRefundTeamRole(me.role) || isSaleAdminRole(me.role)) {
     role = me.role;
     doLogin({ role });
   } else if (me.role === "sales" && me.repCode && me.dealerCode) {

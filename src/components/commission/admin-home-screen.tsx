@@ -287,6 +287,16 @@ export function AdminHomeScreen() {
             <ViewAsCard />
             <HseHomeCard />
             <RefundHomeCard variant="admin" />
+            <Link href="/app/paylink" className="rounded-2xl border border-sky-100 bg-white shadow-sm p-3.5 flex items-center gap-3 active:scale-[0.99] hover:border-sky-300 hover:-translate-y-0.5 transition-all">
+              <div className="w-12 h-12 rounded-2xl bg-sky-50 text-sky-700 flex items-center justify-center shrink-0">
+                <Icon name="add_link" className="text-2xl" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-[14.5px] font-bold text-slate-900">ลิงก์ชำระเงิน Sfinpay</p>
+                <p className="text-[11px] text-slate-500">คำขอจาก SE · Sale Admin ออกลิงก์ · สถานะการชำระ</p>
+              </div>
+              <Icon name="chevron_right" className="text-slate-300 text-xl shrink-0" />
+            </Link>
             <ExamHomeCard variant="viewer" />
             <Link href="/app/data-center" className="rounded-2xl border border-violet-100 bg-white shadow-sm p-3.5 flex items-center gap-3 active:scale-[0.99] hover:border-violet-300 hover:-translate-y-0.5 transition-all">
               <div className="w-12 h-12 rounded-2xl bg-violet-50 text-[#7c3aed] flex items-center justify-center shrink-0">

@@ -6,7 +6,7 @@ import { AREA_HOME, useSession } from "@/lib/commission/session";
 import { useDatasetReady } from "@/lib/commission/dataset";
 import { TestAccountBanner } from "./test-account-banner";
 import { LeaderModeBar } from "./leader-mode-bar";
-import { isAppOwnerRole, isRefundTeamRole } from "@/lib/commission/types";
+import { isAppOwnerRole, isRefundTeamRole, isSaleAdminRole } from "@/lib/commission/types";
 
 /** หน้าที่ Area ใช้ได้โดยยังไม่ต้องเลือกร้าน (ที่เหลือเป็นหน้าข้อมูลรายร้าน) */
 const AREA_NO_STORE_OK = [AREA_HOME, "/app/stores", "/app/store", "/app/change-password", "/app/chat", "/app/member", "/app/employee-requests", "/app/eval-tracking", "/app/line-groups", "/app/leads", "/app/timeline", "/app/refund", "/app/exam", "/app/tools", "/app/hse", "/app/map", "/app/sales-overview", "/app/area-perf", "/app/rep-matching", "/app/quote-plan", "/app/notifications", "/app/store-audit", "/app/accounts"];
@@ -44,6 +44,16 @@ export function AppGuard({ children }: { children: React.ReactNode }) {
       !["/app/refund", "/app/change-password", "/app/member", "/app/notifications"].some((p) => pathname === p || pathname.startsWith(p + "/"))
     ) {
       router.replace("/app/refund");
+      return;
+    }
+    // Sale Admin: ใช้ได้เฉพาะหน้าขอลิงก์ชำระเงิน
+    if (
+      session?.loggedIn &&
+      isSaleAdminRole(session.role) &&
+      pathname &&
+      !["/app/paylink", "/app/change-password", "/app/member", "/app/notifications"].some((p) => pathname === p || pathname.startsWith(p + "/"))
+    ) {
+      router.replace("/app/paylink");
       return;
     }
     // ผู้ดูแลแอป (ทีมโย / SSS): ใช้ได้เฉพาะหน้าคิวบัญชีแอป

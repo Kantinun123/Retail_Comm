@@ -99,7 +99,8 @@ for await (const row of streamXlsxRows(SP + "rudy_project_all.xlsx")) {
     solution: str(g("solution_name")), h5: str(g("H5")), job_group: jobGroupOf(g("H5"), g("solution_name")),
     dealer_code: mapCh(g("channel_detail")) ?? mapCh(g("source_work_detail")),
     cust_category: category, cust_name: (juristic ? c.company : c.person) ?? c.company ?? c.person ?? null, tax_id: juristic ? c.tax ?? null : null,
-    doc_status: doc, receipts, paid_total: Math.round(receipts.reduce((a, r) => a + r.amount, 0) * 100) / 100, order_date: created,
+    doc_status: doc, sale_type: str(g("sale_type")), plan_amount: num(g("plan_amount_incl_vat")), plan_installment: num(g("plan_installment")),
+    receipts, paid_total: Math.round(receipts.reduce((a, r) => a + r.amount, 0) * 100) / 100, order_date: created,
   });
 }
 const list = [...rows.values()];

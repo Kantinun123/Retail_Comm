@@ -154,7 +154,7 @@ export function FileUploader({
 }
 
 /** หัวหน้าจอ BOQ (มีปุ่มกลับ หรือปุ่มออกจากระบบสำหรับห้องแบบ/Marketing) */
-export function BoqHeader({ title, sub, back, right }: { title: string; sub?: string; back?: string; right?: ReactNode }) {
+export function BoqHeader({ title, sub, back, right, eyebrow = "BOQ สินค้า DECAAR" }: { title: string; sub?: string; back?: string; right?: ReactNode; eyebrow?: string }) {
   const router = useRouter();
   const { session } = useSession();
   const teamOnly = session?.role === "designer" || session?.role === "marketing";
@@ -167,7 +167,7 @@ export function BoqHeader({ title, sub, back, right }: { title: string; sub?: st
           </Link>
         )}
         <div className="min-w-0">
-          <p className="text-[10px] text-slate-500 leading-tight">BOQ สินค้า DECAAR</p>
+          <p className="text-[10px] text-slate-500 leading-tight">{eyebrow}</p>
           <h1 className="font-bold text-[16px] lg:text-[22px] text-[#231313] leading-tight truncate">{title}</h1>
           {sub && <p className="text-[11px] text-slate-500 truncate">{sub}</p>}
         </div>

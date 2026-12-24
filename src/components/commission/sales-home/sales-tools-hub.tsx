@@ -12,12 +12,15 @@ import { SalesHeader, SectionTitle, glass } from "./shared";
 import { AreaBenefitCards } from "./area-benefit-picker";
 import { LeaderViewCard } from "./leader-view-card";
 import { PromotionsSection } from "@/components/commission/promotions-section";
+import { usePaylinkEnabled } from "@/lib/commission/paylink-store";
 
 const FORMS = [
   { t: "ขอ BOQ DECAAR", s: "ส่งงานให้ห้องแบบทำ BOQ / 3D", i: "design_services", href: "/app/boq/new" },
   { t: "ขอคืนเงินลูกค้า", s: "WHT / คืนเต็มจำนวน / คืนบางส่วน", i: "currency_exchange", href: "/app/refund/new" },
+  { t: "ขอลิงก์ชำระเงิน", s: "ลูกค้าชำระตรง SCG · Sfinpay", i: "add_link", href: "/app/paylink/new" },
   { t: "BOQ ของฉัน", s: "สถานะ + ห้องคุยงาน", i: "history", href: "/app/boq" },
   { t: "คำขอคืนเงินของฉัน", s: "สถานะทุกคำขอ", i: "receipt_long", href: "/app/refund" },
+  { t: "ลิงก์ชำระเงินของฉัน", s: "สถานะลิงก์ · งวดชำระ", i: "link", href: "/app/paylink" },
   { t: "บัญชีแอปของฉัน", s: "User CRM / Rudy / Speedy / Q-Chang ฯลฯ", i: "key", href: "/app/accounts" },
 ];
 /** ระบบที่ใช้ร่วม: เปิดหน้า login ของแต่ละระบบในแท็บใหม่ (ไม่ใช่ SSO) */
@@ -43,6 +46,7 @@ function mainCat(c: string): string {
 }
 const DEALER_FORMS = [
   { t: "BOQ DECAAR ของร้าน", s: "งานที่พนักงานในร้านขอ (ดูอย่างเดียว)", i: "design_services", href: "/app/boq" },
+  { t: "ลิงก์ชำระเงินของร้าน", s: "สถานะการชำระของลูกค้า (ดูอย่างเดียว)", i: "link", href: "/app/paylink" },
   { t: "ความคืบหน้าข้อสอบ SE", s: "ข้อสอบ Competency ของพนักงานในร้าน", i: "quiz", href: "/app/exam/progress" },
   { t: "ตรวจมาตรฐานร้าน", s: "ตรวจด้วยตัวเองทุกเดือน · ผลคะแนน", i: "fact_check", href: "/app/store-audit" },
   { t: "สิทธิ์ดูข้อมูลร้านของพนักงาน", s: "อนุมัติ / ยกเลิกสิทธิ์ที่ผู้ดูแลระบบขอ", i: "how_to_reg", href: "/app/store-access" },
@@ -54,6 +58,7 @@ const AREA_FORMS = [
   { t: "ยอดขายและเป้า (รายงานเดิม)", s: "เทียบเป้า / ปีก่อน รายร้าน", i: "flag", href: "/app/sales-overview" },
   { t: "รายการงาน BOQ ร้านที่ดูแล", s: "สถานะ + ห้องคุยงาน (ดูอย่างเดียว)", i: "design_services", href: "/app/boq" },
   { t: "คำขอคืนเงิน", s: "สถานะคำขอของร้านที่ดูแล", i: "currency_exchange", href: "/app/refund" },
+  { t: "ลิงก์ชำระเงิน", s: "สถานะการชำระของร้านที่ดูแล", i: "link", href: "/app/paylink" },
   { t: "ตรวจมาตรฐานร้าน", s: "ผลคะแนน · ข้อที่ต้องแก้", i: "fact_check", href: "/app/store-audit" },
   { t: "HSE Rewarding", s: "ผลรางวัลร้านที่ดูแล", i: "workspace_premium", href: "/app/hse" },
   { t: "ความคืบหน้าข้อสอบ SE", s: "ข้อสอบ Competency ของพนักงาน", i: "quiz", href: "/app/exam/progress" },
@@ -62,6 +67,7 @@ const AREA_FORMS = [
 ];
 export function SalesToolsHub({ variant = "sales" }: { variant?: "sales" | "dealer" | "area" }) {
   const dealer = variant === "dealer" || variant === "area";
+  const payOn = usePaylinkEnabled();
   const area = variant === "area";
   const router = useRouter();
   const [items, setItems] = useState<SalesTool[] | null>(null);
@@ -88,7 +94,7 @@ export function SalesToolsHub({ variant = "sales" }: { variant?: "sales" | "deal
       {variant === "sales" && <LeaderViewCard />}
       <SectionTitle icon="assignment" title={area ? "ข้อมูลและรายงาน" : dealer ? "ของร้าน" : "แบบฟอร์ม / คำขอ"} />
       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-        {(area ? AREA_FORMS : dealer ? DEALER_FORMS : FORMS).filter((x) => x.href !== "/app/boq/new" || boqCan).map((x) => (
+        {(area ? AREA_FORMS : dealer ? DEALER_FORMS : FORMS).filter((x) => (x.href !== "/app/boq/new" || boqCan) && (!x.href.startsWith("/app/paylink") || payOn)).map((x) => (
           <Link key={x.t} href={x.href} className={cn(glass, "flex items-center gap-3 p-3 transition hover:-translate-y-0.5")}>
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-indigo-50 text-indigo-600"><Icon name={x.i} /></span>
             <div className="min-w-0 flex-1"><p className="text-[13px] font-bold text-slate-800">{x.t}</p><p className="truncate text-[11.5px] text-slate-500">{x.s}</p></div>

@@ -8,13 +8,13 @@ import { Icon } from "./icon";
 import { NotificationBell } from "./notification-bell";
 import { cn } from "@/lib/utils";
 import { AREA_HOME, doLogout, useHomeHref, useSession } from "@/lib/commission/session";
-import { isAppOwnerRole, isRefundTeamRole } from "@/lib/commission/types";
+import { isAppOwnerRole, isRefundTeamRole, isSaleAdminRole } from "@/lib/commission/types";
 import { useAreaV2, useDealerV2, useSalesV2 } from "@/lib/commission/sales-v2";
 import { WorkNavSub } from "./work-nav";
 
 type Item = { href: string; icon: string; label: string; match?: (p: string) => boolean };
 type Group = { title?: string; items: Item[] };
-const ROLE_LABEL: Record<string, string> = { designer: "ห้องแบบ", marketing: "Marketing", finance: "Finance", accounting: "บัญชี", refund_approver: "ผู้อนุมัติคืนเงิน", app_owner: "ผู้ดูแลแอป", sales_central: "พนักงานขายส่วนกลาง", admin: "ผู้ดูแลระบบ", sales: "พนักงานขาย", area: "Area / Coach", dealer: "ร้านค้า" };
+const ROLE_LABEL: Record<string, string> = { designer: "ห้องแบบ", marketing: "Marketing", finance: "Finance", accounting: "บัญชี", sale_admin: "Sale Admin", refund_approver: "ผู้อนุมัติคืนเงิน", app_owner: "ผู้ดูแลแอป", sales_central: "พนักงานขายส่วนกลาง", admin: "ผู้ดูแลระบบ", sales: "พนักงานขาย", area: "Area / Coach", dealer: "ร้านค้า" };
 const under = (base: string) => (p: string) => p === base || p.startsWith(base + "/");
 
 export function DesktopSidebar() {
@@ -29,10 +29,13 @@ export function DesktopSidebar() {
   const refundTeam = isRefundTeamRole(session.role);
   const boqTeam = session.role === "designer" || session.role === "marketing";
   const ownerTeam = isAppOwnerRole(session.role);
-  const isDealer = !session.isSales && !session.isAdmin && !session.isArea && !refundTeam && !boqTeam && !ownerTeam;
+  const saleAdmin = isSaleAdminRole(session.role);
+  const isDealer = !session.isSales && !session.isAdmin && !session.isArea && !refundTeam && !boqTeam && !ownerTeam && !saleAdmin;
 
   const groups: Group[] = [];
-  if (ownerTeam) {
+  if (saleAdmin) {
+    groups.push({ items: [{ href: "/app/paylink", icon: "link", label: "ลิงก์ชำระเงิน", match: under("/app/paylink") }] });
+  } else if (ownerTeam) {
     groups.push({ items: [{ href: "/app/accounts/queue", icon: "key", label: "คิวบัญชีแอป", match: under("/app/accounts") }] });
   } else if (refundTeam) {
     groups.push({ items: [{ href: "/app/refund", icon: "currency_exchange", label: "คำขอคืนเงิน", match: under("/app/refund") }] });

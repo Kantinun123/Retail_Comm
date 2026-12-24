@@ -39,7 +39,7 @@ function togglePin(k: string) {
 
 const RANK: Record<Tone, number> = { red: 0, amber: 1, grey: 2 };
 /** ความเร่งเท่ากัน = งานที่มีกำหนดส่ง / คนอื่นรออยู่ ขึ้นก่อน */
-const ORDER = ["quote", "refund", "boq", "lead", "timeline"];
+const ORDER = ["quote", "paylink", "refund", "boq", "lead", "timeline"];
 const TONE = {
   red: { dot: "bg-rose-500", badge: "bg-rose-500 text-white", text: "text-rose-600", chip: "bg-rose-50 ring-rose-200" },
   amber: { dot: "bg-amber-400", badge: "bg-amber-400 text-white", text: "text-amber-700", chip: "bg-amber-50 ring-amber-200" },

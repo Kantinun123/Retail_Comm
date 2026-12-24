@@ -2,6 +2,7 @@ import type { createServiceClient } from "@/lib/supabase/service";
 import type { AuthContext } from "@/lib/supabase/auth-context";
 import { buildWorklist, type WorkItem } from "@/lib/server/sales-home";
 import { loadQuotePlan, quotePlanCard } from "@/lib/server/quote-plan";
+import { paylinkAllowed } from "@/lib/server/paylink";
 /* เมนูย่อยใต้ "ติดตามงาน" (พนักงานขาย): ตัวเลข = งานที่รอคุณ ; สี = ความเร่ง ; ใช้กติกาเดียวกับกระดานติดตามงาน + การ์ดใบเสนอราคา */
 type Sb = ReturnType<typeof createServiceClient>;
 export type NavTone = "red" | "amber" | "grey";
@@ -41,6 +42,18 @@ export async function buildWorkNav(sb: Sb, ctx: AuthContext): Promise<NavItem[]>
     const all = byType("refund"), m = mine(all), has = (s: string) => m.filter((x) => x.sub.includes(s)).length;
     out.push({ k: "refund", icon: "currency_exchange", t: "ขอคืนเงินลูกค้า", n: m.length, tone: tone(m), href: "/app/refund",
       hint: m.length ? parts([[has("แจ้งแก้ไข") + has("ตีกลับ"), "ถูกตีกลับ"], [has("รอแจ้งลูกค้า"), "โอนแล้ว รอแจ้งลูกค้า"]]) : all.some((x) => x.col === "wait") ? `รอทีมอื่น ${all.filter((x) => x.col === "wait").length} คำขอ` : "ไม่มีงานรอคุณ" });
+  }
+  // 3b) ลิงก์ชำระเงิน Sfinpay (แสดงเมื่อเปิดใช้ หรือเคยมีคำขอ)
+  if (paylinkAllowed(ctx)) {
+    const { data } = await sb.from("paylink_requests").select("status, cur_inst, pcts, updated_at").eq("requester_id", ctx.userId).eq("is_test", ctx.isTest).not("status", "in", "(closed,cancelled)");
+    const rows = data ?? [];
+    const { data: lk } = rows.length ? await sb.from("paylink_links").select("expires_at, paid_at, link, request_id, paylink_requests!inner(requester_id, status)").eq("paylink_requests.requester_id", ctx.userId).eq("paylink_requests.status", "link_sent").is("paid_at", null).not("link", "is", null) : { data: [] };
+    const sent = rows.filter((r) => r.status === "link_sent").length, next = rows.filter((r) => r.status === "next").length;
+    const waitAdmin = rows.filter((r) => r.status === "waiting" || r.status === "working").length;
+    const soon = (lk ?? []).filter((l) => l.expires_at && Date.parse(l.expires_at as string) - Date.now() < 864e5).length;
+    const n = sent + next;
+    out.push({ k: "paylink", icon: "add_link", t: "ลิงก์ชำระเงิน", n, tone: soon ? "red" : n ? "amber" : "grey", href: "/app/paylink",
+      hint: n ? parts([[sent, "รอลูกค้าชำระ"], [next, "ขอลิงก์งวดถัดไป"], [soon, "ลิงก์ใกล้หมดอายุ"]]) : waitAdmin ? `รอ Sale Admin ${waitAdmin} คำขอ` : "ไม่มีงานรอคุณ" });
   }
   // 4) Lead Online
   {
