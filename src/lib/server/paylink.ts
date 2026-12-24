@@ -120,6 +120,31 @@ export async function nextRefId(sb: Sb, so: string): Promise<string> {
   return refFor(so, n);
 }
 
+/* ---------- ชั่วโมงทำการ (08:30–17:30 จ.–ศ. เวลาไทย ไม่นับวันหยุด) ---------- */
+const BKK = 7 * 3600000;
+export const WORK_START = 8.5, WORK_END = 17.5;
+/** ชั่วโมงทำการระหว่าง 2 เวลา (ทศนิยม) */
+export function businessHoursBetween(fromIso: string, to: Date, holidays: Set<string>): number {
+  let t = new Date(fromIso).getTime();
+  const end = to.getTime();
+  let h = 0;
+  for (let guard = 0; t < end && guard < 400; guard++) {
+    const local = new Date(t + BKK);
+    const day = local.toISOString().slice(0, 10);
+    const dow = local.getUTCDay();
+    const dayStart = Date.parse(`${day}T00:00:00Z`) - BKK;
+    const open = dayStart + WORK_START * 3600000, close = dayStart + WORK_END * 3600000;
+    if (dow !== 0 && dow !== 6 && !holidays.has(day)) {
+      const a = Math.max(t, open), b = Math.min(end, close);
+      if (b > a) h += (b - a) / 3600000;
+    }
+    t = dayStart + 24 * 3600000;
+  }
+  return Math.round(h * 100) / 100;
+}
+/** เกณฑ์เตือนงานค้าง */
+export const REMIND = { waitHours: 2, workHours: 4, expireSoonHours: 24, nextDays: 3 };
+
 /* ---------- ประวัติ + แจ้งเตือน ---------- */
 export async function addPaylinkEvent(sb: Sb, requestId: number, ctx: AuthContext | null, name: string, kind: string, text: string, tone?: "warn" | "ok" | "bad") {
   await sb.from("paylink_events").insert({ request_id: requestId, actor_id: ctx?.userId ?? null, actor_name: name, kind, text, tone: tone ?? null });
