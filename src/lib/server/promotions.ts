@@ -9,6 +9,8 @@ export interface Promotion {
   title: string;
   subtitle: string;
   url: string;
+  /** ทีมขายคัดลอก / ส่ง LINE ให้ลูกค้าได้ (ลิงก์สาธารณะ) + ข้อความพร้อมส่ง */
+  share?: string;
 }
 /** บทบาทที่เห็นโปรโมชั่น (พนักงานขายส่วนกลางยังไม่เห็น — คนละทีมขาย ผู้ใช้สั่ง 23 ธ.ค. 69) */
 export const PROMO_ROLES = new Set(["admin", "area", "coach", "re", "area_head", "sales", "dealer", "marketing"]);
@@ -17,6 +19,10 @@ export const PROMO_STATS_ROLES = new Set(["admin", "marketing"]);
 
 const DEFAULT_PROMOS: Promotion[] = [
   { key: "storemate", title: "รวมโปรโมชั่น", subtitle: "storemate.cbmai.app", url: "https://storemate.cbmai.app/" },
+  {
+    key: "scgfamily", title: "สมัคร SCG Family", subtitle: "scgfamily.com · ส่งให้ลูกค้าสมัครสมาชิก", url: "https://www.scgfamily.com/home",
+    share: "สมัครสมาชิก SCG Family Plus+ ฟรี สะสมคะแนน แลกของรางวัล และรับสิทธิพิเศษจาก SCG\nสมัครได้ที่ https://www.scgfamily.com/home",
+  },
 ];
 
 export const isPromoCategory = (c: string) => c.replace(/\s+/g, "").toLowerCase() === "โปรโมชั่น" || /^promo(tion)?s?$/i.test(c.trim());

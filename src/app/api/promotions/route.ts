@@ -36,6 +36,7 @@ export async function GET() {
       users: new Set(mine.map((r) => r.user_id)).size,
       stores: new Set(mine.map((r) => r.dealer_code).filter(Boolean)).size,
       byRole: [...byRole.entries()].map(([role, s]) => ({ role, label: ROLE_LABEL[role] ?? role, users: s.size })).sort((a, b) => b.users - a.users),
+      shares: rows.filter((r) => r.promo_key === `${p.key}:copy` || r.promo_key === `${p.key}:line`).length,
     };
   });
   return NextResponse.json({ ok: true, items, stats, days: 30 });

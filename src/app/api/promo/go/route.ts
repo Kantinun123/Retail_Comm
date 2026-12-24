@@ -12,15 +12,19 @@ export async function GET(req: NextRequest) {
   if (ctx && !PROMO_ROLES.has(ctx.role)) return NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 });
   const promo = (await loadPromotions()).find((p) => p.key === key);
   if (!promo) return NextResponse.json({ ok: false, error: "not_found" }, { status: 404 });
+  // ?a=copy|line : บันทึกว่าทีมขายคัดลอก / ส่ง LINE ลิงก์ให้ลูกค้า (ไม่พาไปลิงก์) — เฉพาะรายการที่ส่งต่อได้
+  const act = req.nextUrl.searchParams.get("a");
+  const share = (act === "copy" || act === "line") && !!promo.share;
   if (ctx) {
     try {
       await createServiceClient().from("promo_clicks").insert({
-        promo_key: promo.key, user_id: ctx.userId, role: ctx.role, dealer_code: ctx.dealerCode, rep_code: ctx.repCode,
+        promo_key: share ? `${promo.key}:${act}` : promo.key, user_id: ctx.userId, role: ctx.role, dealer_code: ctx.dealerCode, rep_code: ctx.repCode,
         is_test: ctx.isTest, view_as: !!ctx.viewAs,
       });
     } catch {
       // บันทึกไม่สำเร็จก็ยังพาไปลิงก์ได้
     }
   }
+  if (share) return NextResponse.json({ ok: true });
   return NextResponse.redirect(promo.url, 302);
 }
