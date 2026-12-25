@@ -42,7 +42,7 @@ export async function GET(req: NextRequest) {
     const f = finalOf(m, R, ov.get(code));
     return {
       รหัสร้าน: code, ร้าน: name, ภาค: region,
-      "KPI1 แบบรับเข้า (ระบุสินค้า)": m.intake, "KPI1 แบบรับเข้าทั้งหมด": m.intakeAll, "KPI1 ผล": f.k1 ? `Step ${f.k1}` : "ไม่ผ่าน", "KPI1 เงิน": f.r1,
+      "KPI1 แบบรับเข้า (นับ)": m.intake, "KPI1 แบบรับเข้าทั้งหมด": m.intakeAll, "KPI1 ผล": f.k1 ? `Step ${f.k1}` : "ไม่ผ่าน", "KPI1 เงิน": f.r1,
       "KPI2 Store Std (%)": m.std, "KPI2 Top 2 Box (%)": m.top2, "KPI2 แบบประเมิน": m.csat, "KPI2 ผู้ใช้บริการ": m.served, "KPI2 อัตราตอบ (%)": m.resp, "KPI2 ผล": f.k2 ? "ผ่าน" : "ไม่ผ่าน", "KPI2 เงิน": f.r2,
       "KPI3 สินค้า HPB": m.product, "KPI3 สินค้าทั้งหมด": m.productAll, "KPI3 บริการ B2C": m.service, "KPI3 รวม": m.sales, "KPI3 ผล": f.k3 ? `Step ${f.k3}` : "ไม่ผ่าน", "KPI3 เงิน": f.r3,
       ค่าระบบ: m.total, ที่จ่าย: f.total, สถานะ: f.status === "pay" ? "จ่าย" : f.status === "hold" ? "ระงับไว้ก่อน" : "ไม่จ่าย", ปรับโดยทีม: f.adjusted ? "ใช่" : "", เหตุผลการปรับ: logBy(code),
@@ -59,7 +59,7 @@ export async function GET(req: NextRequest) {
   add("9 เกณฑ์และวันที่ข้อมูล", [
     { หัวข้อ: "รอบ", รายละเอียด: `${round.name} (${round.code}) · ${round.period_from} ถึง ${round.period_to} · สถานะ ${round.stage}` },
     { หัวข้อ: "คำนวณล่าสุด", รายละเอียด: `${round.computed_at ?? "-"} · ข้อมูลสินค้าถึง ${round.data_through ?? "-"}` },
-    { หัวข้อ: "KPI1 แบบรับเข้าหลังคา", รายละเอียด: `แบบรับเข้าที่ระบุสินค้า · ${R.intake.s1}–${R.intake.s2 - 1} แบบ = ${R.intake.r1} บาท · ${R.intake.s2}+ แบบ = ${R.intake.r2} บาท` },
+    { หัวข้อ: "KPI1 แบบรับเข้าหลังคา", รายละเอียด: `${R.intake.requireProduct ? "แบบรับเข้าที่ระบุสินค้า" : "แบบรับเข้าทั้งหมด (Material + Solution)"} · ${R.intake.s1}–${R.intake.s2 - 1} แบบ = ${R.intake.r1} บาท · ${R.intake.s2}+ แบบ = ${R.intake.r2} บาท` },
     { หัวข้อ: "KPI2 มาตรฐานร้าน + ความพึงพอใจ", รายละเอียด: `Store Standard เฉลี่ย ≥ ${R.quality.std * 100}% และ Top 2 Box (คะแนนรวม 9–10) ≥ ${R.quality.top2 * 100}% และลูกค้าตอบ ≥ ${R.quality.resp * 100}% ของผู้ใช้บริการ = ${R.quality.reward} บาท` },
     { หัวข้อ: "ผู้ใช้บริการ", รายละเอียด: "Opp CRM ที่เปิดในช่วงโปรแกรม (ตัดซ้ำด้วยบัญชีลูกค้า ไม่รวมงานสำรวจ BA) · ลูกค้า 1 รายนับครั้งเดียวต่อร้าน ภายในช่วงโปรแกรม" },
     { หัวข้อ: "KPI3 Total Sales Out", รายละเอียด: `สินค้า HPB (DI ลูกค้า Home Owner / Local Contractor · 5 กลุ่ม · ไม่นับสินค้างานบริการ / GL-METAL SHEET) + งานบริการ B2C 3 กลุ่ม (Rudy OB/NONRES + BA) · ${R.sales.s1 / 1e6}–${R.sales.s2 / 1e6} MB = ${R.sales.p1 * 100}% · ${R.sales.s2 / 1e6} MB+ = ${R.sales.p2 * 100}% ตั้งแต่บาทแรก` },

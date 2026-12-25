@@ -369,7 +369,7 @@ function StoreDrawer({ s, rules: R, admin, editable, round, log, onClose, onSave
           {admin && <a href={`/api/hse/excel?round=${encodeURIComponent(round)}&dealer=${encodeURIComponent(s.code)}`} className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 py-2 text-[12px] font-bold text-emerald-700"><Icon name="download" style={{ fontSize: 17 }} />Excel ร้านนี้</a>}
         </div>
         <Block t="1. แบบรับเข้าหลังคา" right={badge(`${stepLabel(m.k1)} · ${baht(m.r1)}`, stepCls(m.k1))}>
-          <p className="text-[12.5px]"><b>{m.intake}</b> แบบที่ระบุสินค้า (ทั้งหมด {m.intakeAll}) · Step 1 ≥ {R.intake.s1} · Step 2 ≥ {R.intake.s2}</p>
+          <p className="text-[12.5px]"><b>{m.intake}</b> แบบ{R.intake.requireProduct ? ` ที่ระบุสินค้า (ทั้งหมด ${m.intakeAll})` : " (แบบรับเข้าทั้งหมด)"} · Step 1 ≥ {R.intake.s1} · Step 2 ≥ {R.intake.s2}</p>
           <p className="mt-1 text-[11px] text-slate-500">{Object.entries(m.intakeMonths).sort().map(([p, n]) => `${p.slice(5)}/${p.slice(2, 4)}: ${n}`).join(" · ")}</p>
           {can && <Ov label="ปรับ Step"><select value={k1} onChange={(e) => setK1(e.target.value)} className={sel}><option value="">ใช้ค่าระบบ</option><option value="0">ไม่ผ่าน</option><option value="1">Step 1 ({baht(R.intake.r1)})</option><option value="2">Step 2 ({baht(R.intake.r2)})</option></select></Ov>}
         </Block>
