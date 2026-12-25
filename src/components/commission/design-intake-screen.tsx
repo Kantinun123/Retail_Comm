@@ -70,8 +70,10 @@ export function DesignIntakeScreen() {
   const linked = useLinkedPeriod();
   const [year, setYear] = useState<string | null | undefined>(linked.year ?? undefined);
   const [selected, setSelected] = useState<string | null>(linked.period);
+  // กรองหลายเดือน (ทีมงานขอ 25 ธ.ค. 69): ว่าง = โหมดเดิม (เดือนเดียว)
+  const [picked, setPicked] = useState<string[]>([]);
   // เปิดรายการแบบ: ทั้งเดือน หรือเฉพาะพนักงาน/ร้านที่กดในส่วน "แยกตาม..."
-  const [jobs, setJobs] = useState<{ period: string; dealerCode: string | null; repCode: string | null; unassigned: boolean; label: string | null } | null>(null);
+  const [jobs, setJobs] = useState<{ period: string; periods?: string[]; dealerCode: string | null; repCode: string | null; unassigned: boolean; label: string | null } | null>(null);
   const openMonth = (period: string) => setJobs({ period, dealerCode, repCode, unassigned: false, label: null });
 
   const isSales = !!session?.isSales;
@@ -124,33 +126,52 @@ export function DesignIntakeScreen() {
   const focus = (selected && byPeriod.get(selected)) || shown.find((m) => m.period === lastFullPeriod()) || newest;
   const latest = focus;
   const focusPeriod = focus?.period ?? null;
+  // เดือนที่เลือกหลายเดือน (เฉพาะปีที่แสดง) ; multi = เลือก >= 1 เดือนผ่านแถบกรอง
+  const pickedIn = picked.filter((p) => shown.some((m) => m.period === p)).sort();
+  const multi = pickedIn.length > 0;
+  const periodsSel = multi ? pickedIn : focusPeriod ? [focusPeriod] : [];
+  const selSet = new Set(periodsSel);
+  const sumOf = (ps: string[]) => ps.reduce((a, p) => { const m = byPeriod.get(p); return { material: a.material + (m?.material ?? 0), solution: a.solution + (m?.solution ?? 0) }; }, { material: 0, solution: 0 });
+  const rangeLabel = (ps: string[]) => {
+    if (!ps.length) return "";
+    if (ps.length === 1) return monthFull(ps[0]);
+    const consecutive = ps.every((p, i) => i === 0 || prevPeriod(p) === ps[i - 1]);
+    return consecutive ? `${monthShort(ps[0])} – ${monthShort(ps[ps.length - 1])} (${ps.length} เดือน)` : `${ps.map(monthShort).join(", ")} (${ps.length} เดือน)`;
+  };
 
-  // แยกตามเดือนที่เลือก: ร้านค้า -> รายพนักงาน ; admin ทุกร้าน -> รายร้าน
+  // แยกตามเดือนที่เลือก (รวมทุกเดือนที่เลือก): ร้านค้า -> รายพนักงาน ; admin ทุกร้าน -> รายร้าน
   const breakdown = (() => {
-    if (!s || !focusPeriod) return [];
-    const rows = dealerCode
-      ? s.reps.filter((r) => r.period === focusPeriod).map((r) => ({
+    if (!s || !periodsSel.length) return [];
+    const rows0 = dealerCode
+      ? s.reps.filter((r) => selSet.has(r.period)).map((r) => ({
           key: r.repCode ?? "-",
           label: r.name ? `${r.name}${r.nickname ? ` (${r.nickname})` : ""}` : "ไม่ระบุพนักงาน",
           material: r.material,
           solution: r.solution,
           muted: !r.repCode,
         }))
-      : s.stores.filter((r) => r.period === focusPeriod).map((r) => ({
+      : s.stores.filter((r) => selSet.has(r.period)).map((r) => ({
           key: r.dealerCode ?? "-",
           label: r.dealerName ?? "ไม่ระบุร้าน",
           material: r.material,
           solution: r.solution,
           muted: !r.dealerCode,
         }));
-    return rows.sort((a, b) => b.material + b.solution - (a.material + a.solution));
+    const acc = new Map<string, (typeof rows0)[number]>();
+    for (const r of rows0) { const c = acc.get(r.key); if (c) { c.material += r.material; c.solution += r.solution; } else acc.set(r.key, { ...r }); }
+    return [...acc.values()].sort((a, b) => b.material + b.solution - (a.material + a.solution));
   })();
 
   if (!ready || !session) return null;
 
-  const latestTotal = total(latest);
+  const sel = multi ? sumOf(pickedIn) : { material: latest?.material ?? 0, solution: latest?.solution ?? 0 };
+  const latestTotal = sel.material + sel.solution;
   const prev = latest ? byPeriod.get(prevPeriod(latest.period)) : undefined;
   const ly = latest ? byPeriod.get(lyPeriod(latest.period)) : undefined;
+  const lyMulti = multi ? (() => { const v = sumOf(pickedIn.map(lyPeriod)); return pickedIn.some((p) => byPeriod.has(lyPeriod(p))) ? v.material + v.solution : null; })() : null;
+  const tgSel = multi && tg ? tgTotals(tg.months, (p) => selSet.has(p)) : null;
+  const curPeriod = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}`;
+  const togglePick = (p: string) => setPicked((xs) => (xs.includes(p) ? xs.filter((x) => x !== p) : [...xs, p]));
   const scopeLabel = isSales ? "แบบที่คุณรับเข้า" : dealerCode ? "แบบรับเข้าของร้าน" : "แบบรับเข้า · ทุกร้าน";
   const maxBreak = Math.max(1, ...breakdown.map((b) => b.material + b.solution));
   const latestDate = s?.latestDate
@@ -187,7 +208,7 @@ export function DesignIntakeScreen() {
           <div className="relative">
             <p className="text-[12px] text-red-100/90 flex items-center gap-1.5">
               <Icon name="architecture" style={{ fontSize: 16 }} />
-              {scopeLabel} {latest ? `· ${monthFull(latest.period)}` : ""}
+              {scopeLabel} {multi ? `· ${rangeLabel(pickedIn)}` : latest ? `· ${monthFull(latest.period)}` : ""}
             </p>
             <p className="tnum text-[36px] font-bold leading-none mt-1">
               {loading ? "…" : fmt(latestTotal)}
@@ -195,8 +216,14 @@ export function DesignIntakeScreen() {
             </p>
             {!loading && latest && (
               <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-1.5">
-                <Delta cur={latestTotal} base={prev ? total(prev) : null} label="เทียบเดือนก่อน" />
-                <Delta cur={latestTotal} base={ly ? total(ly) : null} label="เทียบปีก่อน" />
+                {multi ? (
+                  <Delta cur={latestTotal} base={lyMulti} label="เทียบช่วงเดียวกันปีก่อน" />
+                ) : (
+                  <>
+                    <Delta cur={latestTotal} base={prev ? total(prev) : null} label="เทียบเดือนก่อน" />
+                    <Delta cur={latestTotal} base={ly ? total(ly) : null} label="เทียบปีก่อน" />
+                  </>
+                )}
               </div>
             )}
             <div className="grid grid-cols-2 gap-2 mt-4">
@@ -204,16 +231,22 @@ export function DesignIntakeScreen() {
                 <p className="text-[11px] text-red-100/80 flex items-center gap-1">
                   <span className="w-2 h-2 rounded-full bg-[#7fc4e6]" aria-hidden="true" /> แบบ Material
                 </p>
-                <p className="tnum text-[18px] font-bold">{loading ? "…" : fmt(latest?.material ?? 0)}</p>
+                <p className="tnum text-[18px] font-bold">{loading ? "…" : fmt(sel.material)}</p>
               </div>
               <div className="rounded-xl bg-white/10 border border-white/10 backdrop-blur-md px-3 py-2">
                 <p className="text-[11px] text-red-100/80 flex items-center gap-1">
                   <span className="w-2 h-2 rounded-full bg-[#9be3e5]" aria-hidden="true" /> แบบ Solution
                 </p>
-                <p className="tnum text-[18px] font-bold">{loading ? "…" : fmt(latest?.solution ?? 0)}</p>
+                <p className="tnum text-[18px] font-bold">{loading ? "…" : fmt(sel.solution)}</p>
               </div>
             </div>
-            {!loading && latest && tgMonth.get(latest.period) && (tgMonth.get(latest.period)?.target ?? 0) > 0 && (
+            {!loading && multi && tgSel && tgSel.target > 0 && (
+              <div className="mt-3 rounded-xl bg-black/10 px-3 py-2">
+                <TargetProgress t={tgSel} fmt={(n) => `${fmt(n)} แบบ`} dark label={`${pickedIn.length} เดือนที่เลือก`} partial={selSet.has(curPeriod)} />
+                {!dealerCode && <p className="text-[9.5px] text-red-100/70 mt-1">เทียบเป้า: เฉพาะร้าน HE / SCG Home ที่ยังเป็นตัวแทน</p>}
+              </div>
+            )}
+            {!loading && !multi && latest && tgMonth.get(latest.period) && (tgMonth.get(latest.period)?.target ?? 0) > 0 && (
               <div className="mt-3 rounded-xl bg-black/10 px-3 py-2">
                 <TargetProgress
                   t={tgMonth.get(latest.period)!}
@@ -234,7 +267,35 @@ export function DesignIntakeScreen() {
           <b className="text-slate-700">Solution</b> = งานบริการ เช่น ติดตั้งหลังคา (นับตามวันที่สร้างเอกสารใน CRM)
         </div>
 
-        <YearChips years={years} activeYear={activeYear} onSelect={(y) => setYear(y)} />
+        <YearChips years={years} activeYear={activeYear} onSelect={(y) => { setYear(y); setPicked([]); }} />
+
+        {/* กรองเดือน: เลือกได้หลายเดือน */}
+        {!loading && shown.length > 0 && (
+          <section className="bg-white rounded-2xl border border-slate-100 shadow-sm p-3">
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <p className="text-[12px] font-bold text-slate-900 flex items-center gap-1.5">
+                <Icon name="filter_list" className="text-[#d32029]" style={{ fontSize: 16 }} />
+                เลือกเดือน <span className="font-normal text-slate-400">(เลือกได้หลายเดือน)</span>
+              </p>
+              <div className="flex gap-1.5">
+                <button type="button" onClick={() => setPicked([...shown.map((m) => m.period)])} className="text-[11px] font-semibold text-slate-600 bg-slate-100 rounded-full px-2.5 py-1 active:scale-95 transition">ทั้งปี</button>
+                {multi && <button type="button" onClick={() => setPicked([])} className="text-[11px] font-semibold text-[#c3161c] bg-[#fee2e2] rounded-full px-2.5 py-1 active:scale-95 transition">ล้าง</button>}
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="เลือกเดือน">
+              {[...shown].reverse().map((m) => {
+                const on = pickedIn.includes(m.period);
+                return (
+                  <button key={m.period} type="button" aria-pressed={on} onClick={() => togglePick(m.period)}
+                    className={cn("text-[11.5px] font-semibold rounded-full px-2.5 py-1 border transition active:scale-95", on ? "bg-[#d32029] border-[#d32029] text-white" : "bg-white border-slate-200 text-slate-600 hover:border-slate-300")}>
+                    {TH_SHORT[Number(m.period.slice(5)) - 1]}
+                  </button>
+                );
+              })}
+            </div>
+            {multi && <p className="text-[10.5px] text-slate-500 mt-2">รวม {pickedIn.length} เดือน: <b className="tnum text-slate-800">{fmt(latestTotal)} แบบ</b> (M {fmt(sel.material)} · S {fmt(sel.solution)})</p>}
+          </section>
+        )}
 
         {/* เป้าสะสมปี (ถึงเดือนที่ครบล่าสุด) */}
         {!loading && tg && activeYear && activeYear === tgYearSel && (() => {
@@ -270,8 +331,8 @@ export function DesignIntakeScreen() {
             </div>
           ) : (
             <div className="bg-white rounded-2xl border border-slate-100 shadow-sm divide-y divide-slate-50">
-              {shown.map((m) => {
-                const active = m.period === focusPeriod;
+              {shown.filter((m) => !multi || selSet.has(m.period)).map((m) => {
+                const active = multi ? false : m.period === focusPeriod;
                 return (
                   <button
                     key={m.period}
@@ -325,16 +386,16 @@ export function DesignIntakeScreen() {
         </section>
 
         {/* แยกรายพนักงาน / รายร้าน ของเดือนที่เลือก */}
-        {!isSales && focusPeriod && breakdown.length > 0 && (
+        {!isSales && periodsSel.length > 0 && breakdown.length > 0 && (
           <section className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4">
             <div className="flex items-center justify-between gap-2 mb-2">
               <h3 className="text-[14px] font-bold text-slate-900 flex items-center gap-1.5">
                 <Icon name={dealerCode ? "groups" : "storefront"} className="text-lg text-[#d32029]" />
-                {dealerCode ? "แยกตามพนักงาน" : "แยกตามร้าน"} · {monthFull(focusPeriod)}
+                {dealerCode ? "แยกตามพนักงาน" : "แยกตามร้าน"} · {multi ? rangeLabel(pickedIn) : monthFull(periodsSel[0])}
               </h3>
               <button
                 type="button"
-                onClick={() => openMonth(focusPeriod)}
+                onClick={() => setJobs({ period: periodsSel[0], periods: multi ? pickedIn : undefined, dealerCode, repCode, unassigned: false, label: multi ? rangeLabel(pickedIn) : null })}
                 className="shrink-0 text-[11px] font-bold text-[#c3161c] bg-[#fee2e2] rounded-full px-3 py-1 active:scale-95 transition"
               >
                 ดูรายการแบบ
@@ -348,8 +409,8 @@ export function DesignIntakeScreen() {
                     onClick={() =>
                       setJobs(
                         dealerCode
-                          ? { period: focusPeriod, dealerCode, repCode: b.muted ? null : b.key, unassigned: b.muted, label: b.label }
-                          : { period: focusPeriod, dealerCode: b.muted ? null : b.key, repCode: null, unassigned: b.muted, label: b.label }
+                          ? { period: periodsSel[0], periods: multi ? pickedIn : undefined, dealerCode, repCode: b.muted ? null : b.key, unassigned: b.muted, label: b.label }
+                          : { period: periodsSel[0], periods: multi ? pickedIn : undefined, dealerCode: b.muted ? null : b.key, repCode: null, unassigned: b.muted, label: b.label }
                       )
                     }
                     aria-label={`ดูรายการแบบของ ${b.label}`}
@@ -380,7 +441,8 @@ export function DesignIntakeScreen() {
       {jobs && (
         <DesignIntakeJobsModal
           period={jobs.period}
-          title={jobs.label ? `${jobs.label} · ${monthFull(jobs.period)}` : monthFull(jobs.period)}
+          periods={jobs.periods}
+          title={(() => { const r = jobs.periods?.length ? rangeLabel(jobs.periods) : monthFull(jobs.period); return jobs.label && jobs.label !== r ? `${jobs.label} · ${r}` : r; })()}
           dealerCode={jobs.dealerCode}
           repCode={jobs.repCode}
           unassigned={jobs.unassigned ? (dealerCode ? "rep" : "store") : null}
