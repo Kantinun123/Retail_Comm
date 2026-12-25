@@ -46,7 +46,7 @@ export function canSeeSensitive(ctx: AuthContext, r: PaylinkRow): boolean {
   const role = paylinkRoleOf(ctx);
   return role === "admin" || role === "sale_admin" || r.requester_id === ctx.userId;
 }
-export interface PaylinkCaps { claim: boolean; release: boolean; sendLink: boolean; paid: boolean; relink: boolean; next: boolean; cancel: boolean }
+export interface PaylinkCaps { claim: boolean; release: boolean; sendLink: boolean; fixLink: boolean; paid: boolean; relink: boolean; next: boolean; cancel: boolean }
 export function paylinkCaps(ctx: AuthContext, r: PaylinkRow): PaylinkCaps {
   const role = paylinkRoleOf(ctx);
   const mine = r.requester_id === ctx.userId && role === "sales";
@@ -55,6 +55,8 @@ export function paylinkCaps(ctx: AuthContext, r: PaylinkRow): PaylinkCaps {
     claim: role === "sale_admin" && r.status === "waiting" && !r.admin_id,
     release: myAdmin && r.status === "working",
     sendLink: myAdmin && r.status === "working",
+    // Sale Admin ที่รับงาน แก้ลิงก์ที่ส่งผิด (ลูกค้ายังไม่ชำระ) — ใช้ Reference ID เดิม
+    fixLink: myAdmin && r.status === "link_sent",
     paid: mine && r.status === "link_sent",
     relink: mine && r.status === "link_sent",
     next: mine && r.status === "next",
@@ -173,6 +175,21 @@ export function linkIssuedMail(r: Pick<PaylinkRow, "id" | "req_no" | "cust_name"
     note: "ลิงก์ชำระเงินมีอายุจำกัด ดูวันหมดอายุได้ในแอป",
   };
 }
+/** อีเมลแจ้ง SE ว่า Sale Admin แก้ลิงก์ที่ส่งผิด (ใช้ทั้งระบบจริงและหน้า Mock) */
+export function linkFixedMail(r: Pick<PaylinkRow, "id" | "req_no" | "cust_name" | "so_no" | "pcts" | "cur_inst">, amt: number, reason: string): MailContent {
+  const amtText = `฿${amt.toLocaleString("th-TH", { minimumFractionDigits: 2 })}`;
+  const multi = r.pcts.length > 1;
+  return {
+    flow: "ลิงก์ชำระเงิน Sfinpay",
+    subject: `[แก้ลิงก์ชำระเงิน] ${r.req_no} · ${r.cust_name}${multi ? ` · งวด ${r.cur_inst + 1}/${r.pcts.length}` : ""} · ${amtText}`,
+    badge: "แก้ลิงก์ชำระเงิน", tone: "warn",
+    title: "ลิงก์ที่ได้ก่อนหน้าใช้ไม่ได้ · ใช้ลิงก์ใหม่แทน",
+    lead: "Sale Admin แก้ลิงก์ชำระเงินแล้ว เปิดคำขอในแอปเพื่อคัดลอกลิงก์ใหม่ ถ้าส่งลิงก์เดิมให้ลูกค้าไปแล้ว ให้แจ้งลูกค้าใช้ลิงก์ใหม่",
+    rows: [["เลขคำขอ", r.req_no], ["ลูกค้า", r.cust_name], ["เลข SO", r.so_no], ...(multi ? [["งวด", `${r.cur_inst + 1}/${r.pcts.length}`] as [string, string]] : []), ["ยอดงวดนี้", amtText], ["เหตุผลที่แก้", reason]],
+    cta: { label: "เปิดคำขอ", url: `/app/paylink/${r.id}` },
+    note: "ลิงก์ชำระเงินมีอายุจำกัด ดูวันหมดอายุได้ในแอป",
+  };
+}
 /** อีเมลถึง Sale Admin เมื่อมีงานต้องทำ: คำขอใหม่ / SE ขอลิงก์ใหม่ / SE ขอลิงก์งวดถัดไป (ใช้ทั้งระบบจริงและหน้า Mock) */
 export type AdminMailKind = "new" | "relink" | "next";
 export function adminTaskMail(kind: AdminMailKind, r: Pick<PaylinkRow, "id" | "req_no" | "cust_name" | "so_no" | "pcts" | "cur_inst">, amt: number, store: string, reason?: string): MailContent {
@@ -192,7 +209,7 @@ export function adminTaskMail(kind: AdminMailKind, r: Pick<PaylinkRow, "id" | "r
     cta: { label: M.cta, url: `/app/paylink/${r.id}` },
   };
 }
-export type PaylinkNotice = "new" | "claimed" | "released" | "link" | "paid" | "relink" | "next" | "cancelled";
+export type PaylinkNotice = "new" | "claimed" | "released" | "link" | "fixed" | "paid" | "relink" | "next" | "cancelled";
 export async function notifyPaylink(sb: Sb, r: PaylinkRow & { requester_name?: string | null }, ev: PaylinkNotice, extra?: string) {
   const amt = instAmounts(Number(r.total), r.wht, r.pcts)[r.cur_inst] ?? 0;
   const inst = r.pcts.length > 1 ? ` · งวด ${r.cur_inst + 1}/${r.pcts.length}` : "";
@@ -220,6 +237,10 @@ export async function notifyPaylink(sb: Sb, r: PaylinkRow & { requester_name?: s
       await emailUsers(sb, [r.requester_id], linkIssuedMail(r, amt), [], r.is_test).catch(() => 0);
       return;
     }
+    case "fixed":
+      await push(sb, [r.requester_id], "Sale Admin แก้ลิงก์ชำระเงินแล้ว · ใช้ลิงก์ใหม่", `${who}${extra ? ` — ${extra}` : ""}`, url);
+      await emailUsers(sb, [r.requester_id], linkFixedMail(r, amt, extra ?? "-"), [], r.is_test).catch(() => 0);
+      return;
     case "paid":
       return push(sb, [r.admin_id], extra === "closed" ? "ลูกค้าชำระครบแล้ว · ปิดงาน" : "ลูกค้าชำระงวดนี้แล้ว", who, url);
     case "relink":

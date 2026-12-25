@@ -36,6 +36,7 @@ const ACCOUNTS = [
   { username: "test.finance", role: "finance", rep: null, label: "Finance" },
   { username: "test.finance2", role: "finance", rep: null, label: "Finance คนที่ 2" },
   { username: "test.accounting", role: "accounting", rep: null, label: "บัญชี" },
+  { username: "test.saleadmin", role: "sale_admin", rep: null, label: "Sale Admin (ลิงก์ชำระเงิน)" },
 ];
 
 function tempPassword() {

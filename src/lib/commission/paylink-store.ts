@@ -22,7 +22,7 @@ export interface PaylinkListItem {
   lastKind: "first" | "relink" | "next" | null; lastRound: number | null; lastReason: string | null; expiresAt: string | null;
   createdAt: string; updatedAt: string;
 }
-export interface PaylinkCaps { claim: boolean; release: boolean; sendLink: boolean; paid: boolean; relink: boolean; next: boolean; cancel: boolean }
+export interface PaylinkCaps { claim: boolean; release: boolean; sendLink: boolean; fixLink: boolean; paid: boolean; relink: boolean; next: boolean; cancel: boolean }
 export interface PaylinkLink {
   id: number; round: number; inst: number; kind: "first" | "relink" | "next"; reason: string | null; msg: string | null; ref: string; amount: number;
   askedAt: string; sentAt: string | null; expiresAt: string | null; paidAt: string | null; link: string | null; proof: { name: string; url: string } | null;

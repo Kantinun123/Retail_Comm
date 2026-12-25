@@ -124,6 +124,22 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       await notifyPaylink(sb, r, "link");
       return ok();
     }
+    case "fix_link": {
+      // แก้ลิงก์ที่ส่งผิด: ทับลิงก์ของรอบปัจจุบัน (Reference ID เดิม) เฉพาะเมื่อลูกค้ายังไม่ชำระ
+      if (!caps.fixLink || !cur?.link || cur.paid_at) return bad("แก้ลิงก์ไม่ได้", 403);
+      const link = String(b?.link ?? "").trim();
+      const reason = String(b?.msg ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
+      if (!/^https:\/\/[^\s"'<>]{6,500}$/.test(link)) return bad("ลิงก์ต้องขึ้นต้นด้วย https:// และไม่มีช่องว่าง");
+      if (link === cur.link) return bad("ลิงก์ใหม่เหมือนลิงก์เดิม");
+      if (reason.length < 3) return bad("กรุณาพิมพ์เหตุผลที่แก้ลิงก์");
+      const exp = new Date(Date.now() + LINK_DAYS * 86400000).toISOString();
+      const { data } = await sb.from("paylink_links").update({ link, sent_at: now, sent_by: ctx.userId, expires_at: exp }).eq("id", cur.id as number).is("paid_at", null).select("id");
+      if (!data?.length) return bad("ลูกค้าชำระงวดนี้แล้ว แก้ลิงก์ไม่ได้", 409);
+      await sb.from("paylink_requests").update(touch).eq("id", id);
+      await addPaylinkEvent(sb, id, ctx, who, "link_fixed", `แก้ลิงก์ชำระเงิน (ส่งผิด) · Reference ${cur.ref_id} · ${reason}`, "warn");
+      await notifyPaylink(sb, r, "fixed", reason);
+      return ok();
+    }
     case "paid": {
       if (!caps.paid || !cur?.link) return bad("ยืนยันชำระไม่ได้", 403);
       const path = String(b?.path ?? "");
