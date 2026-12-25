@@ -28,6 +28,7 @@ const baht = (v: number) => `฿${v.toLocaleString("th-TH", { maximumFractionDig
 
 export function DesignIntakeJobsModal({
   period,
+  periods,
   title,
   dealerCode,
   repCode,
@@ -37,6 +38,8 @@ export function DesignIntakeJobsModal({
   onClose,
 }: {
   period: string;
+  /** หลายเดือน (กรองเดือนแบบเลือกได้หลายเดือน) — ถ้ามี ใช้แทน period */
+  periods?: string[];
   title: string;
   dealerCode: string | null;
   repCode: string | null;
@@ -48,19 +51,27 @@ export function DesignIntakeJobsModal({
   onClose: () => void;
 }) {
   const [data, setData] = useState<{ jobs: DiJob[]; truncated: boolean; total: number } | null | undefined>(undefined);
+  const periodsKey = (periods ?? []).join(",");
   const [type, setType] = useState<TypeFilter>(initialType);
   const [stage, setStage] = useState<StageFilter>("all");
   const [q, setQ] = useState("");
 
   useEffect(() => {
     let cancelled = false;
-    fetchDesignIntakeJobs({ period, dealerCode, repCode, unassigned })
-      .then((d) => !cancelled && setData(d))
+    const list = periods && periods.length ? periods : [period];
+    Promise.all(list.map((p) => fetchDesignIntakeJobs({ period: p, dealerCode, repCode, unassigned })))
+      .then((rs) => {
+        if (cancelled) return;
+        if (rs.some((r) => !r)) { setData(null); return; }
+        const ok = rs as { jobs: DiJob[]; truncated: boolean; total: number }[];
+        const jobs = ok.flatMap((r) => r.jobs).sort((a, b) => (a.createdDate < b.createdDate ? 1 : -1));
+        setData({ jobs, truncated: ok.some((r) => r.truncated), total: ok.reduce((n, r) => n + r.total, 0) });
+      })
       .catch(() => !cancelled && setData(null));
     return () => {
       cancelled = true;
     };
-  }, [period, dealerCode, repCode, unassigned]);
+  }, [period, periodsKey, dealerCode, repCode, unassigned]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
