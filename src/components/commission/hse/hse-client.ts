@@ -4,7 +4,7 @@
 export type Stage = "draft" | "review" | "locked" | "published";
 export type PayStatus = "pay" | "nopay" | "hold";
 export interface Rules {
-  intake: { s1: number; s2: number; r1: number; r2: number };
+  intake: { s1: number; s2: number; r1: number; r2: number; requireProduct?: boolean };
   quality: { std: number; top2: number; resp: number; reward: number };
   sales: { s1: number; s2: number; p1: number; p2: number };
   merge?: Record<string, string>;

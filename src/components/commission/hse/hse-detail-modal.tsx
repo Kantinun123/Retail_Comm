@@ -73,7 +73,7 @@ export function HseDetailModal({ s, tab: tab0, round, canExcel, onClose, dealer 
     return { ok: arr.filter(Boolean).length, no: arr.filter((x) => !x).length };
   }, [d, tab]);
   const SUM: Record<DetTab, string> = {
-    intake: `นับ ${m.intake} แบบ (แบบที่ระบุสินค้า) จากแบบรับเข้าทั้งหมด ${m.intakeAll}`,
+    intake: m.intake === m.intakeAll ? `นับ ${m.intake} แบบ (แบบรับเข้าทั้งหมด ตรงกับหน้าแบบรับเข้ารายเดือน)` : `นับ ${m.intake} แบบ (แบบที่ระบุสินค้า) จากแบบรับเข้าทั้งหมด ${m.intakeAll}`,
     evals: `Store Standard เฉลี่ย ${m.std ?? "–"}% จาก ${m.stdMonths} ครั้งที่นับ`,
     csat: `Top 2 Box ${m.top2 ?? "–"}% · ${m.csat} แบบประเมิน (ตัวตั้งของอัตราตอบ)`,
     served: `ผู้ใช้บริการ ${m.served} ราย (Opp CRM ตัดลูกค้าซ้ำภายในช่วงโปรแกรม ไม่รวมงานสำรวจ BA) · อัตราตอบ ${m.resp ?? "–"}%`,

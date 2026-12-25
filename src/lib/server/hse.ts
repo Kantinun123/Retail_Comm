@@ -1,7 +1,8 @@
 /**
  * HSE Rewarding (โปรแกรมผลประโยชน์ร้าน Housing Expert) — คำนวณรายร้าน + รวมการปรับของทีม
  * เกณฑ์ (ผู้ใช้ยืนยัน 1–3 ธ.ค. 69):
- *  KPI1 แบบรับเข้าหลังคา = design_intake_lines ที่ design_type ไม่ว่าง และระบุสินค้า (product_solution ไม่ว่าง)
+ *  KPI1 แบบรับเข้าหลังคา = design_intake_lines ที่ design_type ไม่ว่าง (นับทุกแบบ ตรงกับหน้าแบบรับเข้ารายเดือน — ผู้ใช้กำหนด 25 ธ.ค. 69)
+ *    rules.intake.requireProduct = true -> นับเฉพาะแบบที่ระบุสินค้า (product_solution ไม่ว่าง) แบบเดิม
  *  KPI2 Store Standard เฉลี่ย (store_eval_effective) + Top 2 Box (cust_sat overall 9–10) + อัตราตอบ
  *       ผู้ใช้บริการ = Opp CRM อย่างเดียว (ตัดซ้ำ account_id) นับครั้งเดียวต่อร้าน ภายในช่วงโปรแกรม (ไม่รวมงานสำรวจ BA)
  *  KPI3 สินค้า = hse_product_lines ลูกค้า Home Owner / Local Contractor 5 กลุ่ม ไม่นับงานบริการ / GL-METAL
@@ -13,7 +14,7 @@ type Sb = ReturnType<typeof createServiceClient>;
 
 export interface HseRules {
   model: string;
-  intake: { s1: number; s2: number; r1: number; r2: number };
+  intake: { s1: number; s2: number; r1: number; r2: number; requireProduct?: boolean };
   quality: { std: number; top2: number; resp: number; reward: number };
   sales: { s1: number; s2: number; p1: number; p2: number };
   merge?: Record<string, string>;
@@ -84,7 +85,7 @@ export async function computeRound(sb: Sb, round: Pick<HseRound, "period_from" |
   for (const r of intakeAll) {
     const s = S.get(to(r.dealer_code) ?? ""); if (!s || !r.design_type) continue;
     s.m.intakeAll++;
-    const ok = !!r.product_solution;
+    const ok = R.intake.requireProduct ? !!r.product_solution : true;
     if (ok) { s.m.intake++; s.m.intakeMonths[r.period] = (s.m.intakeMonths[r.period] ?? 0) + 1; }
     s.d.intake.push({ id: r.opp_id, date: r.created_date, p: r.period, type: r.design_type, prod: r.product_solution, sub: r.product_sub_solution, stage: r.stage, by: r.creator, ok, why: ok ? null : "ไม่ระบุสินค้าที่นำเสนอ" });
   }
