@@ -3,6 +3,7 @@ import type { AuthContext } from "@/lib/supabase/auth-context";
 import { canAccessDealer } from "@/lib/supabase/auth-context";
 import type { createServiceClient } from "@/lib/supabase/service";
 import { pushToUser } from "@/lib/server/push";
+import { emailUsers } from "@/lib/server/email";
 type Sb = ReturnType<typeof createServiceClient>;
 
 export const PAYLINK_BUCKET = "paylink-files";
@@ -175,8 +176,22 @@ export async function notifyPaylink(sb: Sb, r: PaylinkRow & { requester_name?: s
       return push(sb, [r.requester_id], "Sale Admin รับงานแล้ว · กำลังออกลิงก์", who, url);
     case "released":
       return push(sb, (await saleAdminIds(sb, r.is_test)).filter((x) => x !== r.admin_id), "มีคำขอลิงก์ชำระเงินถูกปล่อยคืน · รอรับงาน", who, url);
-    case "link":
-      return push(sb, [r.requester_id], "ได้ลิงก์ชำระเงินแล้ว · ส่งให้ลูกค้าได้เลย", who, url);
+    case "link": {
+      await push(sb, [r.requester_id], "ได้ลิงก์ชำระเงินแล้ว · ส่งให้ลูกค้าได้เลย", who, url);
+      // อีเมลถึง SE ผู้ขอ (ปิดเองเมื่อไม่ได้ตั้ง EMAIL_ENABLED) — ไม่ใส่ตัวลิงก์ชำระเงินในอีเมล ให้เปิดดูในแอป
+      const amtText = `฿${amt.toLocaleString("th-TH", { minimumFractionDigits: 2 })}`;
+      await emailUsers(sb, [r.requester_id], {
+        flow: "ลิงก์ชำระเงิน Sfinpay",
+        subject: `[ได้ลิงก์ชำระเงินแล้ว] ${r.req_no} · ${r.cust_name}${inst} · ${amtText}`,
+        badge: "ได้ลิงก์ชำระเงินแล้ว", tone: "ok",
+        title: "Sale Admin ออกลิงก์ชำระเงินให้แล้ว",
+        lead: "เปิดคำขอในแอปเพื่อคัดลอกลิงก์ แล้วส่งให้ลูกค้าชำระเงิน",
+        rows: [["เลขคำขอ", r.req_no], ["ลูกค้า", r.cust_name], ["เลข SO", r.so_no], ...(r.pcts.length > 1 ? [["งวด", `${r.cur_inst + 1}/${r.pcts.length}`] as [string, string]] : []), ["ยอดงวดนี้", amtText]],
+        cta: { label: "เปิดคำขอ", url },
+        note: "ลิงก์ชำระเงินมีอายุจำกัด ดูวันหมดอายุได้ในแอป",
+      }, [], r.is_test).catch(() => 0);
+      return;
+    }
     case "paid":
       return push(sb, [r.admin_id], extra === "closed" ? "ลูกค้าชำระครบแล้ว · ปิดงาน" : "ลูกค้าชำระงวดนี้แล้ว", who, url);
     case "relink":
