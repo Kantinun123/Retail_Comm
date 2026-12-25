@@ -241,6 +241,7 @@ export function doLogin({ dealerCode, role, empId, repCode, repName, repCr, repD
   sessionStorage.setItem(KEYS.loggedIn, "true");
   sessionStorage.removeItem("loggedOut");
   sessionStorage.removeItem("isTestAccount");
+  sessionStorage.removeItem("fbCheckedAt"); // pop up ขอความเห็น: ผู้ใช้ใหม่ต้องเช็คกับ server ใหม่
   if (role === "area") {
     sessionStorage.setItem(KEYS.areaStores, JSON.stringify(areaStores ?? []));
     if (areaName) sessionStorage.setItem(KEYS.areaName, areaName);
@@ -353,6 +354,7 @@ export function doLogout() {
     fetch("/api/admin/view-as", { method: "DELETE" }).catch(() => {});
   }
   sessionStorage.removeItem(TEST_ACCOUNT_KEY);
+  sessionStorage.removeItem("fbCheckedAt");
   // ผู้บริหาร/ผู้จัดการร้าน: ล้างข้อมูลมุมมอง + cookie เลือกมุมมองส่วนตัว (login รอบหน้าเริ่มที่หน้าร้านเสมอ)
   sessionStorage.removeItem("leaderInfo");
   document.cookie = "rc_leader_mode=; path=/; max-age=0; SameSite=Lax";

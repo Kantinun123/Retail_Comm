@@ -1950,3 +1950,12 @@ console.log(JSON.stringify({ dealer: out.dealer.name, se: out.sales.name, area: 
 
 - (Project Timeline วันที่จริง 14 ธ.ค. 69) แถบ Gantt ที่สั้นกว่าความกว้างขั้นต่ำ ต้องจัดแถวตามตำแหน่งบนจอ (px รวมความกว้างขั้นต่ำ) ไม่ใช่ตามวันที่ ไม่งั้นงาน 1-3 วันที่อยู่ติดกันทับกัน ; `[IO.File]::ReadAllText('scripts\x')` ใช้ current directory ของ .NET ไม่ใช่ cwd ของ PowerShell (เคยไปอ่านโฟลเดอร์ worktree เก่า) -> ใช้ path เต็มเสมอ ; production ปฏิเสธสคริปต์ทดสอบที่เขียนข้อมูล/เปลี่ยน role -> บน production ตรวจแบบ GET อย่างเดียว
 - ❌ `git commit ... | Out-Null` ซ่อน error ของ commit แรก (ไม่ได้ commit) แล้วคำสั่งถัดไป `git commit --amend` ไปแก้ merge commit ของ main แทน -> ✅ ห้ามใช้ --amend ต่อจาก commit ที่ไม่ได้ดูผล ; ตรวจ `git log --format='%h %p %s' -1` ก่อน amend ; แก้ด้วย `git reset --soft <main>` แล้ว commit ใหม่ (ทำได้เพราะยังไม่ push)
+
+---
+
+## 💬 Pop up ขอความเห็นจากผู้ใช้ (`/app/feedback`) — 25 ธ.ค. 69
+
+- ตาราง `feedback_rounds` / `feedback_responses` / `feedback_prompts` (RLS เปิดไม่มี policy, SQL `scripts/sql/user-feedback.sql`) ; ผู้ใช้เห็น pop up ก็ต่อเมื่อ Admin กด "เปิดรอบ" เอง (deploy โค้ดอย่างเดียวไม่ทำให้ใครเห็น) ; รอบซ้อม (`audience = test`) เห็นเฉพาะบัญชีทดสอบ ไว้ลองกับของจริงโดยไม่กระทบผู้ใช้จริง
+- รอบจริง: ไม่ถามและไม่นับบัญชีทดสอบ ; ไม่ถามเมื่อ Admin ดูในฐานะผู้ใช้ (`ctx.viewAs`) หรือยังไม่เปลี่ยนรหัสผ่านครั้งแรก ; ตอบได้ 1 ครั้งต่อรอบ (unique round+user) ; `ไว้ทีหลัง` = ถามอีกใน 3 วัน, `ไม่ต้องถามอีก` = เงียบจนจบรอบ
+- ปิดวงจร: Admin เปลี่ยนสถานะเป็น ทำแล้ว / ไม่ทำ -> `pushToUser` (บันทึกลงกระดิ่งด้วย) ; ไม่ทำ ต้องมีเหตุผล (server ตรวจ)
+- ที่เจอระหว่างทำ: (1) `worktree` ชั่วคราวใน `%TEMP%` ถูกลบไปเอง (git ขึ้น `prunable`) งานที่ยังไม่ commit ใน worktree นั้นหาย — อย่าเก็บงานค้างไว้ใน worktree ใต้ Temp ; (2) Kiro ไม่ยอมให้สคริปต์อ่าน `.env` เพื่อเอา service key -> ใช้ MCP `execute_sql` / `apply_migration` แทน ; (3) ผลของ `tsc`/`eslint` ผ่านท่อ (`| Out-String`) บางครั้งหายเมื่อสั่งหลายคำสั่งในครั้งเดียว -> เขียนลงไฟล์แล้วอ่านกลับ (`> file 2>&1; Get-Content file`) และดู `$LASTEXITCODE` ทันทีหลังคำสั่ง ; (4) สลับ dev server ของ worktree ต้องใช้พอร์ตอื่น (`pnpm exec next dev -p 3001`) และคัดลอก `.env` ไปไว้ใน worktree (gitignored)
