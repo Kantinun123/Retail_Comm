@@ -8,7 +8,7 @@ import { FEEDBACK_MAX_TEXT, FEEDBACK_QUESTION, FEEDBACK_RATE } from "@/lib/commi
 
 interface Active { round: { id: number; title: string; endsOn: string }; topics: string[] }
 const CHECK_KEY = "fbCheckedAt";
-const CHECK_EVERY_MS = 30 * 60 * 1000;
+const CHECK_EVERY_MS = 15 * 60 * 1000;
 const SHOW_DELAY_MS = 3500;
 /** หน้าที่กำลังกรอกฟอร์ม / สอบ / เปลี่ยนรหัส -> ไม่รบกวน */
 const BUSY = [/\/new(\/|$)/, /\/edit(\/|$)/, /^\/app\/exam\/(attempt|take)/, /^\/app\/change-password/, /^\/app\/store-audit\/[^/]+/];
