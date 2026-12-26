@@ -8,7 +8,7 @@
    ============================================================= */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLinkedPeriod } from "@/lib/commission/linked-period";
 import { scoreTarget } from "@/lib/commission/targets-store";
 import { ScoreTargetChip } from "./target-progress";
@@ -331,6 +331,17 @@ export function CustSatScreen() {
     };
   }, [dealerCode]);
 
+  // กดมาจากหน้าหลักแบบรายเดือน -> เลื่อนไปที่เดือนนั้นเมื่อข้อมูลโหลดเสร็จ (ครั้งเดียว)
+  const linkedPeriod = linked.period;
+  const scrolledRef = useRef(false);
+  useEffect(() => {
+    if (loading || !linkedPeriod || scrolledRef.current) return;
+    const el = document.getElementById(`cs-month-${linkedPeriod}`);
+    if (!el) return;
+    scrolledRef.current = true;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [loading, linkedPeriod]);
+
   if (!ready || !session) return null;
   if (session.isSales) return null;
 
@@ -405,6 +416,17 @@ export function CustSatScreen() {
                 </p>
               );
             })()}
+            {!loading && (() => {
+              // กดมาจากหน้าหลักแบบรายเดือน -> บอกคะแนนของเดือนนั้น (ให้ตรงกับการ์ดที่กดมา)
+              const lm = linked.period ? allMonths.find((m) => m.period === linked.period) : null;
+              if (!lm) return null;
+              return (
+                <p className="text-[11px] text-red-50 mt-1.5 flex flex-wrap items-center gap-1.5">
+                  {periodLabel(lm.period)} <b className="tnum">{pctText(lm.pct)}</b> ({lm.reviewCount.toLocaleString()} รีวิว)
+                  <ScoreTargetChip pct={lm.pct} target={scoreTarget(lm.period)} dark />
+                </p>
+              );
+            })()}
           </div>
         </section>
 
@@ -436,8 +458,6 @@ export function CustSatScreen() {
 
         <YearFilter years={yf.years} activeYear={yf.activeYear} onSelect={setSelectedYear} />
 
-        <EvalResponseCard dealerCode={dealerCode} year={yf.activeYear} />
-
         <section>
           <h3 className="text-[15px] font-bold text-slate-900 mb-2.5 flex items-center gap-1.5">
             <Icon name="reviews" className="text-lg text-[#d32029]" />
@@ -463,6 +483,7 @@ export function CustSatScreen() {
               {months.map((m) => (
                 <div
                   key={m.period}
+                  id={`cs-month-${m.period}`}
                   aria-current={m.period === linked.period ? "true" : undefined}
                   className={"bg-white rounded-2xl border shadow-sm p-3.5 " + (m.period === linked.period ? "border-[#d32029] ring-2 ring-red-100" : "border-slate-100")}
                 >
@@ -518,6 +539,9 @@ export function CustSatScreen() {
 
         {/* SCG Home: แบบสอบถามสินค้าและร้าน (แยก ไม่รวมกับคะแนนด้านบน) */}
         <ScghomeSatSection dealerCode={dealerCode} />
+
+        {/* สัดส่วนผู้ประเมิน (KPI2 ของ HSE) — คนละคำถามกับคะแนนความพอใจ จึงไว้ท้ายสุด */}
+        <EvalResponseCard dealerCode={dealerCode} year={yf.activeYear} />
       </div>
 
       {detail && (
