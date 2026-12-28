@@ -1,6 +1,7 @@
 "use client";
 /* รายการขอลิงก์ชำระเงินตามบทบาท
    - SE: คำขอของตัวเอง + ปุ่มขอลิงก์ใหม่ ; Sale Admin: รอรับงาน / งานของฉัน ; admin / ร้านค้า / Area: ทั้งหมดในขอบเขต (อ่านอย่างเดียว) */
+import { GtToolsCard } from "../gt/gt-tools-card";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "../icon";
@@ -89,6 +90,7 @@ export function PaylinkListScreen() {
       <BoqHeader eyebrow="ลิงก์ชำระเงิน · Sfinpay" title="ลิงก์ชำระเงิน Sfinpay" sub="Roof Installation ลูกค้าชำระตรง SCG · ค่าเตรียมการ / ค่าบริการติดตั้ง" back={team ? undefined : role === "sales" ? "/app/tools" : "/app/home"} />
       <div className="space-y-3 pb-24">
         {(role === "sales" || role === "sale_admin") && <PushToggle hideWhenOn offNote={role === "sale_admin" ? "เปิดไว้เพื่อรู้ทันทีเมื่อมีคำขอลิงก์ใหม่ / SE ขอลิงก์ใหม่" : "เปิดไว้เพื่อรู้ทันทีเมื่อได้ลิงก์ชำระเงิน"} />}
+        {role === "sale_admin" && <GtToolsCard />}
         {data && !data.enabled && <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[12px] text-amber-800">ระบบขอลิงก์ชำระเงินยังไม่เปิดใช้งาน</p>}
         {role === "sales" && data?.enabled && (
           <Link href="/app/paylink/new" className={cn(btn, "flex items-center justify-center gap-1.5 bg-[#d32029] text-white")}><Icon name="add_link" style={{ fontSize: 18 }} />ขอลิงก์ชำระเงินใหม่</Link>

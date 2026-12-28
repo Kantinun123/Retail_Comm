@@ -6,6 +6,7 @@
    - ดูข้อมูล: มุมมองร้านค้า / มุมมองพนักงาน -> เปิด picker ในหน้าเดียวกัน (พิมพ์ค้นร้านได้)
    - จัดการระบบ: ฐานข้อมูล / อนุมัติแลกของรางวัล -> ไปหน้าเดิม
    ============================================================= */
+import { GtToolsCard } from "./gt/gt-tools-card";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -287,6 +288,7 @@ export function AdminHomeScreen() {
             <ViewAsCard />
             <HseHomeCard />
             <RefundHomeCard variant="admin" />
+            <GtToolsCard className="rounded-2xl border border-indigo-100 bg-white shadow-sm p-3.5 flex items-center gap-3 active:scale-[0.99] hover:border-indigo-300 hover:-translate-y-0.5 transition-all" />
             <Link href="/app/paylink" className="rounded-2xl border border-sky-100 bg-white shadow-sm p-3.5 flex items-center gap-3 active:scale-[0.99] hover:border-sky-300 hover:-translate-y-0.5 transition-all">
               <div className="w-12 h-12 rounded-2xl bg-sky-50 text-sky-700 flex items-center justify-center shrink-0">
                 <Icon name="add_link" className="text-2xl" />

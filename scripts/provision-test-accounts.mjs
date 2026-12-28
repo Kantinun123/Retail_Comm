@@ -37,6 +37,10 @@ const ACCOUNTS = [
   { username: "test.finance2", role: "finance", rep: null, label: "Finance คนที่ 2" },
   { username: "test.accounting", role: "accounting", rep: null, label: "บัญชี" },
   { username: "test.saleadmin", role: "sale_admin", rep: null, label: "Sale Admin (ลิงก์ชำระเงิน)" },
+  { username: "test.gt", role: "dealer", rep: null, dealer: "5102389", label: "ร้าน GT" },
+  { username: "test.gt.staff", role: "sales", rep: "SR0246", label: "พนักงานร้าน GT" },
+  { username: "test.gt.se", role: "gt_se", rep: null, label: "SE แบบประมาณการ GT (ณุ)" },
+  { username: "test.gt.bill", role: "gt_billing", rep: null, label: "วางบิล GT (เก๋)" },
 ];
 
 function tempPassword() {

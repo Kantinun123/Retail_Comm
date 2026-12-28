@@ -1,6 +1,7 @@
 "use client";
 /* เครื่องมือ (หน้าใหม่พนักงานขาย) — แบบฟอร์ม/คำขอ -> ระบบที่ใช้ร่วม -> ค้นหา Timeline ลูกค้า -> คู่มือช่วยขาย (Google Sheet เดิม)
    ซ่อน "พัฒนาตัวเอง" ไว้ก่อน (ผู้ใช้สั่ง 9 ธ.ค. 69) ; คู่มือที่ยังไม่มีลิงก์ไม่แสดงให้พนักงานขาย */
+import { GtToolsCard } from "../gt/gt-tools-card";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -103,6 +104,7 @@ export function SalesToolsHub({ variant = "sales" }: { variant?: "sales" | "deal
         ))}
       </div>
 
+      <div className="mt-2 empty:hidden"><GtToolsCard /></div>
       <PromotionsSection className="mt-5" />
 
       <SectionTitle icon="open_in_new" title="ระบบที่ใช้ร่วม" note="เปิดแท็บใหม่" />
