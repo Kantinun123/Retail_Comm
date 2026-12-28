@@ -19,7 +19,7 @@ export async function GET() {
   let q = sb.from("gt_codes").select("*").order("id", { ascending: false }).limit(500);
   if (role !== "admin") q = q.eq("is_test", ctx.isTest);
   if (role === "shop") q = q.eq("dealer_code", ctx.dealerCode ?? "-").in("status", ["active", "cancelled"]);
-  else if (role === "sa" || role === "bill") return NextResponse.json({ ok: true, role, items: [], shops: [] });
+  else if (role === "sa" || role === "bill" || role === "staff") return NextResponse.json({ ok: true, role, items: [], shops: [] });
   const { data, error } = await q;
   if (error) return bad(error.message, 500);
   const rows = (data ?? []) as unknown as CodeRow[];

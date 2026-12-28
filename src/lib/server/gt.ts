@@ -7,6 +7,7 @@ import {
   FASCIA_OPTS, HBF, HEAT_OPTS, PLAN_KINDS, PLAN_SLOTS, RUDY_RE, SEA_OPTS, SERVICES, SOLAR_OPTS, SVC_LUMP, SVC_LUMP_SUB, SVC_PRODUCT, SVC_SOLUTION, TERRAINS, FEE, normRudy, type Status,
 } from "@/lib/commission/gt-shared";
 import { tileComplete } from "@/lib/commission/gt-tiles";
+import { storeUsers } from "@/lib/server/store-users";
 export * from "@/lib/commission/gt-shared";
 type Sb = ReturnType<typeof createServiceClient>;
 
@@ -15,7 +16,7 @@ export const GT_BUCKET = "gt-files";
 export const gtEnabled = () => process.env.GT_ENABLED === "1";
 
 /* ---------- บทบาท + สิทธิ์ ---------- */
-export type GtRole = "shop" | "se" | "sa" | "bill" | "admin" | "area" | "none";
+export type GtRole = "shop" | "staff" | "se" | "sa" | "bill" | "admin" | "area" | "none";
 const AREA_ROLES = ["area", "coach", "re", "area_head"];
 export async function codeApproverEmail(sb: Sb): Promise<string> {
   const { data } = await sb.from("gt_settings").select("value").eq("key", "code_approver_email").maybeSingle();
@@ -33,6 +34,7 @@ export async function gtRoleOf(sb: Sb, ctx: AuthContext): Promise<GtRole> {
   if (ctx.role === "sale_admin") return "sa";
   if (ctx.role === "gt_billing") return "bill";
   if (ctx.role === "dealer") return (await isGtDealer(sb, ctx.dealerCode)) ? "shop" : "none";
+  if (ctx.role === "sales") return (await isGtDealer(sb, ctx.dealerCode)) ? "staff" : "none";
   if (AREA_ROLES.includes(ctx.role)) {
     if (ctx.isTest) return "area";
     return ctx.email && ctx.email.toLowerCase() === (await codeApproverEmail(sb)) ? "area" : "none";
@@ -53,20 +55,25 @@ export function canViewGt(ctx: AuthContext, role: GtRole, r: Pick<GtRow, "is_tes
   if (role === "admin") return true;
   if (!!r.is_test !== ctx.isTest) return false;
   if (role === "shop") return r.dealer_code === ctx.dealerCode;
+  if (role === "staff") return r.dealer_code === ctx.dealerCode && r.requester_id === ctx.userId;
   if (role === "se" || role === "area") return true;
   if (role === "sa") return ["sa_wait", "sa_doing", "closed", "billed"].includes(r.status);
   if (role === "bill") return ["sa_wait", "sa_doing", "closed", "billed"].includes(r.status);
   return false;
 }
 export interface GtCaps {
-  cancel: boolean; resubmit: boolean; accept: boolean; reject: boolean; returnShop: boolean; complete: boolean;
+  cancel: boolean; resubmit: boolean; shopApprove: boolean; shopReturn: boolean; staffResubmit: boolean; accept: boolean; reject: boolean; returnShop: boolean; complete: boolean;
   saDownload: boolean; saReturn: boolean; saClose: boolean; bill: boolean; unbill: boolean; docs: boolean; sensitive: boolean;
 }
 export function gtCaps(ctx: AuthContext, role: GtRole, r: Pick<GtRow, "status" | "dealer_code" | "code_id" | "requester_id">): GtCaps {
   const shopOwn = role === "shop" && r.dealer_code === ctx.dealerCode;
+  const staffOwn = role === "staff" && r.dealer_code === ctx.dealerCode && r.requester_id === ctx.userId;
   return {
-    cancel: shopOwn && (r.status === "waiting" || r.status === "returned"),
-    resubmit: shopOwn && r.status === "returned",
+    cancel: (shopOwn && ["waiting", "returned", "pending_shop", "draft"].includes(r.status)) || (staffOwn && ["returned", "pending_shop", "draft"].includes(r.status)),
+    resubmit: (shopOwn || staffOwn) && r.status === "returned",
+    shopApprove: shopOwn && r.status === "pending_shop",
+    shopReturn: shopOwn && r.status === "pending_shop",
+    staffResubmit: staffOwn && r.status === "draft",
     accept: role === "se" && r.status === "waiting",
     reject: role === "se" && r.status === "waiting",
     returnShop: role === "se" && (r.status === "waiting" || r.status === "working"),
@@ -79,7 +86,7 @@ export function gtCaps(ctx: AuthContext, role: GtRole, r: Pick<GtRow, "status" |
     // ดู/ดาวน์โหลดชุดเอกสารของงาน: ทุกบทบาทที่เกี่ยวข้อง (ร้านเห็นของร้านตัวเอง)
     docs: role !== "none",
     // เห็นลิงก์ Rudy : ไม่ให้ร้านเห็น
-    sensitive: role !== "shop" && role !== "none",
+    sensitive: role !== "shop" && role !== "staff" && role !== "none",
   };
 }
 
@@ -207,7 +214,7 @@ async function push(sb: Sb, ids: (string | null | undefined)[], title: string, b
   const list = [...new Set(ids.filter((x): x is string => !!x))];
   await Promise.all(list.map((u) => pushToUser(sb, u, { title, body, url, tag: url }).catch(() => 0)));
 }
-export type GtNotice = "new" | "accepted" | "rejected" | "returned" | "resubmitted" | "cancelled" | "quote" | "sa_download" | "sa_returned" | "closed" | "billed";
+export type GtNotice = "submitted" | "shop_returned" | "shop_approved" | "new" | "accepted" | "rejected" | "returned" | "resubmitted" | "cancelled" | "quote" | "sa_download" | "sa_returned" | "closed" | "billed";
 export async function notifyGt(sb: Sb, r: { id: number; req_no: string; is_test: boolean; requester_id: string; customer_name: string; dealer_code: string }, ev: GtNotice, extra?: string) {
   const url = `/app/gt/${r.id}`;
   const who = `${r.req_no} · ${r.customer_name}`;
@@ -216,6 +223,15 @@ export async function notifyGt(sb: Sb, r: { id: number; req_no: string; is_test:
   const sa = () => idsByRole(sb, "sale_admin", r.is_test);
   const bill = () => idsByRole(sb, "gt_billing", r.is_test);
   switch (ev) {
+    case "submitted": {
+      const users = (await storeUsers(sb, r.dealer_code)).filter((u) => u.is_test === r.is_test && u.id !== r.requester_id).map((u) => u.id);
+      return push(sb, users, "พนักงานส่งใบแจ้งทำแบบ · รอคุณอนุมัติ", who, url);
+    }
+    case "shop_returned": return push(sb, [r.requester_id], "ผู้บริหารร้านตีกลับ · ต้องแก้ไขก่อนส่งใหม่", `${who}${extra ? ` — ${extra}` : ""}`, url);
+    case "shop_approved": {
+      await push(sb, [r.requester_id], "ร้านอนุมัติใบเสนอราคาแล้ว · ส่งให้ SE ณุ", who, url);
+      return notifyGt(sb, r, "new");
+    }
     case "new": {
       const { data: d } = await sb.from("dealers").select("name").eq("code", r.dealer_code).maybeSingle();
       await push(sb, await se(), "งานแจ้งทำแบบใหม่ · รอรับงาน", `${d?.name ?? r.dealer_code} · ${who}`, url);
@@ -258,9 +274,9 @@ export function gtItem(r: Record<string, unknown>, role: GtRole, dealerName: str
     subdistrict: s("subdistrict"), district: s("district"), province: s("province"), mapLink: s("map_link"), seaDist: s("sea_dist"), terrain: s("terrain"),
     tilePath: (r.tile_path ?? []) as string[], services: (r.services ?? []) as string[],
     svcProduct: s("svc_product"), svcLump: s("svc_lump"), svcLumpSub: s("svc_lump_sub"), svcSolution: s("svc_solution"), solar: s("solar"), heat: s("heat"), fascia: s("fascia"), note: s("note"),
-    fee: Number(r.fee), useCode: !!r.code_id, code, approvedBy: s("approved_by"), approvedAt: s("approved_at"), slaFrom: s("sla_from"),
+    fee: Number(r.fee), useCode: !!r.code_id, code, codeInput: s("code_input"), approvedBy: s("approved_by"), approvedAt: s("approved_at"), slaFrom: s("sla_from"),
     createdAt: s("created_at"), updatedAt: s("updated_at"),
-    rudyNo: s("rudy_no"), rudyLink: role === "shop" ? null : s("rudy_link"), seNote: s("se_note"), uploadedAt: s("uploaded_at"), rejectReason: s("reject_reason"),
+    rudyNo: s("rudy_no"), rudyLink: role === "shop" || role === "staff" ? null : s("rudy_link"), seNote: s("se_note"), uploadedAt: s("uploaded_at"), rejectReason: s("reject_reason"),
     dlAt: s("dl_at"), dlByName: s("dl_by_name"), closeDate: s("close_date"), billedAt: s("billed_at"), billNo: s("bill_no"), billedByName: s("billed_by_name"),
     rudy: r.rudy_synced_at ? { found: !!r.rudy_found, closed: !!r.rudy_closed, closedDate: s("rudy_closed_date"), syncedAt: r.rudy_synced_at as string } : null,
   };

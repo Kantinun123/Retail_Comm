@@ -20,8 +20,13 @@ const NOTE: Partial<Record<GtRole, string>> = {
   area: "เปิดไว้เพื่อรู้ทันทีเมื่อมีคำขอโค้ดส่วนลดรออนุมัติ",
 };
 function tabsFor(role: GtRole): Tab[] {
+  if (role === "staff") return [
+    { key: "all", label: "ทั้งหมด", match: () => true }, { key: "fix", label: "ต้องแก้ไข", match: st("draft", "returned") },
+    { key: "approve", label: "รอผู้บริหารอนุมัติ", match: st("pending_shop") },
+    { key: "doing", label: "กำลังดำเนินการ", match: st("waiting", "working", "sa_wait", "sa_doing") }, { key: "done", label: "จบแล้ว", match: st("closed", "billed") },
+  ];
   if (role === "shop") return [
-    { key: "all", label: "ทั้งหมด", match: () => true }, { key: "fix", label: "รอแก้ไข", match: st("returned") },
+    { key: "all", label: "ทั้งหมด", match: () => true }, { key: "approve", label: "รออนุมัติ", match: st("pending_shop") }, { key: "fix", label: "รอแก้ไข", match: st("returned", "draft") },
     { key: "doing", label: "กำลังดำเนินการ", match: st("waiting", "working", "sa_wait", "sa_doing") }, { key: "done", label: "จบแล้ว", match: st("closed", "billed") },
   ];
   if (role === "se") return [
@@ -48,13 +53,13 @@ function Item({ j, role }: { j: GtListItem; role: GtRole }) {
     <Link href={`/app/gt/${j.id}`} className={cn(card, "block p-3.5 transition hover:-translate-y-0.5", mine && "border-amber-200")}>
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="font-mono text-[12px] font-bold text-indigo-700">{j.reqNo}</span><Pill s={j.status} /><Money it={j} />
-        {role !== "shop" && role !== "se" && <RudyChip it={j} />}
+        {role !== "shop" && role !== "staff" && role !== "se" && <RudyChip it={j} />}
         {j.status === "sa_doing" && j.dlAt && <span className={cn("rounded-full px-2 py-0.5 text-[10.5px] font-bold", ageDays(j.dlAt) > 2 ? "bg-rose-100 text-rose-700" : "bg-fuchsia-50 text-fuchsia-700")}>ดาวน์โหลดแล้ว {ageDays(j.dlAt)} วัน{ageDays(j.dlAt) > 2 ? " · ค้างเกิน 2 วัน" : ""}</span>}
         {waitFix && <span className="rounded-full bg-orange-50 px-2 py-0.5 text-[10.5px] font-bold text-orange-700">รอร้านแก้ไข · หยุดนับ SLA</span>}
         {j.isTest && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-bold text-slate-500">ทดสอบ</span>}
       </div>
       <p className="mt-1 text-[13px] font-bold">{j.customerName} <span className="font-normal text-slate-500">· {j.projectName}</span></p>
-      <p className="truncate text-[11.5px] text-slate-500">{role !== "shop" && <b className="text-slate-700">{j.dealerName} · </b>}{j.province} {j.district} · {j.requesterName}{j.requesterPhone ? ` · ${j.requesterPhone}` : ""} · แจ้ง {dTh(j.createdAt)}</p>
+      <p className="truncate text-[11.5px] text-slate-500">{role !== "shop" && role !== "staff" && <b className="text-slate-700">{j.dealerName} · </b>}{j.province} {j.district} · {j.requesterName}{j.requesterPhone ? ` · ${j.requesterPhone}` : ""} · แจ้ง {dTh(j.createdAt)}</p>
       {role === "bill" && <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11.5px]"><span className="font-mono">{j.rudyNo}</span><RudyOpen it={j} /><span className="rounded-full bg-slate-100 px-2 py-0.5 font-bold text-slate-600">{billState(j) === "free" ? "ไม่ต้องวางบิล" : billState(j) === "billed" ? `วางบิลแล้ว ${j.billedAt ? dTh(j.billedAt) : ""}${j.billNo ? ` · ${j.billNo}` : ""}` : `ยังไม่วางบิล · ${baht(j.fee)}`}</span></div>}
     </Link>
   );
@@ -83,12 +88,12 @@ export function GtListScreen() {
   const all = data.items;
   const todoBill = all.filter((j) => billState(j) === "todo" && j.status === "closed");
   const warn = all.filter((j) => RUDY_WARN.includes(rudyState(j))).length;
-  const title = { shop: "แจ้งทำแบบประมาณการ · Model GT", se: "SE ณุ · ผู้ทำแบบประมาณการ GT (ทั้งประเทศ)", sa: "Sale Admin · ตรวจเอกสาร + ปิดขายใน Rudy", bill: "วางบิล · ค่าทำแบบ Model GT", area: "แจ้งทำแบบประมาณการ GT (Area · แจ้งเพื่อทราบ + อนุมัติโค้ด)", admin: "แจ้งทำแบบประมาณการ GT (Admin)", none: "" }[role];
+  const title = { shop: "แจ้งทำแบบประมาณการ · Model GT", staff: "แจ้งทำแบบประมาณการ · Model GT", se: "SE ณุ · ผู้ทำแบบประมาณการ GT (ทั้งประเทศ)", sa: "Sale Admin · ตรวจเอกสาร + ปิดขายใน Rudy", bill: "วางบิล · ค่าทำแบบ Model GT", area: "แจ้งทำแบบประมาณการ GT (Area · แจ้งเพื่อทราบ + อนุมัติโค้ด)", admin: "แจ้งทำแบบประมาณการ GT (Admin)", none: "" }[role];
   return (
     <div className="mx-auto max-w-3xl space-y-3 p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="min-w-0 flex-1"><h1 className="text-[18px] font-bold">{title}</h1>{role === "shop" && <p className="text-[12px] text-slate-500">{data.dealerName} · ค่าทำแบบ {baht(2500)} ต่องาน · ประมาณการเสร็จใน 5 วันทำการ</p>}</div>
-        {role === "shop" && <Link href="/app/gt/new" className={cn(btn, "bg-[#d32029] text-white")}><Icon name="add" style={{ fontSize: 17 }} />แจ้งทำแบบประมาณการ</Link>}
+        <div className="min-w-0 flex-1"><h1 className="text-[18px] font-bold">{title}</h1>{(role === "shop" || role === "staff") && <p className="text-[12px] text-slate-500">{data.dealerName} · ค่าทำแบบ {baht(2500)} ต่องาน · ประมาณการเสร็จใน 5 วันทำการ</p>}</div>
+        {(role === "shop" || role === "staff") && <Link href="/app/gt/new" className={cn(btn, "bg-[#d32029] text-white")}><Icon name="add" style={{ fontSize: 17 }} />แจ้งทำแบบประมาณการ</Link>}
         {(role === "shop" || role === "se" || role === "area" || role === "admin") && <Link href="/app/gt/codes" className={cn(btn, "bg-white text-slate-700 ring-1 ring-slate-200")}><Icon name="sell" style={{ fontSize: 16 }} />โค้ดส่วนลด</Link>}
         {role === "sa" && <Link href="/app/paylink" className={cn(btn, "bg-white text-slate-700 ring-1 ring-slate-200")}><Icon name="link" style={{ fontSize: 16 }} />ลิงก์ชำระเงิน</Link>}
       </div>

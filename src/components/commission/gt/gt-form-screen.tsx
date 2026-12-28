@@ -38,11 +38,14 @@ export function GtFormScreen({ editId }: { editId?: number }) {
   const [codeErr, setCodeErr] = useState("");
   const [ack, setAck] = useState(false);
   const [fixNote, setFixNote] = useState("");
+  const [kind, setKind] = useState<"new" | "resubmit" | "approve" | "staffFix">("new");
+  const [reqUser, setReqUser] = useState<{ name: string; phone: string; email: string } | null>(null);
   const [ret, setRet] = useState<GtReturn | null>(null);
   const [lockedCode, setLockedCode] = useState<{ code: string | null; note?: string } | null>(null);
   const [sending, setSending] = useState(false);
   const [msg, setMsg] = useState("");
   const [tileOpen, setTileOpen] = useState(false);
+  const isStaff = boot?.role === "staff";
 
   useEffect(() => {
     let live = true;
@@ -50,15 +53,19 @@ export function GtFormScreen({ editId }: { editId?: number }) {
       try {
         const l = await fetchGtList();
         if (!live) return;
-        if (l.role !== "shop" || !l.user) { setError("เฉพาะร้าน GT แจ้งงานได้"); return; }
+        if ((l.role !== "shop" && l.role !== "staff") || !l.user) { setError("เฉพาะร้าน GT แจ้งงานได้"); return; }
         setBoot({ role: l.role, shop: l.dealerName ?? "", user: l.user });
-        const c = await fetchGtCodes();
-        if (!live) return;
-        setCodes(c.items);
+        if (l.role !== "staff") {
+          const c = await fetchGtCodes();
+          if (!live) return;
+          setCodes(c.items);
+        }
         if (editId) {
           const d = await fetchGt(editId);
           if (!live) return;
-          if (!d.caps.resubmit) { setError("งานนี้แก้ไขไม่ได้ในขณะนี้"); return; }
+          const k = d.caps.shopApprove ? "approve" : d.caps.staffResubmit ? "staffFix" : d.caps.resubmit ? "resubmit" : null;
+          if (!k) { setError("งานนี้แก้ไขไม่ได้ในขณะนี้"); return; }
+          setKind(k);
           const it = d.item;
           setF({
             customerName: it.customerName ?? "", customerPhone: it.customerPhone ?? "", custType: (it.custType as "general" | "hbf") ?? "general", hbfName: it.hbfName ?? "", projectName: it.projectName ?? "",
@@ -67,8 +74,13 @@ export function GtFormScreen({ editId }: { editId?: number }) {
           });
           setTilePath(it.tilePath);
           setOldFiles(d.files.filter((x) => PLAN_SLOTS.some((p) => p.kind === x.kind)));
-          setRet([...d.returns].reverse().find((x) => x.by_role === "se" && !x.fixed_at) ?? null);
+          setRet([...d.returns].reverse().find((x) => x.by_role === (k === "staffFix" ? "shop" : "se") && !x.fixed_at) ?? null);
           setLockedCode(it.code ? { code: it.code } : null);
+          setReqUser({ name: it.requesterName ?? "", phone: it.requesterPhone ?? "", email: it.requesterEmail ?? "" });
+          if (!it.code && it.codeInput) {
+            setCodeIn(it.codeInput);
+            if (k === "approve") validateGtCode(it.codeInput).then((r) => { if (live) setApplied(r.code); }).catch((e) => { if (live) setCodeErr(e instanceof Error ? e.message : "ตรวจโค้ดไม่สำเร็จ"); });
+          }
         }
       } catch (e) { if (live) setError(e instanceof Error ? e.message : "โหลดไม่สำเร็จ"); }
     })();
@@ -90,7 +102,8 @@ export function GtFormScreen({ editId }: { editId?: number }) {
   const needSolar = has(SERVICES[2]) || has(SERVICES[3]);
   const keptOld = oldFiles.filter((x) => !removed.includes(x.id));
   const haveKind = (kind: string) => keptOld.some((x) => x.kind === kind) || newFiles.some((x) => x.kind === kind);
-  const credit = editId ? !!lockedCode?.code : !!applied;
+  const lockedView = !!editId && (!!lockedCode?.code || kind === "resubmit");
+  const credit = lockedView ? !!lockedCode?.code : !!applied;
   const fee = credit ? 0 : FEE;
   const usable = codes.filter((c) => c.status === "active" && c.code && (!c.expiresAt || new Date(c.expiresAt) > new Date()) && c.uses - c.used > 0);
 
@@ -114,8 +127,8 @@ export function GtFormScreen({ editId }: { editId?: number }) {
     f.services.length > 0 && !f.fascia && "ชนิดไม้เชิงชาย",
     tilePath.length > 0 && !tileComplete(tilePath) && "กระเบื้อง (เลือกให้ครบถึงสี)",
     ...PLAN_SLOTS.filter((p) => p.req && !haveKind(p.kind)).map((p) => `แนบ${p.label}`),
-    !!editId && !fixNote.trim() && "ข้อความแจ้งสิ่งที่แก้ไข",
-    !ack && "กดอนุมัติใบเสนอราคา",
+    !!editId && kind !== "approve" && !fixNote.trim() && "ข้อความแจ้งสิ่งที่แก้ไข",
+    !isStaff && !ack && "กดอนุมัติใบเสนอราคา",
     busy > 0 && "รออัปโหลดไฟล์",
   ].filter(Boolean) as string[];
 
@@ -137,22 +150,24 @@ export function GtFormScreen({ editId }: { editId?: number }) {
     try {
       const body = { ...f, tilePath, approve: true, files: newFiles };
       if (editId) {
-        await gtAction(editId, "resubmit", { ...body, fixNote: fixNote.trim(), removeFileIds: removed });
+        const act = kind === "approve" ? "shop_approve" : kind === "staffFix" ? "staff_resubmit" : "resubmit";
+        const extra = kind === "approve" ? { code: applied?.code ?? "" } : kind === "staffFix" ? { code: codeIn.trim() } : {};
+        await gtAction(editId, act, { ...body, ...extra, ...(kind === "approve" ? {} : { fixNote: fixNote.trim() }), removeFileIds: removed });
         router.push(`/app/gt/${editId}`);
       } else {
-        const r = await createGt({ ...body, code: applied?.code ?? "" });
+        const r = await createGt({ ...body, code: isStaff ? codeIn.trim() : applied?.code ?? "" });
         router.push(`/app/gt/${r.id}`);
       }
     } catch (e) { setMsg(e instanceof Error ? e.message : "บันทึกไม่สำเร็จ"); setSending(false); }
   };
 
   const preview = useMemo(() => boot ? quoteData({
-    no: editId ? String(editId) : undefined, date: new Date().toISOString(), shopName: boot.shop, tel: boot.user.phone, email: boot.user.email, customerName: f.customerName,
+    no: editId ? String(editId) : undefined, date: new Date().toISOString(), shopName: boot.shop, tel: (reqUser ?? boot.user).phone, email: (reqUser ?? boot.user).email, customerName: f.customerName,
     subdistrict: f.subdistrict, district: f.district, province: f.province, projectName: f.projectName, tilePath, svcProduct: f.svcProduct, svcLump: f.svcLump, svcLumpSub: f.svcLumpSub,
     svcSolution: f.svcSolution, solar: f.solar, heat: f.heat, fascia: f.fascia, credit, fee,
-    discountNote: credit ? (editId ? codeNote({ code: lockedCode?.code ?? null, system: false, org: "-" }) : codeNote({ code: applied?.code ?? null, system: applied?.system, org: applied?.org, decidedBy: applied?.decidedBy })) : undefined,
+    discountNote: credit ? (lockedView ? codeNote({ code: lockedCode?.code ?? null, system: false, org: "-" }) : codeNote({ code: applied?.code ?? null, system: applied?.system, org: applied?.org, decidedBy: applied?.decidedBy })) : undefined,
     approvedBy: ack ? boot.user.name : undefined, approvedAt: ack ? new Date().toISOString() : undefined,
-  }) : null, [boot, f, tilePath, credit, fee, ack, applied, lockedCode, editId]);
+  }) : null, [boot, reqUser, f, tilePath, credit, fee, ack, applied, lockedCode, editId, lockedView]);
 
   if (error) return <div className="mx-auto max-w-3xl p-4"><div className={cn(card, "p-5 text-[13px] text-rose-700")}>{error}</div></div>;
   if (!boot) return <div className="mx-auto max-w-3xl p-4"><div className={cn(card, "p-5 text-[13px] text-slate-400")}>กำลังโหลด…</div></div>;
@@ -161,23 +176,24 @@ export function GtFormScreen({ editId }: { editId?: number }) {
     <div className="mx-auto max-w-3xl space-y-3 p-4">
       <Link href={editId ? `/app/gt/${editId}` : "/app/gt"} className="flex items-center gap-1 text-[12.5px] font-bold text-slate-500"><Icon name="arrow_back" style={{ fontSize: 17 }} />กลับ</Link>
       <div>
-        <h1 className="text-[20px] font-bold">{editId ? "แก้ไขตามที่ SE ณุ ตีกลับ" : "แจ้งทำแบบประมาณการ · Model GT"}</h1>
+        <h1 className="text-[20px] font-bold">{kind === "approve" ? "ตรวจและอนุมัติใบแจ้งทำแบบ" : kind === "staffFix" ? "แก้ไขตามที่ผู้บริหารร้านตีกลับ" : editId ? "แก้ไขตามที่ SE ณุ ตีกลับ" : "แจ้งทำแบบประมาณการ · Model GT"}</h1>
         <p className="text-[12px] text-slate-500">ค่าทำแบบ {baht(FEE)} ต่องาน (รวม VAT) · ประมาณการเสร็จภายใน {SLA_DAYS} วันทำการ</p>
       </div>
       {editId && ret && (
         <div className={cn(card, "border-orange-300 bg-orange-50/70 p-4")}>
-          <p className="text-[13px] font-bold text-orange-900">SE ตีกลับ ({dTh(ret.created_at)})</p>
+          <p className="text-[13px] font-bold text-orange-900">{ret.by_role === "shop" ? "ผู้บริหารร้านตีกลับ" : "SE ตีกลับ"} ({dTh(ret.created_at)})</p>
           <div className="mt-1 flex flex-wrap gap-1.5">{ret.items.map((it) => <span key={it} className="rounded-full bg-orange-100 px-2 py-0.5 text-[11px] font-bold text-orange-800">{it}</span>)}</div>
           <p className="mt-1 text-[12.5px] text-slate-700">“{ret.note}”</p>
-          <p className="mt-1 text-[11px] text-slate-500">แก้ไขข้อมูล / เปลี่ยนไฟล์แนบ แล้วอนุมัติใบเสนอราคาอีกครั้งเพื่อส่งกลับ</p>
+          <p className="mt-1 text-[11px] text-slate-500">{isStaff ? "แก้ไขข้อมูล / เปลี่ยนไฟล์แนบ แล้วส่งให้ผู้บริหารร้านอนุมัติอีกครั้ง" : "แก้ไขข้อมูล / เปลี่ยนไฟล์แนบ แล้วอนุมัติใบเสนอราคาอีกครั้งเพื่อส่งกลับ"}</p>
         </div>
       )}
       <div className={cn(card, "p-4")}>
         <p className="text-[13px] font-bold">1. ผู้แจ้ง (ทีมขายร้าน)</p>
+        {kind === "approve" && <p className="mt-1 rounded-lg bg-yellow-50 px-3 py-1.5 text-[12px] text-yellow-900">พนักงานคีย์ใบนี้มา · ตรวจ แก้ไขได้ แล้วกดอนุมัติใบเสนอราคาท้ายฟอร์ม งานจึงจะส่งถึง SE ณุ และเริ่มนับ SLA</p>}
         <div className="mt-2 grid gap-3 sm:grid-cols-3">
-          {[["ชื่อพนักงาน", boot.user.name], ["เบอร์โทร", boot.user.phone || "-"], ["อีเมล", boot.user.email]].map(([k, v]) => <label key={k}><span className={lbl}>{k}</span><input readOnly value={v} className={cn(inp, "bg-slate-50 text-slate-500")} /></label>)}
+          {[["ชื่อพนักงาน", (reqUser ?? boot.user).name], ["เบอร์โทร", (reqUser ?? boot.user).phone || "-"], ["อีเมล", (reqUser ?? boot.user).email]].map(([k, v]) => <label key={k}><span className={lbl}>{k}</span><input readOnly value={v} className={cn(inp, "bg-slate-50 text-slate-500")} /></label>)}
         </div>
-        <p className="mt-1 text-[11px] text-slate-400">ดึงจากบัญชีที่ login · ส่งถึง SE ณุ พร้อมงานนี้ · ร้าน {boot.shop}</p>
+        <p className="mt-1 text-[11px] text-slate-400">ดึงจากบัญชีที่ login · {isStaff ? "ส่งให้ผู้บริหารร้านอนุมัติก่อนถึง SE ณุ" : "ส่งถึง SE ณุ พร้อมงานนี้"} · ร้าน {boot.shop}</p>
       </div>
       <div className={cn(card, "p-4")}>
         <p className="text-[13px] font-bold">2. ข้อมูลลูกค้า / หน้างาน</p>
@@ -264,8 +280,14 @@ export function GtFormScreen({ editId }: { editId?: number }) {
       </div>
       <div className={cn(card, "p-4")}>
         <p className="text-[13px] font-bold">4. ใบเสนอราคาค่าทำแบบประมาณการ (ร้านอนุมัติ = PO สั่งซื้อ)</p>
-        {editId ? (
+        {lockedView ? (
           <div className="mt-2 rounded-xl bg-slate-50 p-3 text-[12px] text-slate-600">{lockedCode?.code ? <>ใช้โค้ด <b className="font-mono">{lockedCode.code}</b> กับงานนี้อยู่แล้ว (ไม่ตัดสิทธิ์เพิ่ม)</> : <>ค่าทำแบบ {baht(FEE)} (วางบิลหลังจบงาน)</>}</div>
+        ) : isStaff ? (
+          <div className="mt-2 rounded-xl border border-slate-200 p-3">
+            <p className="text-[12px] font-bold text-slate-700">มีโค้ดส่วนลดไหม? (ถ้ามี)</p>
+            <input value={codeIn} onChange={(e) => setCodeIn(e.target.value.toUpperCase())} placeholder="GT-XXXX-XXXX" className={cn(inp, "mt-1 w-56 font-mono tracking-wider")} />
+            <p className="mt-1.5 text-[11.5px] text-slate-500">ผู้บริหารร้านจะตรวจโค้ดและตัดสิทธิ์ตอนอนุมัติ · ไม่มีโค้ด = ค่าทำแบบ {baht(FEE)} (รวม VAT) วางบิลกับร้านหลังจบงาน</p>
+          </div>
         ) : (
           <div className="mt-2 rounded-xl border border-slate-200 p-3">
             <p className="text-[12px] font-bold text-slate-700">มีโค้ดส่วนลดไหม?</p>
@@ -293,12 +315,13 @@ export function GtFormScreen({ editId }: { editId?: number }) {
           </div>
         )}
         {preview && <div className="mt-3"><QuotationDoc d={preview} /></div>}
-        <label className="mt-3 flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-[12.5px]"><input type="checkbox" className="mt-0.5" checked={ack} onChange={(e) => setAck(e.target.checked)} /><span>ข้าพเจ้า <b>{boot.user.name}</b> ในนามร้าน {boot.shop} อนุมัติใบเสนอราคานี้ ค่าทำแบบ <b>{baht(fee)}</b>{credit && ` (ใช้โค้ด ${editId ? lockedCode?.code : applied?.code})`} และขอยืนยันการสั่งซื้อ (ใบนี้นับเป็น PO) · ประมาณการเสร็จภายใน {SLA_DAYS} วันทำการ นับวันถัดไปเป็นวันที่ 1</span></label>
+        {!isStaff && <label className="mt-3 flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-[12.5px]"><input type="checkbox" className="mt-0.5" checked={ack} onChange={(e) => setAck(e.target.checked)} /><span>ข้าพเจ้า <b>{boot.user.name}</b> ในนามร้าน {boot.shop} อนุมัติใบเสนอราคานี้ ค่าทำแบบ <b>{baht(fee)}</b>{credit && ` (ใช้โค้ด ${lockedView ? lockedCode?.code : applied?.code})`} และขอยืนยันการสั่งซื้อ (ใบนี้นับเป็น PO) · ประมาณการเสร็จภายใน {SLA_DAYS} วันทำการ นับวันถัดไปเป็นวันที่ 1</span></label>}
+        {isStaff && <p className="mt-3 rounded-xl bg-yellow-50 p-3 text-[12.5px] text-yellow-900">ใบเสนอราคานี้ต้องให้ผู้บริหารร้านอนุมัติ (PO) ก่อน จึงจะส่งถึง SE ณุ</p>}
       </div>
-      {editId && <label className="block"><span className={lbl}>ข้อความถึง SE ณุ: แก้ไข / เพิ่มเติมอะไรไปบ้าง *</span><textarea rows={2} value={fixNote} onChange={(e) => setFixNote(e.target.value)} placeholder="เช่น แก้เบอร์ลูกค้าแล้ว และแนบแปลนพื้นชั้น 1-2 กับรูปด้านเพิ่ม" className={inp} /></label>}
+      {editId && kind !== "approve" && <label className="block"><span className={lbl}>{isStaff ? "ข้อความถึงผู้บริหารร้าน" : "ข้อความถึง SE ณุ"}: แก้ไข / เพิ่มเติมอะไรไปบ้าง *</span><textarea rows={2} value={fixNote} onChange={(e) => setFixNote(e.target.value)} placeholder="เช่น แก้เบอร์ลูกค้าแล้ว และแนบแปลนพื้นชั้น 1-2 กับรูปด้านเพิ่ม" className={inp} /></label>}
       {problems.length > 0 && <p className="text-[11.5px] text-amber-700">ยังขาด: {problems.join(" · ")}</p>}
       {msg && <p className="rounded-xl bg-rose-50 p-3 text-[12.5px] text-rose-700">{msg}</p>}
-      <button disabled={problems.length > 0 || sending} onClick={() => void submit()} className={cn(btn, "w-full bg-[#d32029] py-2.5 text-white")}><Icon name="send" style={{ fontSize: 17 }} />{sending ? "กำลังส่ง…" : editId ? "แก้ไขแล้ว · อนุมัติใบเสนอราคา และส่งกลับให้ SE ณุ" : "อนุมัติใบเสนอราคา และส่งให้ SE ณุ"}</button>
+      <button disabled={problems.length > 0 || sending} onClick={() => void submit()} className={cn(btn, "w-full bg-[#d32029] py-2.5 text-white")}><Icon name="send" style={{ fontSize: 17 }} />{sending ? "กำลังส่ง…" : kind === "approve" ? "อนุมัติใบเสนอราคา และส่งให้ SE ณุ" : isStaff ? "ส่งให้ผู้บริหารร้านอนุมัติ" : editId ? "แก้ไขแล้ว · อนุมัติใบเสนอราคา และส่งกลับให้ SE ณุ" : "อนุมัติใบเสนอราคา และส่งให้ SE ณุ"}</button>
     </div>
   );
 }

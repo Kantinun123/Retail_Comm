@@ -4,9 +4,9 @@ import { fileToResizedBlob } from "./image";
 import type { Status } from "./gt-shared";
 export * from "./gt-shared";
 
-export type GtRole = "shop" | "se" | "sa" | "bill" | "admin" | "area" | "none";
+export type GtRole = "shop" | "staff" | "se" | "sa" | "bill" | "admin" | "area" | "none";
 export interface GtCaps {
-  cancel: boolean; resubmit: boolean; accept: boolean; reject: boolean; returnShop: boolean; complete: boolean;
+  cancel: boolean; resubmit: boolean; shopApprove: boolean; shopReturn: boolean; staffResubmit: boolean; accept: boolean; reject: boolean; returnShop: boolean; complete: boolean;
   saDownload: boolean; saReturn: boolean; saClose: boolean; bill: boolean; unbill: boolean; docs: boolean; sensitive: boolean;
 }
 export interface GtItem {
@@ -16,7 +16,7 @@ export interface GtItem {
   subdistrict: string | null; district: string | null; province: string | null; mapLink: string | null; seaDist: string | null; terrain: string | null;
   tilePath: string[]; services: string[]; svcProduct: string | null; svcLump: string | null; svcLumpSub: string | null; svcSolution: string | null;
   solar: string | null; heat: string | null; fascia: string | null; note: string | null;
-  fee: number; useCode: boolean; code: string | null; approvedBy: string | null; approvedAt: string | null; slaFrom: string | null;
+  fee: number; useCode: boolean; codeInput: string | null; code: string | null; approvedBy: string | null; approvedAt: string | null; slaFrom: string | null;
   createdAt: string; updatedAt: string; rudyNo: string | null; rudyLink: string | null; seNote: string | null; uploadedAt: string | null; rejectReason: string | null;
   dlAt: string | null; dlByName: string | null; closeDate: string | null; billedAt: string | null; billNo: string | null; billedByName: string | null;
   rudy: { found: boolean; closed: boolean; closedDate: string | null; syncedAt: string } | null;
@@ -24,7 +24,7 @@ export interface GtItem {
 export interface GtListItem extends GtItem { retCount: number; caps: GtCaps }
 export interface GtFile { id: number; kind: string; name: string; size: number | null; round: number; created_at: string }
 export interface GtEvent { at: string; actor_name: string | null; kind: string; text: string | null; tone: "ok" | "warn" | "bad" | null }
-export interface GtReturn { id: number; by_role: "se" | "sa"; by_name: string | null; items: string[]; note: string; created_at: string; fixed_at: string | null; fix_note: string | null }
+export interface GtReturn { id: number; by_role: "se" | "sa" | "shop"; by_name: string | null; items: string[]; note: string; created_at: string; fixed_at: string | null; fix_note: string | null }
 export interface GtDetail {
   role: GtRole; me: string; item: GtItem; caps: GtCaps; files: GtFile[]; events: GtEvent[]; returns: GtReturn[];
   codeInfo: { org: string; system: boolean; decidedBy: string | null } | null;

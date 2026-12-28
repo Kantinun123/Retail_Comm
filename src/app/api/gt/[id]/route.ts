@@ -3,7 +3,7 @@ import { getAuthContext } from "@/lib/supabase/auth-context";
 import { createServiceClient } from "@/lib/supabase/service";
 import { actorName } from "@/lib/server/boq";
 import {
-  GT_BUCKET, PLAN_KINDS, RET_DATA, RET_DOCS, RUDY_RE, addGtEvent, canViewGt, gtAllowed, gtCaps, gtItem, gtLookups, gtRoleOf, missingPlanKinds, normRudy, notifyGt, pickTmpFiles, validateGtForm,
+  GT_BUCKET, PLAN_KINDS, RET_DATA, RET_DOCS, RUDY_RE, addGtEvent, canViewGt, gtAllowed, gtCaps, gtItem, gtLookups, gtRoleOf, missingPlanKinds, validateCodeFor, normRudy, notifyGt, pickTmpFiles, validateGtForm,
   type GtFileIn, type GtFormIn, type GtRow,
 } from "@/lib/server/gt";
 
@@ -77,13 +77,88 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return { ok: true as const };
   };
   const done = () => NextResponse.json({ ok: true });
+  /** แก้ไฟล์แนบของคำขอ (ใช้กับ shop_approve / staff_resubmit) */
+  const editFiles = async (bb: Body) => {
+    const { data: cur } = await sb.from("gt_files").select("id, kind, path, round").eq("request_id", id);
+    const removeIds = new Set((bb.removeFileIds ?? []).map(Number));
+    const keep = (cur ?? []).filter((f) => !removeIds.has(f.id as number) || !PLAN_KINDS.includes(f.kind as string));
+    const add = pickTmpFiles(ctx, bb.files, PLAN_KINDS);
+    const kinds = [...keep.filter((f) => PLAN_KINDS.includes(f.kind as string)).map((f) => f.kind as string), ...add.map((f) => f.kind ?? "")];
+    const miss = missingPlanKinds(kinds);
+    if (miss.length) return { ok: false as const, res: bad(`กรุณาแนบ: ${miss.join(", ")}`) };
+    const round = Math.max(1, ...(cur ?? []).map((f) => Number(f.round) || 1)) + 1;
+    const rows = [];
+    for (const f of add) { const m1 = await moveFile(sb, ctx, id, round, f); if (!m1) return { ok: false as const, res: bad(`ไฟล์ ${f.name ?? ""} อัปโหลดไม่สำเร็จ ลองแนบใหม่`, 500) }; rows.push(m1); }
+    const del = (cur ?? []).filter((f) => removeIds.has(f.id as number) && PLAN_KINDS.includes(f.kind as string));
+    return { ok: true as const, rows, del };
+  };
+  const finishFiles = async (e: { rows: Record<string, unknown>[]; del: Record<string, unknown>[] }) => {
+    if (e.rows.length) await sb.from("gt_files").insert(e.rows);
+    if (e.del.length) {
+      await sb.storage.from(GT_BUCKET).remove(e.del.map((f) => f.path as string)).catch(() => undefined);
+      await sb.from("gt_files").delete().in("id", e.del.map((f) => f.id as number));
+    }
+  };
 
   switch (b.action) {
     case "cancel": {
       if (!caps.cancel) return bad("forbidden", 403);
       const m = await move({ status: "cancelled" }); if (!m.ok) return m.res;
       await addGtEvent(sb, id, ctx, name, "cancelled", `ยกเลิกคำขอ${r.code_id ? " · คืนสิทธิ์ใช้โค้ด" : ""}`, "bad");
-      await notifyGt(sb, base, "cancelled");
+      if (!["pending_shop", "draft"].includes(status)) await notifyGt(sb, base, "cancelled");
+      return done();
+    }
+    case "shop_approve": {
+      if (!caps.shopApprove) return bad("forbidden", 403);
+      const v = validateGtForm(b);
+      if (!v.ok) return bad(v.error);
+      if (b.approve !== true) return bad("กรุณากดอนุมัติใบเสนอราคาก่อนส่ง");
+      const e = await editFiles(b); if (!e.ok) return e.res;
+      const codeIn = txt(b.code, 40);
+      let codeId: number | null = (r.code_id as number | null) ?? null;
+      if (codeIn && !codeId) {
+        const c = await validateCodeFor(sb, ctx, r.dealer_code as string, codeIn, id);
+        if (!c.ok) return bad(c.error);
+        codeId = c.code.id;
+      }
+      const now = new Date().toISOString();
+      const m = await move({ ...v.row, status: "waiting", code_id: codeId, fee: codeId ? 0 : 2500, code_input: codeIn || null, approved_by: name, approved_at: now, sla_from: now }); if (!m.ok) return m.res;
+      if (codeId) {
+        const { data: c } = await sb.from("gt_codes").select("uses").eq("id", codeId).maybeSingle();
+        const { data: used } = await sb.from("gt_requests").select("id, status").eq("code_id", codeId);
+        if (c && (used ?? []).filter((x) => x.status !== "rejected" && x.status !== "cancelled").length > (c.uses as number)) {
+          await sb.from("gt_requests").update({ status: "pending_shop", code_id: null, fee: 2500, approved_by: null, approved_at: null, sla_from: null }).eq("id", id);
+          return bad("โค้ดนี้ถูกใช้ครบแล้ว", 409);
+        }
+      }
+      await finishFiles(e);
+      await addGtEvent(sb, id, ctx, name, "approved", `ร้านอนุมัติใบเสนอราคา (PO) · ${codeId ? "ใช้โค้ดส่วนลดฟรี" : "ค่าทำแบบ ฿2,500 (วางบิลภายหลัง)"} · ส่งให้ SE`, "ok");
+      await notifyGt(sb, { ...base, ...v.row } as typeof base, "shop_approved");
+      return done();
+    }
+    case "shop_return": {
+      if (!caps.shopReturn) return bad("forbidden", 403);
+      const note = txt(b.note, 1000);
+      if (!note) return bad("กรุณาระบุสิ่งที่ต้องแก้ไข");
+      const m = await move({ status: "draft" }); if (!m.ok) return m.res;
+      await sb.from("gt_returns").insert({ request_id: id, by_role: "shop", by_name: name, items: [], note });
+      await addGtEvent(sb, id, ctx, name, "shop_returned", `ผู้บริหารร้านตีกลับให้พนักงานแก้ไข · ${note}`, "warn");
+      await notifyGt(sb, base, "shop_returned", note);
+      return done();
+    }
+    case "staff_resubmit": {
+      if (!caps.staffResubmit) return bad("forbidden", 403);
+      const v = validateGtForm(b);
+      if (!v.ok) return bad(v.error);
+      const fixNote = txt(b.fixNote, 1000);
+      if (!fixNote) return bad("กรุณาระบุว่าแก้ไข / เพิ่มเติมอะไรไปบ้าง");
+      const e = await editFiles(b); if (!e.ok) return e.res;
+      const m = await move({ ...v.row, status: "pending_shop", code_input: txt(b.code, 40) || null }); if (!m.ok) return m.res;
+      await finishFiles(e);
+      const { data: last } = await sb.from("gt_returns").select("id").eq("request_id", id).eq("by_role", "shop").is("fixed_at", null).order("created_at", { ascending: false }).limit(1);
+      if (last?.[0]) await sb.from("gt_returns").update({ fixed_at: new Date().toISOString(), fix_note: fixNote }).eq("id", last[0].id as number);
+      await addGtEvent(sb, id, ctx, name, "submitted", `แก้ไขตามที่ผู้บริหารร้านตีกลับแล้วส่งอนุมัติใหม่ · ${fixNote}`, "ok");
+      await notifyGt(sb, base, "submitted");
       return done();
     }
     case "accept": {
@@ -117,7 +192,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       if (!caps.resubmit) return bad("forbidden", 403);
       const v = validateGtForm(b);
       if (!v.ok) return bad(v.error);
-      if (b.approve !== true) return bad("กรุณากดอนุมัติใบเสนอราคาอีกครั้งก่อนส่งกลับ");
+      const byStaff = role === "staff";
+      if (!byStaff && b.approve !== true) return bad("กรุณากดอนุมัติใบเสนอราคาอีกครั้งก่อนส่งกลับ");
       const fixNote = txt(b.fixNote, 1000);
       if (!fixNote) return bad("กรุณาระบุว่าแก้ไข / เพิ่มเติมอะไรไปบ้าง");
       const { data: cur } = await sb.from("gt_files").select("id, kind, path, round").eq("request_id", id);
@@ -131,7 +207,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       const rows = [];
       for (const f of add) { const m1 = await moveFile(sb, ctx, id, round, f); if (!m1) return bad(`ไฟล์ ${f.name ?? ""} อัปโหลดไม่สำเร็จ ลองแนบใหม่`, 500); rows.push(m1); }
       const now = new Date().toISOString();
-      const m = await move({ ...v.row, status: "waiting", approved_by: name, approved_at: now, sla_from: now }); if (!m.ok) return m.res;
+      const m = await move(byStaff ? { ...v.row, status: "pending_shop", approved_by: null, approved_at: null, sla_from: null } : { ...v.row, status: "waiting", approved_by: name, approved_at: now, sla_from: now }); if (!m.ok) return m.res;
       if (rows.length) await sb.from("gt_files").insert(rows);
       const del = (cur ?? []).filter((f) => removeIds.has(f.id as number) && PLAN_KINDS.includes(f.kind as string));
       if (del.length) {
@@ -141,7 +217,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       const { data: last } = await sb.from("gt_returns").select("id").eq("request_id", id).eq("by_role", "se").is("fixed_at", null).order("created_at", { ascending: false }).limit(1);
       if (last?.[0]) await sb.from("gt_returns").update({ fixed_at: now, fix_note: fixNote }).eq("id", last[0].id as number);
       await addGtEvent(sb, id, ctx, name, "resubmitted", `แก้ไขตามที่ตีกลับแล้วส่งกลับ · ${fixNote} · อนุมัติใบเสนอราคาใหม่`, "ok");
-      await notifyGt(sb, base, "resubmitted", fixNote);
+      await notifyGt(sb, base, byStaff ? "submitted" : "resubmitted", fixNote);
       return done();
     }
     case "complete": {

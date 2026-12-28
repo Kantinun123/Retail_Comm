@@ -4,13 +4,16 @@ import { pushConfigured, pushToUser } from "@/lib/server/push";
 import { businessDaysBetween, loadHolidays } from "@/lib/server/boq";
 import { codeApproverIds, gtEnabled, idsByRole, refreshGtRudy } from "@/lib/server/gt";
 import { dueFrom } from "@/lib/commission/gt-shared";
+import { storeUsers } from "@/lib/server/store-users";
 /**
  * เตือนงานแจ้งทำแบบประมาณการ GT ที่ค้าง — Vercel Cron 09:00 (เวลาไทย) จ.–ศ. ไม่นับวันหยุด
  * - ยังไม่มีใครรับงาน > 1 วันทำการ                 -> SE ณุ
  * - เลยกำหนด SLA 5 วันทำการ (รอรับ / กำลังทำ)       -> SE ณุ + Area ผู้อนุมัติ (เพื่อทราบ)
  * - ส่งให้ Sale Admin แล้วยังไม่ตรวจ > 1 วันทำการ    -> Sale Admin
  * - ดาวน์โหลดเอกสารแล้วยังไม่ปิดงาน > 2 วันทำการ     -> Sale Admin + Area (เพื่อทราบ)
- * - ตีกลับให้ร้านแล้วร้านยังไม่ส่งกลับ > 2 วันทำการ   -> ร้าน
+ * - ตีกลับให้ร้านแล้วร้านยังไม่ส่งกลับ > 2 วันทำการ   -> ร้าน + พนักงานที่คีย์
+ * - พนักงานส่งแล้วรอผู้บริหารร้านอนุมัติ > 1 วันทำการ -> user ร้าน + ผู้บริหาร/ผู้จัดการร้าน
+ * - ผู้บริหารร้านตีกลับ พนักงานยังไม่แก้ > 2 วันทำการ  -> พนักงานที่คีย์
  * - คำขอโค้ดรออนุมัติ > 1 วันทำการ                  -> ผู้อนุมัติ
  * - โค้ดหมดอายุภายใน 3 วัน / เหลือสิทธิ์ครั้งสุดท้าย   -> ร้าน (ครั้งเดียวต่อโค้ด)
  * ข้อมูลจริงเตือนเมื่อ GT_ENABLED=1 ; ข้อมูลทดสอบเตือนเฉพาะบัญชีทดสอบ ; กันซ้ำด้วย reminder_log (วันละครั้งต่อรายการ) ; ?dry=1 = ดูแผนอย่างเดียว
@@ -40,8 +43,8 @@ export async function GET(req: NextRequest) {
   };
   const add = (kind: string, to: string[], ref: string, title: string, body: string, url: string) => to.forEach((u) => plan.push({ kind, to: u, ref: `${ref}:${today}`, title, body, url }));
   const { data: reqs } = await sb.from("gt_requests")
-    .select("id, req_no, status, customer_name, dealer_code, is_test, created_at, sla_from, updated_at, dl_at")
-    .in("status", ["waiting", "working", "returned", "sa_wait", "sa_doing"]);
+    .select("id, req_no, status, customer_name, dealer_code, is_test, created_at, sla_from, updated_at, dl_at, requester_id")
+    .in("status", ["pending_shop", "draft", "waiting", "working", "returned", "sa_wait", "sa_doing"]);
   for (const r of reqs ?? []) {
     const t = !!r.is_test;
     if (!t && !live) continue;
@@ -54,7 +57,12 @@ export async function GET(req: NextRequest) {
     }
     if (st === "sa_wait" && since(r.updated_at as string) > 1) add("gt-sa-wait", await role("sale_admin", t), `${id}`, "งาน GT รอตรวจเอกสาร", `${who} · เกิน 1 วันทำการ`, url);
     if (st === "sa_doing" && since((r.dl_at ?? r.updated_at) as string) > 2) add("gt-sa-doing", [...(await role("sale_admin", t)), ...(await approvers(t))], `${id}`, "ดาวน์โหลดเอกสารแล้วแต่ยังไม่ปิดงาน", `${who} · เกิน 2 วันทำการ`, url);
-    if (st === "returned" && since(r.updated_at as string) > 2) add("gt-returned", await shopUsers(r.dealer_code as string, t), `${id}`, "งานที่ตีกลับรอร้านแก้ไข", `${who} · เกิน 2 วันทำการ`, url);
+    if (st === "returned" && since(r.updated_at as string) > 2) add("gt-returned", [...new Set([...(await shopUsers(r.dealer_code as string, t)), r.requester_id as string])], `${id}`, "งานที่ตีกลับรอร้านแก้ไข", `${who} · เกิน 2 วันทำการ`, url);
+    if (st === "pending_shop" && since(r.updated_at as string) > 1) {
+      const us = (await storeUsers(sb, r.dealer_code as string)).filter((u) => u.is_test === t && u.id !== r.requester_id).map((u) => u.id);
+      add("gt-pending-shop", us, `${id}`, "ใบแจ้งทำแบบรอคุณอนุมัติ", `${who} · เกิน 1 วันทำการ`, url);
+    }
+    if (st === "draft" && since(r.updated_at as string) > 2) add("gt-draft", [r.requester_id as string], `${id}`, "ผู้บริหารร้านตีกลับ · รอคุณแก้ไข", `${who} · เกิน 2 วันทำการ`, url);
   }
   const { data: codes } = await sb.from("gt_codes").select("id, status, is_test, dealer_code, code, uses, expires_at, requested_at, org").in("status", ["pending", "active"]);
   const ids = (codes ?? []).filter((c) => c.status === "active").map((c) => c.id as number);

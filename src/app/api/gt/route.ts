@@ -22,6 +22,7 @@ export async function GET(req: Request) {
   let q = sb.from("gt_requests").select("*").order("created_at", { ascending: false }).limit(500);
   if (role !== "admin") q = q.eq("is_test", ctx.isTest);
   if (role === "shop") q = q.eq("dealer_code", ctx.dealerCode ?? "-");
+  else if (role === "staff") q = q.eq("dealer_code", ctx.dealerCode ?? "-").eq("requester_id", ctx.userId);
   else if (role === "sa") q = q.in("status", ["sa_wait", "sa_doing", "closed", "billed"]);
   else if (role === "bill") q = q.in("status", ["closed", "billed"]);
   const { data, error } = enabled ? await q : { data: [], error: null };
@@ -34,11 +35,12 @@ export async function GET(req: Request) {
   const retCount = new Map<number, number>();
   for (const x of rets ?? []) retCount.set(x.request_id as number, (retCount.get(x.request_id as number) ?? 0) + 1);
   let dealerNameOfMe: string | null = null;
-  const { data: me } = role === "shop" ? await sb.from("profiles").select("full_name, phone").eq("id", ctx.userId).maybeSingle() : { data: null };
-  if (role === "shop") dealerNameOfMe = dealerName.get(ctx.dealerCode ?? "") ?? null;
+  const shopSide = role === "shop" || role === "staff";
+  const { data: me } = shopSide ? await sb.from("profiles").select("full_name, phone").eq("id", ctx.userId).maybeSingle() : { data: null };
+  if (shopSide) dealerNameOfMe = dealerName.get(ctx.dealerCode ?? "") ?? null;
   return NextResponse.json({
     ok: true, role, me: ctx.userId, enabled, show: true, dealerName: dealerNameOfMe,
-    user: role === "shop" ? { name: (me?.full_name as string | null) ?? "", phone: (me?.phone as string | null) ?? "", email: ctx.email ?? "" } : null,
+    user: shopSide ? { name: (me?.full_name as string | null) ?? "", phone: (me?.phone as string | null) ?? "", email: ctx.email ?? "" } : null,
     items: rows.map((r) => ({
       ...gtItem(r, role, dealerName.get(r.dealer_code as string) ?? null, r.code_id ? codeOf.get(r.code_id as number) ?? null : null),
       retCount: retCount.get(r.id as number) ?? 0,
@@ -55,19 +57,21 @@ export async function POST(req: Request) {
   if (!ctx) return bad("unauthenticated", 401);
   const sb = createServiceClient();
   const role = await gtRoleOf(sb, ctx);
-  if (role !== "shop" || !ctx.dealerCode) return bad("เฉพาะร้าน GT แจ้งงานได้", 403);
+  if ((role !== "shop" && role !== "staff") || !ctx.dealerCode) return bad("เฉพาะร้าน GT แจ้งงานได้", 403);
+  const staff = role === "staff";
   if (!gtAllowed(ctx, role)) return bad("ระบบแจ้งทำแบบประมาณการยังไม่เปิดใช้งาน", 403);
   const b = (await req.json().catch(() => null)) as CreateBody | null;
   if (!b) return bad("ข้อมูลไม่ถูกต้อง");
   const v = validateGtForm(b);
   if (!v.ok) return bad(v.error);
-  if (b.approve !== true) return bad("กรุณากดอนุมัติใบเสนอราคาก่อนส่ง");
+  if (!staff && b.approve !== true) return bad("กรุณากดอนุมัติใบเสนอราคาก่อนส่ง");
   const files = pickTmpFiles(ctx, b.files, PLAN_KINDS);
   const miss = missingPlanKinds(files.map((f) => f.kind ?? ""));
   if (miss.length) return bad(`กรุณาแนบ: ${miss.join(", ")}`);
   // โค้ดส่วนลด (ถ้ามี)
   let codeId: number | null = null;
-  if (b.code && b.code.trim()) {
+  const codeInput = staff ? (typeof b.code === "string" ? b.code.trim().slice(0, 40) : "") : "";
+  if (!staff && b.code && b.code.trim()) {
     const c = await validateCodeFor(sb, ctx, ctx.dealerCode, b.code);
     if (!c.ok) return bad(c.error);
     codeId = c.code.id;
@@ -78,9 +82,10 @@ export async function POST(req: Request) {
   if (noErr || !no) return bad(noErr?.message ?? "ออกเลขที่งานไม่สำเร็จ", 500);
   const now = new Date().toISOString();
   const { data: created, error: cErr } = await sb.from("gt_requests").insert({
-    ...v.row, req_no: no as string, is_test: ctx.isTest, status: "waiting", dealer_code: ctx.dealerCode,
+    ...v.row, req_no: no as string, is_test: ctx.isTest, status: staff ? "pending_shop" : "waiting", dealer_code: ctx.dealerCode,
     requester_id: ctx.userId, requester_name: reqName, requester_phone: (prof?.phone as string | null) ?? null, requester_email: ctx.email,
-    code_id: codeId, fee: codeId ? 0 : 2500, approved_by: reqName, approved_at: now, sla_from: now,
+    code_id: codeId, fee: codeId ? 0 : 2500, code_input: codeInput || null,
+    ...(staff ? {} : { approved_by: reqName, approved_at: now, sla_from: now }),
   }).select("*").single();
   if (cErr || !created) return bad(cErr?.message ?? "บันทึกไม่สำเร็จ", 500);
   const id = created.id as number;
@@ -101,6 +106,11 @@ export async function POST(req: Request) {
   }
   const { error: fErr } = await sb.from("gt_files").insert(rows);
   if (fErr) return rollback(fErr.message);
+  if (staff) {
+    await addGtEvent(sb, id, ctx, reqName, "submitted", "พนักงานส่งใบแจ้งทำแบบให้ผู้บริหารร้านอนุมัติ", "ok");
+    await notifyGt(sb, created as { id: number; req_no: string; is_test: boolean; requester_id: string; customer_name: string; dealer_code: string }, "submitted");
+    return NextResponse.json({ ok: true, id, reqNo: no });
+  }
   await addGtEvent(sb, id, ctx, reqName, "created", `อนุมัติใบเสนอราคา (PO) · แจ้งทำแบบประมาณการ · ${codeId ? "ใช้โค้ดส่วนลดฟรี" : "ค่าทำแบบ ฿2,500 (วางบิลภายหลัง)"}`);
   await notifyGt(sb, created as { id: number; req_no: string; is_test: boolean; requester_id: string; customer_name: string; dealer_code: string }, "new");
   void gtEnabled;

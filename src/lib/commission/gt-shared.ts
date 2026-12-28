@@ -3,8 +3,10 @@ export const FEE = 2500; // ค่าทำแบบมาตรฐาน (ร�
 export const SLA_DAYS = 5; // ประมาณการไม่เกิน 5 วันทำการ
 
 
-export type Status = "waiting" | "working" | "returned" | "rejected" | "sa_wait" | "sa_doing" | "closed" | "billed" | "cancelled";
+export type Status = "draft" | "pending_shop" | "waiting" | "working" | "returned" | "rejected" | "sa_wait" | "sa_doing" | "closed" | "billed" | "cancelled";
 export const STATUS_META: Record<Status, { label: string; cls: string }> = {
+  draft: { label: "ผู้บริหารร้านตีกลับ รอพนักงานแก้ไข", cls: "bg-orange-100 text-orange-800" },
+  pending_shop: { label: "รอผู้บริหารร้านอนุมัติ", cls: "bg-yellow-100 text-yellow-800" },
   waiting: { label: "รอ SE รับงาน", cls: "bg-amber-100 text-amber-800" },
   working: { label: "SE กำลังทำแบบ", cls: "bg-sky-100 text-sky-800" },
   rejected: { label: "SE ปฏิเสธ", cls: "bg-rose-100 text-rose-700" },

@@ -40,7 +40,7 @@ export function GtDetailScreen({ id }: { id: number }) {
   const waitFix = it.status === "returned";
   const due = ["waiting", "working"].includes(it.status) ? dueFrom(it.slaFrom ?? it.createdAt) : null;
   const left = due ? Math.ceil((due.getTime() - now) / 86400000) : null;
-  const stepIdx = STEPS.indexOf(["rejected", "cancelled", "returned"].includes(it.status) ? "waiting" : it.status === "sa_doing" ? "sa_wait" : it.status);
+  const stepIdx = STEPS.indexOf(["rejected", "cancelled", "returned", "draft", "pending_shop"].includes(it.status) ? "waiting" : it.status === "sa_doing" ? "sa_wait" : it.status);
   const saRet = it.status === "working" ? [...d.returns].reverse().find((x) => x.by_role === "sa" && !x.fixed_at) : undefined;
   const rows: [string, string][] = [
     ["ร้าน", `${it.dealerName ?? ""} (${it.dealerCode})`], ["ลูกค้า", `${it.customerName} · ${it.customerPhone}`],
@@ -82,18 +82,19 @@ export function GtDetailScreen({ id }: { id: number }) {
         {it.requesterEmail && <a href={`mailto:${it.requesterEmail}`} className="text-sky-700 underline">{it.requesterEmail}</a>}
       </div>
       {saRet && <div className="rounded-2xl border border-orange-300 bg-orange-50/60 p-3 text-[12.5px] text-orange-900"><b>Sale Admin ตีกลับให้ SE ณุ แก้ไข</b> · {dtTh(saRet.created_at)}<br />“{saRet.note}”</div>}
+      <ShopApprovalPanel d={d} busy={busy} run={run} />
       <ReturnHistory d={d} busy={busy} onCancel={() => void run("cancel")} />
       {caps.returnShop && <ReturnPanel busy={busy} onSend={(items, note) => run("return", { items, note })} />}
       {caps.accept && <AcceptPanel busy={busy} onAccept={() => void run("accept")} onReject={(reason) => run("reject", { reason })} />}
       {caps.complete && <CompletePanel d={d} busy={busy} onSend={(b) => run("complete", b)} />}
       {(caps.saDownload || caps.saClose) && <SaPanel d={d} busy={busy} run={run} />}
-      {role !== "shop" && rudyState(it) !== "na" && <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-white p-3 text-[12.5px] ring-1 ring-slate-200"><b className="text-slate-600">สถานะใน Rudy</b><RudyChip it={it} full /></div>}
+      {role !== "shop" && role !== "staff" && rudyState(it) !== "na" && <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-white p-3 text-[12.5px] ring-1 ring-slate-200"><b className="text-slate-600">สถานะใน Rudy</b><RudyChip it={it} full /></div>}
       {(role === "bill" || caps.unbill) && <BillPanel d={d} busy={busy} run={run} />}
-      {!caps.saDownload && !caps.saClose && it.rudyNo && ["sa_wait", "sa_doing", "closed", "billed"].includes(it.status) && role !== "shop" && (
+      {!caps.saDownload && !caps.saClose && it.rudyNo && ["sa_wait", "sa_doing", "closed", "billed"].includes(it.status) && role !== "shop" && role !== "staff" && (
         <div className={cn(card, "flex flex-wrap items-center gap-2 p-3 text-[12.5px]")}><b>เลข Rudy <span className="font-mono">{it.rudyNo}</span></b><RudyOpen it={it} />{it.seNote && <span className="w-full rounded-lg bg-amber-50 px-2.5 py-1.5 text-[12px] text-amber-900">หมายเหตุจาก SE ณุ: {it.seNote}</span>}</div>
       )}
       <FilesCard d={d} onLog={(note) => void gtAction(id, "docs_log", { note }).then(load)} />
-      {role === "shop" && it.rudyNo && ["sa_wait", "sa_doing", "closed", "billed"].includes(it.status) && <div className={cn(card, "p-3 text-[12.5px]")}>ได้รับใบเสนอราคา / ประมาณการแล้ว · เลข Rudy <b className="font-mono">{it.rudyNo}</b>{it.seNote && <p className="mt-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-amber-900">หมายเหตุจาก SE ณุ: {it.seNote}</p>}</div>}
+      {(role === "shop" || role === "staff") && it.rudyNo && ["sa_wait", "sa_doing", "closed", "billed"].includes(it.status) && <div className={cn(card, "p-3 text-[12.5px]")}>ได้รับใบเสนอราคา / ประมาณการแล้ว · เลข Rudy <b className="font-mono">{it.rudyNo}</b>{it.seNote && <p className="mt-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-amber-900">หมายเหตุจาก SE ณุ: {it.seNote}</p>}</div>}
       {it.status === "rejected" && <p className="rounded-2xl border border-rose-200 bg-rose-50 p-3 text-[12.5px] text-rose-800">SE ณุ ปฏิเสธงานนี้ · เหตุผล: {it.rejectReason}{it.useCode && ` · คืนสิทธิ์ใช้โค้ด ${it.code} ให้ร้านแล้ว`}</p>}
       <div className={cn(card, "overflow-hidden")}>
         <table className="w-full text-[12.5px]"><tbody>{rows.map(([k, v]) => <tr key={k} className="border-t border-slate-100 first:border-0"><td className="w-[30%] bg-slate-50/60 px-4 py-2 align-top font-bold text-slate-500">{k}</td><td className="break-all px-4 py-2">{/^https?:\/\//.test(v) ? <a href={v} target="_blank" rel="noreferrer" className="text-sky-700 underline">{v}</a> : v || "-"}</td></tr>)}</tbody></table>
@@ -109,6 +110,48 @@ export function GtDetailScreen({ id }: { id: number }) {
       </div>
     </div>
   );
+}
+
+function ShopApprovalPanel({ d, busy, run }: { d: GtDetail; busy: boolean; run: (action: string, body?: Record<string, unknown>) => Promise<boolean> }) {
+  const [rej, setRej] = useState<string | null>(null);
+  const { item: it, caps } = d;
+  const mine = [...d.returns].reverse().find((x) => x.by_role === "shop" && !x.fixed_at);
+  if (it.status === "pending_shop") {
+    return (
+      <div className={cn(card, "space-y-2 border-yellow-300 bg-yellow-50/70 p-4")}>
+        <p className="text-[13px] font-bold text-yellow-900">{caps.shopApprove ? `พนักงาน ${it.requesterName ?? ""} ส่งใบแจ้งทำแบบมา · รอคุณอนุมัติใบเสนอราคา (PO)` : "รอผู้บริหารร้านอนุมัติใบเสนอราคา (PO)"}</p>
+        <p className="text-[11.5px] text-slate-600">ยังไม่ส่งถึง SE ณุ และยังไม่นับ SLA จนกว่าจะอนุมัติ</p>
+        {caps.shopApprove && (
+          <div className="flex flex-wrap items-start gap-2">
+            <Link href={`/app/gt/new?edit=${it.id}`} className={cn(btn, "bg-emerald-600 text-white")}><Icon name="fact_check" style={{ fontSize: 17 }} />ตรวจ / แก้ไข / อนุมัติ</Link>
+            {rej === null ? <button disabled={busy} onClick={() => setRej("")} className={cn(btn, "bg-white text-orange-700 ring-1 ring-orange-200")}>ตีกลับให้พนักงานแก้ไข</button> : (
+              <div className="w-full space-y-1.5">
+                <textarea rows={2} value={rej} onChange={(e) => setRej(e.target.value)} placeholder="สิ่งที่ต้องแก้ไข (บังคับ)" className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13px] outline-none focus:border-orange-300" />
+                <div className="flex gap-2">
+                  <button disabled={busy || !rej.trim()} onClick={async () => { if (await run("shop_return", { note: rej.trim() })) setRej(null); }} className={cn(btn, "bg-orange-600 text-white")}>ส่งตีกลับ</button>
+                  <button onClick={() => setRej(null)} className={cn(btn, "bg-slate-100 text-slate-600")}>ยกเลิก</button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+        {caps.cancel && <button disabled={busy} onClick={() => void run("cancel")} className={cn(btn, "bg-white text-slate-600 ring-1 ring-slate-200")}>ยกเลิกคำขอ</button>}
+      </div>
+    );
+  }
+  if (it.status === "draft") {
+    return (
+      <div className={cn(card, "space-y-2 border-orange-300 bg-orange-50/60 p-4")}>
+        <p className="text-[13px] font-bold text-orange-900">ผู้บริหารร้านตีกลับ · ต้องแก้ไขก่อนส่งอนุมัติใหม่</p>
+        {mine && <p className="text-[12.5px] text-slate-700">“{mine.note}” <span className="text-[11px] text-slate-400">· {mine.by_name} · {dtTh(mine.created_at)}</span></p>}
+        <div className="flex flex-wrap gap-2">
+          {caps.staffResubmit && <Link href={`/app/gt/new?edit=${it.id}`} className={cn(btn, "bg-orange-600 text-white")}><Icon name="edit" style={{ fontSize: 17 }} />แก้ไขและส่งอนุมัติใหม่</Link>}
+          {caps.cancel && <button disabled={busy} onClick={() => void run("cancel")} className={cn(btn, "bg-white text-slate-600 ring-1 ring-slate-200")}>ยกเลิกคำขอ</button>}
+        </div>
+      </div>
+    );
+  }
+  return null;
 }
 
 function ReturnHistory({ d, busy, onCancel }: { d: GtDetail; busy: boolean; onCancel: () => void }) {

@@ -104,7 +104,7 @@ export function SalesToolsHub({ variant = "sales" }: { variant?: "sales" | "deal
         ))}
       </div>
 
-      {(variant === "dealer" || variant === "area") && <div className="mt-2"><GtToolsCard /></div>}
+      <div className="mt-2 empty:hidden"><GtToolsCard /></div>
       <PromotionsSection className="mt-5" />
 
       <SectionTitle icon="open_in_new" title="ระบบที่ใช้ร่วม" note="เปิดแท็บใหม่" />

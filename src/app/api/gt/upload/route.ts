@@ -23,7 +23,7 @@ export async function POST(req: Request) {
   const name = String(b?.name ?? "").slice(0, 200);
   const size = Number(b?.size ?? 0);
   const mime = b?.mime || "application/octet-stream";
-  const okKind = role === "shop" ? PLAN_KINDS.includes(kind) : role === "se" ? kind === "quote_se" : false;
+  const okKind = role === "shop" || role === "staff" ? PLAN_KINDS.includes(kind) : role === "se" ? kind === "quote_se" : false;
   if (!okKind) return NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 });
   if (!name || !(size > 0)) return NextResponse.json({ ok: false, error: "ไฟล์ไม่ถูกต้อง" }, { status: 400 });
   if (size > MAX) return NextResponse.json({ ok: false, error: "ไฟล์ใหญ่เกิน 10MB" }, { status: 400 });
