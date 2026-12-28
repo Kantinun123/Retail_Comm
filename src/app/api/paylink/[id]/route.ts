@@ -3,7 +3,7 @@ import { getAuthContext, type AuthContext } from "@/lib/supabase/auth-context";
 import { createServiceClient } from "@/lib/supabase/service";
 import { actorName } from "@/lib/server/boq";
 import {
-  LINK_DAYS, PAYLINK_BUCKET, RELINK_NEED_MSG, RELINK_REASONS, SALE_TYPE_LABEL, addPaylinkEvent, canSeeSensitive, canViewPaylink, fmtPhone,
+  LINK_DAYS, PAYLINK_BUCKET, checkExpiry, expiryEndIso, RELINK_NEED_MSG, RELINK_REASONS, SALE_TYPE_LABEL, addPaylinkEvent, canSeeSensitive, canViewPaylink, fmtPhone,
   instAmounts, nextRefId, notifyPaylink, paylinkAllowed, paylinkCaps, paylinkRoleOf, type PaylinkRow, type SaleType,
 } from "@/lib/server/paylink";
 const H = { "Cache-Control": "no-store" };
@@ -72,8 +72,17 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   }, { headers: H });
 }
 
-type Body = { action?: string; link?: string; reason?: string; msg?: string; path?: string; name?: string };
+type Body = { action?: string; link?: string; expiresOn?: string; reason?: string; msg?: string; path?: string; name?: string };
 /** การกระทำ: claim / release / send_link / paid / relink / next / cancel */
+const expiryTh = (iso: string) => new Date(iso).toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "2-digit", timeZone: "Asia/Bangkok" });
+/** วันหมดอายุที่ Sale Admin คีย์ (YYYY-MM-DD) ; ไม่ส่งมา (client เก่า) = วันนี้ + LINK_DAYS */
+function expiryFrom(v: unknown): { iso: string } | { error: string } {
+  if (v === undefined || v === null || v === "") return { iso: new Date(Date.now() + LINK_DAYS * 86400000).toISOString() };
+  const day = String(v);
+  const c = checkExpiry(day, null);
+  return c.error ? { error: c.error } : { iso: expiryEndIso(day) };
+}
+
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const ctx = await getAuthContext();
   if (!ctx) return bad("unauthenticated", 401);
@@ -115,12 +124,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       if (!caps.sendLink || !cur || cur.link) return bad("ส่งลิงก์ไม่ได้", 403);
       const link = String(b?.link ?? "").trim();
       if (!/^https:\/\/[^\s"'<>]{6,500}$/.test(link)) return bad("ลิงก์ต้องขึ้นต้นด้วย https:// และไม่มีช่องว่าง");
-      const exp = new Date(Date.now() + LINK_DAYS * 86400000).toISOString();
+      const ex = expiryFrom(b?.expiresOn);
+      if ("error" in ex) return bad(ex.error);
+      const exp = ex.iso;
       const { error } = await sb.from("paylink_links").update({ link, sent_at: now, sent_by: ctx.userId, expires_at: exp }).eq("id", cur.id as number).is("link", null);
       if (error) return bad(error.message, 500);
       const { data } = await sb.from("paylink_requests").update({ status: "link_sent", ...touch }).eq("id", id).eq("status", "working").select("id");
       if (!data?.length) return bad("สถานะงานเปลี่ยนไปแล้ว", 409);
-      await addPaylinkEvent(sb, id, ctx, who, "link", `ส่งลิงก์${r.pcts.length > 1 ? `งวดที่ ${r.cur_inst + 1}/${r.pcts.length}` : ""} ฿${amts[r.cur_inst].toLocaleString("th-TH", { minimumFractionDigits: 2 })} · Reference ${cur.ref_id}${(cur.round_no as number) > 1 ? ` (รอบที่ ${cur.round_no})` : ""}`, "ok");
+      await addPaylinkEvent(sb, id, ctx, who, "link", `ส่งลิงก์${r.pcts.length > 1 ? `งวดที่ ${r.cur_inst + 1}/${r.pcts.length}` : ""} ฿${amts[r.cur_inst].toLocaleString("th-TH", { minimumFractionDigits: 2 })} · Reference ${cur.ref_id}${(cur.round_no as number) > 1 ? ` (รอบที่ ${cur.round_no})` : ""} · ลิงก์หมดอายุ ${expiryTh(exp)}`, "ok");
       await notifyPaylink(sb, r, "link");
       return ok();
     }
@@ -132,11 +143,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       if (!/^https:\/\/[^\s"'<>]{6,500}$/.test(link)) return bad("ลิงก์ต้องขึ้นต้นด้วย https:// และไม่มีช่องว่าง");
       if (link === cur.link) return bad("ลิงก์ใหม่เหมือนลิงก์เดิม");
       if (reason.length < 3) return bad("กรุณาพิมพ์เหตุผลที่แก้ลิงก์");
-      const exp = new Date(Date.now() + LINK_DAYS * 86400000).toISOString();
+      const ex = expiryFrom(b?.expiresOn);
+      if ("error" in ex) return bad(ex.error);
+      const exp = ex.iso;
       const { data } = await sb.from("paylink_links").update({ link, sent_at: now, sent_by: ctx.userId, expires_at: exp }).eq("id", cur.id as number).is("paid_at", null).select("id");
       if (!data?.length) return bad("ลูกค้าชำระงวดนี้แล้ว แก้ลิงก์ไม่ได้", 409);
       await sb.from("paylink_requests").update(touch).eq("id", id);
-      await addPaylinkEvent(sb, id, ctx, who, "link_fixed", `แก้ลิงก์ชำระเงิน (ส่งผิด) · Reference ${cur.ref_id} · ${reason}`, "warn");
+      await addPaylinkEvent(sb, id, ctx, who, "link_fixed", `แก้ลิงก์ชำระเงิน (ส่งผิด) · Reference ${cur.ref_id} · หมดอายุ ${expiryTh(exp)} · ${reason}`, "warn");
       await notifyPaylink(sb, r, "fixed", reason);
       return ok();
     }

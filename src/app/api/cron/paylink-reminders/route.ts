@@ -66,8 +66,8 @@ export async function GET(req: NextRequest) {
     }
     if (r.status === "link_sent" && l.link && !l.paid_at && l.expires_at) {
       const left = new Date(l.expires_at as string).getTime() - now.getTime();
-      if (left <= 0) add("paylink-expired", [r.requester_id as string], `${l.id}`, "ลิงก์ชำระเงินหมดอายุแล้ว · กดขอลิงก์ใหม่", who, url, { isTest: t, stage: "รอลูกค้าชำระ (ลิงก์หมดอายุ)", badge: "ลิงก์หมดอายุ", tone: "bad" });
-      else if (left <= REMIND.expireSoonHours * 3600000) add("paylink-expiring", [r.requester_id as string], `${l.id}`, "ลิงก์ชำระเงินจะหมดอายุภายใน 24 ชม. · ลูกค้ายังไม่ชำระ", who, url, { isTest: t, stage: "รอลูกค้าชำระ", badge: "ใกล้หมดอายุ", tone: "warn" });
+      if (left <= 0) add("paylink-expired", [r.requester_id as string, ...(r.admin_id ? [r.admin_id as string] : [])], `${l.id}`, "ลิงก์ชำระเงินหมดอายุแล้ว · กดขอลิงก์ใหม่", who, url, { isTest: t, stage: "รอลูกค้าชำระ (ลิงก์หมดอายุ)", badge: "ลิงก์หมดอายุ", tone: "bad" });
+      else if (left <= REMIND.expireSoonHours * 3600000) add("paylink-expiring", [r.requester_id as string, ...(r.admin_id ? [r.admin_id as string] : [])], `${l.id}`, "ลิงก์ชำระเงินจะหมดอายุภายใน 24 ชม. · ลูกค้ายังไม่ชำระ", who, url, { isTest: t, stage: "รอลูกค้าชำระ", badge: "ใกล้หมดอายุ", tone: "warn" });
     }
     if (r.status === "next" && now.getTime() - new Date(r.updated_at as string).getTime() > REMIND.nextDays * DAY) {
       add("paylink-next", [r.requester_id as string], `${r.id}:i${r.cur_inst}:${today}`, "ยังไม่ได้ขอลิงก์งวดถัดไป", who, url, { isTest: t, stage: "รอขอลิงก์งวดถัดไป", badge: "ค้าง", tone: "warn" });

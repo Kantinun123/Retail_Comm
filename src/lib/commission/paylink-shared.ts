@@ -2,6 +2,37 @@
 export const SFINPAY_QUICK_PAY = "https://admin.sfinpay.com/admin/quick-pay";
 /** ลิงก์ Sfinpay หมดอายุ (วัน) นับจาก Sale Admin ส่งลิงก์ */
 export const LINK_DAYS = 7;
+/** วันหมดอายุที่ Sale Admin คีย์: ไกลสุดจากวันนี้ (วัน) — เกินนี้ถือว่าคีย์ผิด */
+export const MAX_EXPIRY_DAYS = 90;
+/** เกินกี่วันให้เตือน (ไม่บล็อก) */
+export const WARN_EXPIRY_DAYS = 30;
+
+/** วันที่ YYYY-MM-DD ตามเวลาไทย */
+export const bkkDate = (ms: number = Date.now()) => new Date(ms + 7 * 3600000).toISOString().slice(0, 10);
+/** ค่าตั้งต้นวันหมดอายุ = วันนี้ + LINK_DAYS (เวลาไทย) */
+export const defaultExpiry = (ms: number = Date.now()) => bkkDate(ms + LINK_DAYS * 86400000);
+/** วันหมดอายุ (วันที่) -> เวลาสิ้นวันตามเวลาไทย เป็น ISO */
+export const expiryEndIso = (day: string) => new Date(`${day}T23:59:59+07:00`).toISOString();
+const dayDiff = (a: string, b: string) => Math.round((Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86400000);
+
+/** ตรวจวันหมดอายุของลิงก์: error = บล็อก (ใช้ทั้ง client/server) ; warns = เตือนให้ยืนยัน (client) */
+export function checkExpiry(day: string, dueDate: string | null | undefined, nowMs: number = Date.now()): { error: string | null; warns: string[] } {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(`${day}T00:00:00Z`))) return { error: "กรุณาเลือกวันหมดอายุของลิงก์", warns: [] };
+  const diff = dayDiff(day, bkkDate(nowMs));
+  if (diff < 0) return { error: "วันหมดอายุเป็นวันที่ผ่านมาแล้ว", warns: [] };
+  if (diff > MAX_EXPIRY_DAYS) return { error: `วันหมดอายุไกลเกิน ${MAX_EXPIRY_DAYS} วัน ตรวจวันที่ในหน้า Sfinpay อีกครั้ง`, warns: [] };
+  const warns: string[] = [];
+  if (diff > WARN_EXPIRY_DAYS) warns.push(`วันหมดอายุอยู่ห่างจากวันนี้ ${diff} วัน (ปกติราว ${LINK_DAYS} วัน)`);
+  if (dueDate && /^\d{4}-\d{2}-\d{2}$/.test(dueDate) && dayDiff(day, dueDate) < 0) warns.push("ลิงก์จะหมดอายุก่อนวันที่ลูกค้าต้องชำระ (ชำระภายในวันที่)");
+  return { error: null, warns };
+}
+/** เตือน (ไม่บล็อก) ถ้าลิงก์ไม่ใช่โดเมน sfinpay.com */
+export function sfinLinkWarn(link: string): string | null {
+  try {
+    const h = new URL(link).hostname.toLowerCase();
+    return h === "sfinpay.com" || h.endsWith(".sfinpay.com") ? null : `ลิงก์นี้ไม่ใช่โดเมน sfinpay.com (${h}) · ตรวจว่าวางถูกลิงก์`;
+  } catch { return "ลิงก์ไม่ถูกรูปแบบ"; }
+}
 export const WHT_RATE = 3;
 export const MAX_INST = 4;
 /** Reference ID ใน Sfinpay ห้ามซ้ำ + รับเฉพาะอังกฤษ/ตัวเลข (ไม่รับ #) : SO, SO_1, SO_2 ... */
