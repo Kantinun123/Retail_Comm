@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { Icon } from "../icon";
 import { cn } from "@/lib/utils";
 import {
-  METHOD_LABEL, RELINK_NEED_MSG, RELINK_REASONS, SFINPAY_BOOKMARKLET, SFINPAY_FIELDS, SFINPAY_QUICK_PAY, baht, dateTh, daysLeft,
+  LINK_DAYS, METHOD_LABEL, RELINK_NEED_MSG, checkExpiry, defaultExpiry, sfinLinkWarn, RELINK_REASONS, SFINPAY_BOOKMARKLET, SFINPAY_FIELDS, SFINPAY_QUICK_PAY, baht, dateTh, daysLeft,
   fetchPaylink, netAmount, paylinkAction, sfinpayPayload, uploadPaylinkProof, type PaylinkDetail, type SfinpayPayload,
 } from "@/lib/commission/paylink-store";
 import { BoqHeader, btn, card, inputCls } from "../boq/boq-shared";
@@ -86,7 +86,7 @@ export function PaylinkDetailScreen({ id }: { id: number }) {
         {d.role === "sale_admin" && r.status === "working" && !d.caps.sendLink && <p className={cn(card, "p-3 text-[12.5px] text-slate-500")}>Sale Admin {r.adminName ?? "อีกคน"} รับงานนี้แล้ว (ดูอย่างเดียว)</p>}
         {d.caps.sendLink && cur && <AdminPanel d={d} busy={busy} act={act} />}
         {(d.caps.paid || d.caps.relink) && cur?.link && <SePanel d={d} busy={busy} act={act} setErr={setErr} />}
-        {d.caps.fixLink && cur?.link && !cur.paidAt && <FixLinkBox busy={busy} act={act} />}
+        {d.caps.fixLink && cur?.link && !cur.paidAt && <FixLinkBox busy={busy} act={act} dueDate={r.dueDate} />}
         {d.caps.next && (
           <div className={cn(card, "flex flex-wrap items-center gap-3 border-violet-200 bg-violet-50/60 p-4")}>
             <p className="flex-1 text-[12.5px] text-violet-900">งวดที่ {r.inst + 1} ชำระแล้ว · งวดถัดไป {baht(r.amounts[r.inst + 1])} ({r.pcts[r.inst + 1]}%) ขอลิงก์ได้ทันที</p>
@@ -131,11 +131,33 @@ export function PaylinkDetailScreen({ id }: { id: number }) {
 }
 
 /* ---------- Sale Admin: แก้ลิงก์ที่ส่งผิด (Reference ID เดิม) ---------- */
-function FixLinkBox({ busy, act }: { busy: boolean; act: (b: Record<string, unknown>, after?: () => void) => Promise<void> }) {
+/** ช่องวันหมดอายุของลิงก์ (ตามหน้า Sfinpay) + ตรวจ/เตือนก่อนส่ง */
+function ExpiryField({ value, onChange, dueDate }: { value: string; onChange: (v: string) => void; dueDate: string }) {
+  const chk = checkExpiry(value, dueDate);
+  return (
+    <div className="mt-2">
+      <label className="text-[11.5px] font-bold text-slate-700">วันหมดอายุของลิงก์ (ดูจากหน้า Sfinpay) *</label>
+      <input type="date" value={value} onChange={(e) => onChange(e.target.value)} className={cn(inputCls, "mt-1")} />
+      <p className="mt-1 text-[10.5px] text-slate-400">ตั้งต้นให้เป็นวันนี้ + {LINK_DAYS} วัน · แก้ให้ตรงกับที่ Sfinpay แสดง · ระบบเตือน SE และ Sale Admin ก่อนหมดอายุ</p>
+      {chk.error && <p className="mt-1 text-[11.5px] font-bold text-rose-600">{chk.error}</p>}
+      {!chk.error && chk.warns.map((w) => <p key={w} className="mt-1 text-[11.5px] font-bold text-amber-600">⚠ {w}</p>)}
+    </div>
+  );
+}
+/** ตรวจก่อนส่ง: error = บล็อก ; เตือน = ถามยืนยัน */
+function confirmLink(link: string, day: string, dueDate: string): boolean {
+  const chk = checkExpiry(day, dueDate);
+  if (chk.error) return false;
+  const warns = [...chk.warns, ...(sfinLinkWarn(link) ? [sfinLinkWarn(link) as string] : [])];
+  return warns.length === 0 || confirm(`${warns.map((w) => `• ${w}`).join("\n")}\n\nยืนยันส่งลิงก์นี้?`);
+}
+
+function FixLinkBox({ busy, act, dueDate }: { busy: boolean; act: (b: Record<string, unknown>, after?: () => void) => Promise<void>; dueDate: string }) {
   const [open, setOpen] = useState(false);
   const [link, setLink] = useState("");
   const [msg, setMsg] = useState("");
-  const okLink = /^https:\/\/\S{6,}$/.test(link);
+  const [exp, setExp] = useState(() => defaultExpiry());
+  const okLink = /^https:\/\/\S{6,}$/.test(link) && !checkExpiry(exp, dueDate).error;
   if (!open) return (
     <button onClick={() => setOpen(true)} className={cn(btn, "flex w-full items-center justify-center gap-1.5 bg-white text-amber-700 ring-1 ring-amber-200")}><Icon name="edit" style={{ fontSize: 17 }} />แก้ลิงก์ (ส่งผิด)</button>
   );
@@ -144,9 +166,10 @@ function FixLinkBox({ busy, act }: { busy: boolean; act: (b: Record<string, unkn
       <p className="text-[13px] font-bold text-amber-900">แก้ลิงก์ที่ส่งผิด</p>
       <p className="mt-1 text-[11.5px] text-amber-800">ใช้ Reference ID เดิม · ลิงก์เดิมจะถูกแทนที่ และนับวันหมดอายุใหม่ · ระบบแจ้ง SE ให้ใช้ลิงก์ใหม่</p>
       <input value={link} onChange={(e) => setLink(e.target.value.trim())} placeholder="ลิงก์ที่ถูกต้อง https://…" className={cn(inputCls, "mt-2 font-mono")} />
+      <ExpiryField value={exp} onChange={setExp} dueDate={dueDate} />
       <input value={msg} onChange={(e) => setMsg(e.target.value)} maxLength={200} placeholder="เหตุผลที่แก้ * (เช่น วางลิงก์ของงานอื่น)" className={cn(inputCls, "mt-2")} />
       <div className="mt-2 flex flex-wrap gap-2">
-        <button disabled={busy || !okLink || msg.trim().length < 3} onClick={() => act({ action: "fix_link", link, msg: msg.trim() }, () => { setOpen(false); setLink(""); setMsg(""); })} className={cn(btn, "inline-flex items-center gap-1.5 bg-amber-600 text-white")}><Icon name="send" style={{ fontSize: 17 }} />บันทึกลิงก์ใหม่ + แจ้ง SE</button>
+        <button disabled={busy || !okLink || msg.trim().length < 3} onClick={() => { if (confirmLink(link, exp, dueDate)) act({ action: "fix_link", link, expiresOn: exp, msg: msg.trim() }, () => { setOpen(false); setLink(""); setMsg(""); }); }} className={cn(btn, "inline-flex items-center gap-1.5 bg-amber-600 text-white")}><Icon name="send" style={{ fontSize: 17 }} />บันทึกลิงก์ใหม่ + แจ้ง SE</button>
         <button disabled={busy} onClick={() => setOpen(false)} className={cn(btn, "bg-white text-slate-600 ring-1 ring-slate-200")}>ยกเลิก</button>
       </div>
     </div>
@@ -158,6 +181,7 @@ function AdminPanel({ d, busy, act }: { d: PaylinkDetail; busy: boolean; act: (b
   const r = d.request;
   const cur = d.links[d.links.length - 1];
   const [link, setLink] = useState("");
+  const [exp, setExp] = useState(() => defaultExpiry());
   const { copied, copy } = useCopy();
   const inst = cur.inst;
   const pl: SfinpayPayload = {
@@ -196,9 +220,10 @@ function AdminPanel({ d, busy, act }: { d: PaylinkDetail; busy: boolean; act: (b
 
       <p className="mt-3 text-[12px] font-bold text-slate-700">③ วางลิงก์ที่ได้จาก Quick Pay แล้วส่งให้ SE</p>
       <input value={link} onChange={(e) => setLink(e.target.value.trim())} placeholder="https://…" className={cn(inputCls, "mt-1.5 font-mono")} />
-      <p className="mt-1 text-[10.5px] text-slate-400">ลิงก์หมดอายุใน 7 วัน (ระบบนับให้) · ต้องขึ้นต้น https://</p>
+      <p className="mt-1 text-[10.5px] text-slate-400">ต้องขึ้นต้น https:// · ควรเป็นลิงก์จาก sfinpay.com</p>
+      <ExpiryField value={exp} onChange={setExp} dueDate={r.dueDate} />
       <div className="mt-2 flex flex-wrap gap-2">
-        <button disabled={busy || !/^https:\/\/\S{6,}$/.test(link)} onClick={() => act({ action: "send_link", link }, () => setLink(""))} className={cn(btn, "inline-flex items-center gap-1.5 bg-sky-600 text-white")}><Icon name="send" style={{ fontSize: 17 }} />ส่งลิงก์ให้ SE</button>
+        <button disabled={busy || !/^https:\/\/\S{6,}$/.test(link) || !!checkExpiry(exp, r.dueDate).error} onClick={() => { if (confirmLink(link, exp, r.dueDate)) act({ action: "send_link", link, expiresOn: exp }, () => setLink("")); }} className={cn(btn, "inline-flex items-center gap-1.5 bg-sky-600 text-white")}><Icon name="send" style={{ fontSize: 17 }} />ส่งลิงก์ให้ SE</button>
         <button disabled={busy} onClick={() => { if (confirm("ปล่อยงานคืนกองรอรับ ให้ Sale Admin คนอื่นรับแทน?")) act({ action: "release" }); }} className={cn(btn, "bg-white text-slate-600 ring-1 ring-slate-200")}>ปล่อยงาน</button>
       </div>
     </div>
