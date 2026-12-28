@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { pushConfigured, pushToUser } from "@/lib/server/push";
 import { businessDaysBetween, loadHolidays } from "@/lib/server/boq";
-import { codeApproverIds, gtEnabled, idsByRole } from "@/lib/server/gt";
+import { codeApproverIds, gtEnabled, idsByRole, refreshGtRudy } from "@/lib/server/gt";
 import { dueFrom } from "@/lib/commission/gt-shared";
 /**
  * เตือนงานแจ้งทำแบบประมาณการ GT ที่ค้าง — Vercel Cron 09:00 (เวลาไทย) จ.–ศ. ไม่นับวันหยุด
@@ -27,6 +27,7 @@ export async function GET(req: NextRequest) {
   const holidays = await loadHolidays(sb);
   const dow = bkk.getUTCDay();
   if ((dow === 0 || dow === 6 || holidays.has(today)) && !dry) return NextResponse.json({ ok: true, today, skipped: "holiday" });
+  const rudy = await refreshGtRudy(sb).catch(() => ({ checked: 0, updated: 0 }));
   const live = gtEnabled();
   type Msg = { kind: string; to: string; ref: string; title: string; body: string; url: string };
   const plan: Msg[] = [];
@@ -77,7 +78,7 @@ export async function GET(req: NextRequest) {
     }
   }
   const pushReady = pushConfigured();
-  if (dry) return NextResponse.json({ ok: true, dry: true, today, live, pushReady, plan });
+  if (dry) return NextResponse.json({ ok: true, dry: true, today, live, pushReady, rudy, plan });
   let sent = 0, skipped = 0;
   for (const m of plan) {
     const { data: seen } = await sb.from("reminder_log").select("id").eq("kind", m.kind).eq("user_id", m.to).eq("ref", m.ref).limit(1);
@@ -88,5 +89,5 @@ export async function GET(req: NextRequest) {
     await sb.from("reminder_log").update({ devices: n }).eq("kind", m.kind).eq("user_id", m.to).eq("ref", m.ref).eq("sent_on", today);
     sent += n;
   }
-  return NextResponse.json({ ok: true, today, planned: plan.length, devicesSent: sent, skipped });
+  return NextResponse.json({ ok: true, today, planned: plan.length, devicesSent: sent, skipped, rudy });
 }

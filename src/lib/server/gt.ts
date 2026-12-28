@@ -276,3 +276,34 @@ export async function gtLookups(sb: Sb, rows: Record<string, unknown>[]) {
   const codeOf = new Map((cc ?? []).map((c) => [c.id as number, c.code as string]));
   return { dealerName, codeOf };
 }
+/** เติมสถานะ Rudy จากข้อมูลที่ sync แล้ว (ใช้ตรวจเทียบเท่านั้น ไม่ปิดงานอัตโนมัติ)
+ *  found  = มีเลขโครงการนี้ใน rudy_project_all (refund_lookup) หรือ win_contract (service_sales_lines)
+ *  closed = มีใน win_contract_all (ปิดขายแล้ว) ; closed_date = close_date ที่เก่าสุดของโครงการ */
+export async function refreshGtRudy(sb: Sb): Promise<{ checked: number; updated: number }> {
+  const { data: rows } = await sb.from("gt_requests").select("id, rudy_no, rudy_found, rudy_closed, rudy_closed_date").not("rudy_no", "is", null).in("status", ["sa_wait", "sa_doing", "closed", "billed"]);
+  const list = rows ?? [];
+  const nos = [...new Set(list.map((r) => r.rudy_no as string))];
+  if (!nos.length) return { checked: 0, updated: 0 };
+  const [lk, win] = await Promise.all([
+    sb.from("refund_lookup").select("project_no").in("project_no", nos),
+    sb.from("service_sales_lines").select("project_number, close_date").in("project_number", nos),
+  ]);
+  const inLookup = new Set((lk.data ?? []).map((x) => x.project_no as string));
+  const closeOf = new Map<string, string | null>();
+  for (const w of win.data ?? []) {
+    const k = w.project_number as string, d = (w.close_date as string | null) ?? null;
+    const cur = closeOf.get(k);
+    if (!closeOf.has(k) || (d && (!cur || d < cur))) closeOf.set(k, d);
+  }
+  const now = new Date().toISOString();
+  let updated = 0;
+  for (const r of list) {
+    const no = r.rudy_no as string;
+    const closed = closeOf.has(no);
+    const patch = { rudy_found: closed || inLookup.has(no), rudy_closed: closed, rudy_closed_date: closed ? closeOf.get(no) ?? null : null, rudy_synced_at: now };
+    const same = r.rudy_found === patch.rudy_found && r.rudy_closed === patch.rudy_closed && (r.rudy_closed_date ?? null) === patch.rudy_closed_date;
+    const { error } = await sb.from("gt_requests").update(same ? { rudy_synced_at: now } : patch).eq("id", r.id as number);
+    if (!error && !same) updated++;
+  }
+  return { checked: list.length, updated };
+}
