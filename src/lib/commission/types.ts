@@ -1,6 +1,6 @@
 /* Shared domain types for the commission portal */
 
-export type Role = "dealer" | "sales" | "admin" | "area" | "designer" | "marketing" | "finance" | "accounting" | "refund_approver" | "sales_central" | "app_owner" | "sale_admin";
+export type Role = "dealer" | "sales" | "admin" | "area" | "designer" | "marketing" | "finance" | "accounting" | "refund_approver" | "sales_central" | "app_owner" | "sale_admin" | "gt_se" | "gt_billing";
 /** บทบาททีมขอคืนเงิน (ไม่ผูกร้าน, ใช้ได้เฉพาะหน้า /app/refund)
  *  sales_central = พนักงานขายส่วนกลาง บัญชีใช้ร่วมกันหลายคน กรอกข้อมูลผู้ขอเองทุกคำขอ */
 export const REFUND_TEAM_ROLES = ["finance", "accounting", "refund_approver", "sales_central"] as const;
@@ -10,6 +10,9 @@ export const isRefundTeamRole = (r: string | null | undefined): r is RefundTeamR
 /** ผู้ดูแลแอป (ทีมโย / SSS ฯลฯ) — ใช้ได้เฉพาะหน้าคิวบัญชีแอป /app/accounts/queue */
 export const isAppOwnerRole = (r: string | null | undefined): r is "app_owner" => r === "app_owner";
 /** Sale Admin (ออกลิงก์ชำระเงิน Sfinpay) — ใช้ได้เฉพาะหน้า /app/paylink */
+/** ทีมแจ้งทำแบบประมาณการ Model GT (SE ณุ / วางบิล) — ใช้ได้เฉพาะหน้า /app/gt */
+export const GT_TEAM_ROLES = ["gt_se", "gt_billing"] as const;
+export const isGtTeamRole = (r: string | null | undefined): r is (typeof GT_TEAM_ROLES)[number] => !!r && (GT_TEAM_ROLES as readonly string[]).includes(r);
 export const isSaleAdminRole = (r: string | null | undefined): r is "sale_admin" => r === "sale_admin";
 
 export type GroupKey = "solution" | "product";

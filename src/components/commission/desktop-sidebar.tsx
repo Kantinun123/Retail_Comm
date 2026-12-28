@@ -8,7 +8,7 @@ import { Icon } from "./icon";
 import { NotificationBell } from "./notification-bell";
 import { cn } from "@/lib/utils";
 import { AREA_HOME, doLogout, useHomeHref, useSession } from "@/lib/commission/session";
-import { isAppOwnerRole, isRefundTeamRole, isSaleAdminRole } from "@/lib/commission/types";
+import { isAppOwnerRole, isGtTeamRole, isRefundTeamRole, isSaleAdminRole } from "@/lib/commission/types";
 import { useAreaV2, useDealerV2, useSalesV2 } from "@/lib/commission/sales-v2";
 import { WorkNavSub } from "./work-nav";
 
@@ -30,11 +30,14 @@ export function DesktopSidebar() {
   const boqTeam = session.role === "designer" || session.role === "marketing";
   const ownerTeam = isAppOwnerRole(session.role);
   const saleAdmin = isSaleAdminRole(session.role);
-  const isDealer = !session.isSales && !session.isAdmin && !session.isArea && !refundTeam && !boqTeam && !ownerTeam && !saleAdmin;
+  const gtTeam = isGtTeamRole(session.role);
+  const isDealer = !session.isSales && !session.isAdmin && !session.isArea && !refundTeam && !boqTeam && !ownerTeam && !saleAdmin && !gtTeam;
 
   const groups: Group[] = [];
-  if (saleAdmin) {
-    groups.push({ items: [{ href: "/app/paylink", icon: "link", label: "ลิงก์ชำระเงิน", match: under("/app/paylink") }] });
+  if (gtTeam) {
+    groups.push({ items: [{ href: "/app/gt", icon: "engineering", label: "แจ้งทำแบบประมาณการ GT", match: under("/app/gt") }] });
+  } else if (saleAdmin) {
+    groups.push({ items: [{ href: "/app/paylink", icon: "link", label: "ลิงก์ชำระเงิน", match: under("/app/paylink") }, { href: "/app/gt", icon: "engineering", label: "แจ้งทำแบบประมาณการ GT", match: under("/app/gt") }] });
   } else if (ownerTeam) {
     groups.push({ items: [{ href: "/app/accounts/queue", icon: "key", label: "คิวบัญชีแอป", match: under("/app/accounts") }] });
   } else if (refundTeam) {
