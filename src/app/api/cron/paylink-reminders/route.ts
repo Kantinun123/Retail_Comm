@@ -13,7 +13,9 @@ import { REMIND, businessHoursBetween, instAmounts, saleAdminIds } from "@/lib/s
  * - งวดก่อนชำระแล้ว ยังไม่ขอลิงก์งวดถัดไป เกิน 3 วัน          -> SE                     (วันละครั้ง)
  * ชั่วโมงทำการ = 08:30–17:30 จ.–ศ. ไม่นับวันหยุด ; คำขอทดสอบเตือนเฉพาะบัญชีทดสอบ
  * ป้องกันด้วย CRON_SECRET ; กันส่งซ้ำด้วย reminder_log ; ?dry=1 = ดูแผนอย่างเดียว
+ * ช่องทาง: push + กระดิ่งเสมอ ; อีเมล **ปิดเป็นค่าเริ่มต้น** (อีเมลส่งเฉพาะตามขั้นตอนใน notifyPaylink) — เปิดกลับด้วย env PAYLINK_REMINDER_EMAIL=1 แล้ว Redeploy
  */
+const REMINDER_EMAIL = () => process.env.PAYLINK_REMINDER_EMAIL === "1";
 const DAY = 86400000;
 export async function GET(req: NextRequest) {
   const secret = process.env.CRON_SECRET;
@@ -74,7 +76,7 @@ export async function GET(req: NextRequest) {
     }
   }
   const pushReady = pushConfigured();
-  if (dry) return NextResponse.json({ ok: true, dry: true, today, offDay, pushReady, pushError: pushReady ? null : pushConfigError, emailReady: emailEnabled(), plan });
+  if (dry) return NextResponse.json({ ok: true, dry: true, today, offDay, pushReady, pushError: pushReady ? null : pushConfigError, emailReady: emailEnabled(), reminderEmail: REMINDER_EMAIL(), plan });
   let sent = 0, skipped = 0, emails = 0;
   for (const m of plan) {
     const { data: seen } = await sb.from("reminder_log").select("id").eq("kind", m.kind).eq("user_id", m.to).eq("ref", m.ref).limit(1);
@@ -82,7 +84,7 @@ export async function GET(req: NextRequest) {
     const { error } = await sb.from("reminder_log").insert({ kind: m.kind, user_id: m.to, ref: m.ref, sent_on: today });
     if (error) { skipped++; continue; }
     const n = await pushToUser(sb, m.to, { title: m.title, body: m.body, url: m.url, tag: `${m.kind}-${m.ref}` });
-    emails += await emailUsers(sb, [m.to], {
+    if (REMINDER_EMAIL()) emails += await emailUsers(sb, [m.to], {
       flow: "ลิงก์ชำระเงิน Sfinpay", subject: `[${m.badge}] ${m.body}`, badge: m.badge, tone: m.tone,
       title: m.title, lead: "ระบบเตือนงานค้างอัตโนมัติ (จ.–ศ. 09:30 / 13:30 / 16:30)",
       rows: [["คำขอ", m.body], ["ค้างที่", m.stage]], cta: { label: "เปิดคำขอ", url: m.url },
