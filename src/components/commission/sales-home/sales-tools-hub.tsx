@@ -3,6 +3,7 @@
    ซ่อน "พัฒนาตัวเอง" ไว้ก่อน (ผู้ใช้สั่ง 9 ธ.ค. 69) ; คู่มือที่ยังไม่มีลิงก์ไม่แสดงให้พนักงานขาย */
 import { GtToolsCard } from "../gt/gt-tools-card";
 import { RqToolsCard } from "../rq/rq-tools-card";
+import { RqRoundCard } from "../rq/rq-round-card";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -105,7 +106,7 @@ export function SalesToolsHub({ variant = "sales" }: { variant?: "sales" | "deal
         ))}
       </div>
 
-      <div className="mt-2 grid gap-2 empty:hidden sm:grid-cols-2"><GtToolsCard /><RqToolsCard /></div>
+      <div className="mt-2 grid gap-2 empty:hidden sm:grid-cols-2"><GtToolsCard /><RqToolsCard /><RqRoundCard /></div>
       <PromotionsSection className="mt-5" />
 
       <SectionTitle icon="open_in_new" title="ระบบที่ใช้ร่วม" note="เปิดแท็บใหม่" />
