@@ -57,6 +57,7 @@ export function RqListScreen() {
           <h1 className="text-[18px] font-bold">เบิกอุปกรณ์</h1>
           <p className="text-[12px] text-slate-500">{role === "admin" ? "Admin · คุมสต็อกและจัดส่ง" : role === "area" ? "Area · อนุมัติใบเบิกของร้านที่ดูแล" : "โค้ช · เบิกป้าย/อุปกรณ์ให้ร้านที่ดูแล"}</p>
         </div>
+        {(role === "coach" || role === "admin" || role === "area") && <Link href="/app/rq/round" className={cn(btn, "bg-white text-rose-700 ring-1 ring-rose-200")}><Icon name="checkroom" style={{ fontSize: 17 }} />รอบสั่งเสื้อ</Link>}
         {(role === "coach" || role === "admin") && <Link href="/app/rq/new" className={cn(btn, "bg-[#d32029] text-white")}><Icon name="add" style={{ fontSize: 17 }} />เบิกใหม่</Link>}
         {role === "admin" && <Link href="/app/rq/stock" className={cn(btn, "bg-white text-slate-700 ring-1 ring-slate-200")}><Icon name="inventory_2" style={{ fontSize: 16 }} />สต็อกสินค้า</Link>}
       </div>

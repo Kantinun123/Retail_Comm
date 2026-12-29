@@ -150,12 +150,22 @@ async function usedThisYear(sb: Sb, reps: string[], isTest: boolean): Promise<Ma
   if (!reps.length) return out;
   const { data: rs } = await sb.from("rq_requests").select("id, status, purpose").eq("kind", "shirt").eq("is_test", isTest).gte("created_at", yearStart());
   const ok = (rs ?? []).filter((r) => !FAIL_STATUS.includes(r.status as RqStatus) && r.purpose !== EXCHANGE_WHY);
-  if (!ok.length) return out;
-  const st = new Map(ok.map((r) => [r.id as number, r.status as RqStatus]));
-  const { data: ls } = await sb.from("rq_lines").select("request_id, rep_code, qty, sent").in("request_id", [...st.keys()]).in("rep_code", reps);
-  for (const l of ls ?? []) {
-    const n = st.get(l.request_id as number) === "closed_short" ? (l.sent as number) : (l.qty as number);
-    out.set(l.rep_code as string, (out.get(l.rep_code as string) ?? 0) + n);
+  if (ok.length) {
+    const st = new Map(ok.map((r) => [r.id as number, r.status as RqStatus]));
+    const { data: ls } = await sb.from("rq_lines").select("request_id, rep_code, qty, sent").in("request_id", [...st.keys()]).in("rep_code", reps);
+    for (const l of ls ?? []) {
+      const n = st.get(l.request_id as number) === "closed_short" ? (l.sent as number) : (l.qty as number);
+      out.set(l.rep_code as string, (out.get(l.rep_code as string) ?? 0) + n);
+    }
+  }
+  // คำตอบรอบสั่งประจำปีที่ยังไม่กลายเป็นใบเบิก (รอโค้ชอนุมัติ / อนุมัติแล้ว / ตัดรอบแล้ว) ถือว่าใช้โควตาไปแล้ว
+  const { data: rounds } = await sb.from("rq_rounds").select("id").eq("is_test", isTest).gte("created_at", yearStart());
+  if (rounds?.length) {
+    const { data: as } = await sb.from("rq_round_answers").select("rep_code, sizes").in("round_id", rounds.map((x) => x.id as number)).in("rep_code", reps).in("status", ["answered", "approved", "ordered"]).is("request_id", null);
+    for (const a of as ?? []) {
+      const n = ((a.sizes as { qty: number }[]) ?? []).reduce((s, x) => s + (x.qty || 0), 0);
+      out.set(a.rep_code as string, (out.get(a.rep_code as string) ?? 0) + n);
+    }
   }
   return out;
 }
