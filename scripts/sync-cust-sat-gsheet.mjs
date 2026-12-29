@@ -142,7 +142,8 @@ const FIELDS = ["period", "eval_date", "dealer_code", "dealer_name", "region", "
 const db = [];
 for (let from = 0; ; from += 1000) {
   const { data, error } = await sb.from("cust_sat_lines").select(["id", "source_key", "source_file", ...FIELDS].join(","))
-    .gte("eval_date", CUTOFF).order("id").range(from, from + 999);
+    .gte("eval_date", CUTOFF).or("source_sheet.is.null,source_sheet.neq.APP_SURVEY") // ไม่แตะคำตอบจากแบบประเมินในแอป (APP_SURVEY) ไม่งั้นจะถูกลบเพราะไม่อยู่ใน Sheet
+    .order("id").range(from, from + 999);
   if (error) { console.error("อ่านฐานข้อมูลไม่สำเร็จ:", error.message); process.exit(1); }
   db.push(...data); if (data.length < 1000) break;
 }

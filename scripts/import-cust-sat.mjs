@@ -124,7 +124,7 @@ console.log(`ร้านที่ map ไม่เจอ (distinct ${missStores
 if (!APPLY) { console.log("\n(DRY RUN) เพิ่ม --apply เพื่อนำเข้าจริง"); process.exit(0); }
 
 console.log("\nAPPLY: ล้างตาราง cust_sat_lines แล้ว insert ใหม่...");
-{ const { error } = await sb.from("cust_sat_lines").delete().neq("id", 0); if (error) { console.error("delete:", error.message); process.exit(1); } }
+{ const { error } = await sb.from("cust_sat_lines").delete().or("source_sheet.is.null,source_sheet.neq.APP_SURVEY"); // เว้นคำตอบจากแบบประเมินในแอป if (error) { console.error("delete:", error.message); process.exit(1); } }
 const CHUNK = 500; let done = 0;
 for (let i = 0; i < rows.length; i += CHUNK) {
   const { error } = await sb.from("cust_sat_lines").insert(rows.slice(i, i + CHUNK));

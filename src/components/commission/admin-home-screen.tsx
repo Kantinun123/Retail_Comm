@@ -301,6 +301,16 @@ export function AdminHomeScreen() {
               </div>
               <Icon name="chevron_right" className="text-slate-300 text-xl shrink-0" />
             </Link>
+            <Link href="/app/survey" className="rounded-2xl border border-rose-100 bg-white shadow-sm p-3.5 flex items-center gap-3 active:scale-[0.99] hover:border-rose-300 hover:-translate-y-0.5 transition-all">
+              <div className="w-12 h-12 rounded-2xl bg-rose-50 text-[#d32029] flex items-center justify-center shrink-0">
+                <Icon name="qr_code_2" className="text-2xl" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-[14.5px] font-bold text-slate-900">แบบประเมินความพึงพอใจบริการ</p>
+                <p className="text-[11px] text-slate-500">QR / ลิงก์ต่อร้าน · ป้ายตั้งโต๊ะ · คำตอบล่าสุด</p>
+              </div>
+              <Icon name="chevron_right" className="text-slate-300 text-xl shrink-0" />
+            </Link>
             <ExamHomeCard variant="viewer" />
             <Link href="/app/data-center" className="rounded-2xl border border-violet-100 bg-white shadow-sm p-3.5 flex items-center gap-3 active:scale-[0.99] hover:border-violet-300 hover:-translate-y-0.5 transition-all">
               <div className="w-12 h-12 rounded-2xl bg-violet-50 text-[#7c3aed] flex items-center justify-center shrink-0">
