@@ -24,6 +24,7 @@ const FORMS = [
   { t: "BOQ ของฉัน", s: "สถานะ + ห้องคุยงาน", i: "history", href: "/app/boq" },
   { t: "คำขอคืนเงินของฉัน", s: "สถานะทุกคำขอ", i: "receipt_long", href: "/app/refund" },
   { t: "ลิงก์ชำระเงินของฉัน", s: "สถานะลิงก์ · งวดชำระ", i: "link", href: "/app/paylink" },
+  { t: "แบบประเมินความพึงพอใจบริการ", s: "QR / ลิงก์ให้ลูกค้าประเมินร้าน · ป้ายตั้งโต๊ะ", i: "qr_code_2", href: "/app/survey" },
   { t: "บัญชีแอปของฉัน", s: "User CRM / Rudy / Speedy / Q-Chang ฯลฯ", i: "key", href: "/app/accounts" },
 ];
 /** ระบบที่ใช้ร่วม: เปิดหน้า login ของแต่ละระบบในแท็บใหม่ (ไม่ใช่ SSO) */
@@ -52,6 +53,7 @@ const DEALER_FORMS = [
   { t: "ลิงก์ชำระเงินของร้าน", s: "สถานะการชำระของลูกค้า (ดูอย่างเดียว)", i: "link", href: "/app/paylink" },
   { t: "ความคืบหน้าข้อสอบ SE", s: "ข้อสอบ Competency ของพนักงานในร้าน", i: "quiz", href: "/app/exam/progress" },
   { t: "ตรวจมาตรฐานร้าน", s: "ตรวจด้วยตัวเองทุกเดือน · ผลคะแนน", i: "fact_check", href: "/app/store-audit" },
+  { t: "แบบประเมินความพึงพอใจบริการ", s: "QR / ลิงก์ให้ลูกค้าประเมินร้าน · ป้ายตั้งโต๊ะ", i: "qr_code_2", href: "/app/survey" },
   { t: "สิทธิ์ดูข้อมูลร้านของพนักงาน", s: "อนุมัติ / ยกเลิกสิทธิ์ที่ผู้ดูแลระบบขอ", i: "how_to_reg", href: "/app/store-access" },
 ];
 /** Area / Coach / หัวหน้า Area: ทางลัดค้นข้อมูลและรายงาน (งานที่ต้องทำอยู่ที่ "ติดตามงาน") */
@@ -65,6 +67,7 @@ const AREA_FORMS = [
   { t: "ตรวจมาตรฐานร้าน", s: "ผลคะแนน · ข้อที่ต้องแก้", i: "fact_check", href: "/app/store-audit" },
   { t: "HSE Rewarding", s: "ผลรางวัลร้านที่ดูแล", i: "workspace_premium", href: "/app/hse" },
   { t: "ความคืบหน้าข้อสอบ SE", s: "ข้อสอบ Competency ของพนักงาน", i: "quiz", href: "/app/exam/progress" },
+  { t: "แบบประเมินความพึงพอใจบริการ", s: "QR / ลิงก์ของร้านที่ดูแล · คำตอบล่าสุด", i: "qr_code_2", href: "/app/survey" },
   { t: "จับคู่ชื่อพนักงานขาย", s: "ชื่อใน DI / Odoo ↔ รายชื่อพนักงาน", i: "link", href: "/app/rep-matching" },
   { t: "บัญชีแอปของฉัน", s: "User ในแอปที่ใช้ทำงาน", i: "key", href: "/app/accounts" },
 ];
