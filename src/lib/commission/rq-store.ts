@@ -17,7 +17,11 @@ export const STATUS_META: Record<RqStatus, { label: string; cls: string }> = {
   unavailable: { label: "สินค้าไม่พอ/ไม่มีสินค้า · จบงาน", cls: "bg-rose-100 text-rose-700" },
   cancelled: { label: "ยกเลิก", cls: "bg-slate-200 text-slate-500" },
 };
-export const REASONS: Record<"equip" | "central", string[]> = {
+export const EXCHANGE_WHY = "เปลี่ยนไซส์ (ใส่ไม่ได้)";
+export const SUPPORT_MAX = 4;
+export const REASONS: Record<"equip" | "central" | "shirt" | "support", string[]> = {
+  shirt: ["โควตาเสื้อฟรีประจำปี", "พนักงานใหม่ (โควตาปีแรก)", EXCHANGE_WHY, "อื่นๆ (ระบุเอง)"],
+  support: ["สนับสนุนผู้บริหารร้าน", "สนับสนุนผู้จัดการร้าน", "อื่นๆ (ระบุเอง)"],
   equip: ["ปรับโฉมหน้าร้าน", "เปิดร้านใหม่/สาขาใหม่", "ป้ายเสียหาย ขอทดแทน", "งานกิจกรรม/สัมมนาลูกค้า", "อื่นๆ (ระบุเอง)"],
   central: ["ใช้ในงานของหน่วยงานส่วนกลาง", "งานกิจกรรม/สัมมนา", "เปลี่ยนทดแทน/สำรองใช้", "อื่นๆ (ระบุเอง)"],
 };
@@ -48,6 +52,8 @@ const post = <T>(url: string, body: unknown) => getJson<T>(url, { method: "POST"
 
 export const fetchRqList = () => getJson<{ role: RqRole; enabled: boolean; show: boolean; me: string; items: RqListItem[] }>("/api/rq", { cache: "no-store" });
 export const fetchRqSkus = () => getJson<{ role: RqRole; enabled: boolean; skus: RqSku[] }>("/api/rq?mode=skus", { cache: "no-store" });
+export interface RqPerson { repCode: string; name: string; nickname: string | null; position: string | null; isNew: boolean; quota: number; used: number; remaining: number; canShirt: boolean; canSupport: boolean }
+export const fetchRqPeople = (dealer: string) => getJson<{ people: RqPerson[] }>(`/api/rq?mode=people&dealer=${encodeURIComponent(dealer)}`, { cache: "no-store" });
 export const fetchRq = (id: number) => getJson<RqDetail>(`/api/rq/${id}`, { cache: "no-store" });
 export const createRq = (body: Record<string, unknown>) => post<{ id: number; reqNo: string }>("/api/rq", body);
 export const rqAction = (id: number, action: string, body: Record<string, unknown> = {}) => post<Record<string, never>>(`/api/rq/${id}`, { action, ...body });
