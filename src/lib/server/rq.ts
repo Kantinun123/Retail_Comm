@@ -14,7 +14,7 @@ export type RqKind = "equip" | "shirt" | "support" | "buy" | "central";
 /** สถานะที่ยังกันสต็อกไว้ (ส่วนที่ยังไม่ส่ง) */
 export const RESERVE_STATUS: RqStatus[] = ["pending_admin", "shipped", "backorder"];
 /** ประเภทที่เปิดใช้แล้วในเฟสนี้ */
-export const KINDS_LIVE: RqKind[] = ["equip", "central"];
+export const KINDS_LIVE: RqKind[] = ["equip", "central", "shirt", "support"];
 const AREA_ROLES = ["area", "area_head", "re"];
 
 export function rqRoleOf(ctx: AuthContext): RqRole {
@@ -132,4 +132,77 @@ export function cleanLines(lines: unknown, allow: (sku: string) => boolean): { o
   }
   if (!sum.size) return { ok: false, error: "กรุณาเลือกรายการสินค้าอย่างน้อย 1 รายการ" };
   return { ok: true, lines: [...sum.entries()].map(([sku, qty]) => ({ sku, qty })) };
+}
+
+/* ---------- เสื้อรายบุคคล : โควตา + สิทธิ์ ---------- */
+export const EXCHANGE_WHY = "เปลี่ยนไซส์ (ใส่ไม่ได้)";
+export const SUPPORT_MAX = 4;
+const SHIRT_POSITIONS = ["se", "sale_floor"];
+const SUPPORT_POSITIONS = ["store_exec", "store_mgr"];
+const FAIL_STATUS: RqStatus[] = ["rejected", "cancelled", "unavailable"];
+
+export interface RqPerson { repCode: string; name: string; nickname: string | null; position: string | null; isNew: boolean; quota: number; used: number; remaining: number; canShirt: boolean; canSupport: boolean }
+const yearStart = () => new Date(new Date().getFullYear(), 0, 1).toISOString();
+
+/** จำนวนเสื้อโควตาที่ใช้ไปแล้วในปีนี้ ต่อ rep_code (ไม่นับใบที่ถูกปฏิเสธ/ยกเลิก/ไม่มีสินค้า และไม่นับการเปลี่ยนไซส์) */
+async function usedThisYear(sb: Sb, reps: string[], isTest: boolean): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (!reps.length) return out;
+  const { data: rs } = await sb.from("rq_requests").select("id, status, purpose").eq("kind", "shirt").eq("is_test", isTest).gte("created_at", yearStart());
+  const ok = (rs ?? []).filter((r) => !FAIL_STATUS.includes(r.status as RqStatus) && r.purpose !== EXCHANGE_WHY);
+  if (!ok.length) return out;
+  const st = new Map(ok.map((r) => [r.id as number, r.status as RqStatus]));
+  const { data: ls } = await sb.from("rq_lines").select("request_id, rep_code, qty, sent").in("request_id", [...st.keys()]).in("rep_code", reps);
+  for (const l of ls ?? []) {
+    const n = st.get(l.request_id as number) === "closed_short" ? (l.sent as number) : (l.qty as number);
+    out.set(l.rep_code as string, (out.get(l.rep_code as string) ?? 0) + n);
+  }
+  return out;
+}
+/** พนักงานของร้าน + โควตาเสื้อ : ฟรี 2 ตัว/ปี · เข้าทำงานไม่ถึง 1 ปี = 4 ตัว */
+export async function rqPeople(sb: Sb, dealer: string, isTest: boolean): Promise<RqPerson[]> {
+  const { data } = await sb.from("sale_reps").select("rep_code, name, nickname, position, start_date").eq("dealer_code", dealer).eq("is_active", true).order("name");
+  const rows = (data ?? []).filter((r) => !["area_mng", "coach"].includes((r.position as string | null) ?? ""));
+  const used = await usedThisYear(sb, rows.map((r) => r.rep_code as string), isTest);
+  const cut = Date.now() - 365 * 86400000;
+  return rows.map((r) => {
+    const pos = (r.position as string | null) ?? null;
+    const isNew = !!r.start_date && new Date(r.start_date as string).getTime() > cut;
+    const quota = isNew ? 4 : 2;
+    const u = used.get(r.rep_code as string) ?? 0;
+    return {
+      repCode: r.rep_code as string, name: r.name as string, nickname: (r.nickname as string | null) ?? null, position: pos, isNew, quota, used: u, remaining: Math.max(0, quota - u),
+      canShirt: pos === null || SHIRT_POSITIONS.includes(pos), canSupport: !!pos && SUPPORT_POSITIONS.includes(pos),
+    };
+  });
+}
+export interface PersonLineIn { sku?: string; qty?: number; repCode?: string }
+/** ตรวจรายการเสื้อรายบุคคล (shirt / support) : คนต้องอยู่ร้านนี้ + สิทธิ์ + โควตา */
+export function cleanPersonLines(kind: "shirt" | "support", exchange: boolean, lines: unknown, people: RqPerson[], skuOk: (s: string) => boolean):
+  { ok: true; lines: { sku: string; qty: number; repCode: string; who: string }[] } | { ok: false; error: string } {
+  if (!Array.isArray(lines)) return { ok: false, error: "กรุณาเลือกรายการเสื้อ" };
+  const byRep = new Map(people.map((p) => [p.repCode, p]));
+  const merged = new Map<string, { sku: string; qty: number; repCode: string; who: string }>();
+  const perPerson = new Map<string, number>();
+  for (const l of lines as PersonLineIn[]) {
+    const sku = txt(l?.sku, 30), rep = txt(l?.repCode, 30), qty = Math.floor(Number(l?.qty));
+    if (!sku || !rep || !(qty > 0)) continue;
+    const p = byRep.get(rep);
+    if (!p) return { ok: false, error: "มีรายชื่อที่ไม่ได้อยู่ในร้านนี้หรือพักงานแล้ว" };
+    if (!skuOk(sku)) return { ok: false, error: `ไซส์ ${sku} เบิกไม่ได้` };
+    if (kind === "shirt" && !p.canShirt) return { ok: false, error: `${p.name} ไม่ได้อยู่ในกลุ่มพนักงานขายที่ได้โควตาเสื้อ` };
+    if (kind === "support" && !p.canSupport) return { ok: false, error: `${p.name} ไม่ใช่ผู้บริหาร/ผู้จัดการร้าน` };
+    const key = `${rep}|${sku}`;
+    const cur = merged.get(key);
+    merged.set(key, { sku, repCode: rep, who: p.nickname ? `${p.name} (${p.nickname})` : p.name, qty: Math.min(99, (cur?.qty ?? 0) + qty) });
+    perPerson.set(rep, (perPerson.get(rep) ?? 0) + qty);
+  }
+  if (!merged.size) return { ok: false, error: "กรุณาเลือกเสื้ออย่างน้อย 1 ตัว" };
+  for (const [rep, n] of perPerson) {
+    const p = byRep.get(rep)!;
+    if (kind === "support" && n > SUPPORT_MAX) return { ok: false, error: `${p.name}: เสื้อสนับสนุนได้ไม่เกิน ${SUPPORT_MAX} ตัวต่อใบ` };
+    if (kind === "shirt" && exchange && n > 2) return { ok: false, error: `${p.name}: เปลี่ยนไซส์ได้ไม่เกิน 2 ตัวต่อใบ` };
+    if (kind === "shirt" && !exchange && n > p.remaining) return { ok: false, error: `${p.name}: เกินโควตาฟรี (เหลือ ${p.remaining} ตัว จาก ${p.quota}) · ส่วนที่เกินต้องซื้อเพิ่ม` };
+  }
+  return { ok: true, lines: [...merged.values()] };
 }

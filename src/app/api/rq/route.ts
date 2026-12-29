@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getAuthContext } from "@/lib/supabase/auth-context";
 import { createServiceClient } from "@/lib/supabase/service";
 import {
-  KINDS_LIVE, addRqEvent, canViewRq, cleanLines, notifyRq, rqActorName, rqAllowed, rqCaps, rqRoleOf, rqSkusWithStock, txt,
+  EXCHANGE_WHY, KINDS_LIVE, addRqEvent, canViewRq, cleanLines, cleanPersonLines, notifyRq, rqActorName, rqAllowed, rqCaps, rqPeople, rqRoleOf, rqSkusWithStock, txt,
   type RqKind, type RqRow,
 } from "@/lib/server/rq";
 
@@ -19,6 +19,12 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const mode = url.searchParams.get("mode");
   if (!enabled) return NextResponse.json({ ok: true, role, enabled, show: mode === "card" ? false : true, items: [], skus: [] });
+  if (mode === "people") {
+    const dealer = txt(url.searchParams.get("dealer"), 20);
+    if (!dealer || role === "area") return bad("forbidden", 403);
+    if (role === "coach" && !(ctx.allowedDealerCodes === "all" || ctx.allowedDealerCodes.includes(dealer))) return bad("forbidden", 403);
+    return NextResponse.json({ ok: true, role, enabled, people: await rqPeople(sb, dealer, ctx.isTest) });
+  }
   if (mode === "skus") return NextResponse.json({ ok: true, role, enabled, skus: await rqSkusWithStock(sb, ctx.isTest) });
   let q = sb.from("rq_requests").select("*").order("created_at", { ascending: false }).limit(300);
   if (role !== "admin") q = q.eq("is_test", ctx.isTest);
@@ -57,22 +63,31 @@ export async function POST(req: Request) {
   const kind = b.kind as RqKind;
   if (!KINDS_LIVE.includes(kind)) return bad("ประเภทใบเบิกนี้ยังไม่เปิดใช้งาน");
   if (kind === "central" && role !== "admin") return bad("เฉพาะ Admin คีย์เบิกส่วนกลางได้", 403);
-  if (kind === "equip" && role === "area") return bad("Area ไม่ได้เป็นผู้เบิก", 403);
+  if (kind !== "central" && role === "area") return bad("Area ไม่ได้เป็นผู้เบิก", 403);
+  const personKind = kind === "shirt" || kind === "support";
   const purpose = txt(b.purpose, 200);
   if (!purpose) return bad("กรุณาเลือกเหตุผลการเบิก");
   const ship = b.shipMethod === "ส่งพัสดุ" ? "ส่งพัสดุ" : "รับเอง";
   const { data: skus } = await sb.from("rq_skus").select("id, grp, active");
   const skuMap = new Map((skus ?? []).map((s) => [s.id as string, s]));
-  const cl = cleanLines(b.lines, (sku) => { const s = skuMap.get(sku); return !!s && !!s.active && (kind === "central" || s.grp === "ป้ายและอุปกรณ์"); });
+  const isShirtGrp = (g: unknown) => g === "เสื้อชาย" || g === "เสื้อหญิง";
+  const skuOk = (sku: string) => { const s = skuMap.get(sku); return !!s && !!s.active && (kind === "central" || (personKind ? isShirtGrp(s.grp) : s.grp === "ป้ายและอุปกรณ์")); };
+  type CL = { sku: string; qty: number; repCode?: string; who?: string };
+  const cl: { ok: true; lines: CL[] } | { ok: false; error: string } = personKind ? { ok: true, lines: [] } : cleanLines(b.lines, skuOk);
   if (!cl.ok) return bad(cl.error);
   let dealerCode: string | null = null, storeLabel: string | null = null, centralName: string | null = null, centralUnit: string | null = null;
-  if (kind === "equip") {
+  if (kind === "equip" || personKind) {
     dealerCode = txt(b.dealerCode, 20);
     if (!dealerCode) return bad("กรุณาเลือกร้านปลายทาง");
     if (role === "coach" && !(ctx.allowedDealerCodes === "all" || ctx.allowedDealerCodes.includes(dealerCode))) return bad("ร้านนี้ไม่ได้อยู่ในร้านที่คุณดูแล", 403);
     const { data: d } = await sb.from("dealers").select("code, name").eq("code", dealerCode).maybeSingle();
     if (!d) return bad("ไม่พบร้านนี้");
     storeLabel = `${d.code} ${d.name}`;
+    if (personKind) {
+      const pl = cleanPersonLines(kind as "shirt" | "support", kind === "shirt" && purpose === EXCHANGE_WHY, b.lines, await rqPeople(sb, dealerCode, ctx.isTest), skuOk);
+      if (!pl.ok) return bad(pl.error);
+      cl.lines = pl.lines;
+    }
   } else {
     centralName = txt(b.centralName, 120);
     centralUnit = txt(b.centralUnit, 120);
@@ -89,7 +104,7 @@ export async function POST(req: Request) {
   }).select("*").single();
   if (cErr || !created) return bad(cErr?.message ?? "บันทึกไม่สำเร็จ", 500);
   const id = created.id as number;
-  const { error: lErr } = await sb.from("rq_lines").insert(cl.lines.map((l) => ({ request_id: id, sku_id: l.sku, qty: l.qty })));
+  const { error: lErr } = await sb.from("rq_lines").insert(cl.lines.map((l) => ({ request_id: id, sku_id: l.sku, qty: l.qty, rep_code: l.repCode ?? null, who_name: l.who ?? null })));
   if (lErr) { await sb.from("rq_requests").delete().eq("id", id); return bad(lErr.message, 500); }
   if (kind === "central") {
     await addRqEvent(sb, id, ctx, name, "created", `Admin คีย์เบิกส่วนกลางให้ ${centralName} (${centralUnit}) · ไม่ต้องอนุมัติ เข้าคิวจัดส่งทันที`, "ok");
