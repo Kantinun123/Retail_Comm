@@ -3,24 +3,30 @@
 import type { AuthContext } from "@/lib/supabase/auth-context";
 import type { createServiceClient } from "@/lib/supabase/service";
 import { pushToUser } from "@/lib/server/push";
+import { storeUsers } from "@/lib/server/store-users";
 
 type Sb = ReturnType<typeof createServiceClient>;
 export const RQ_BUCKET = "rq-files";
 export const rqEnabled = () => process.env.RQ_ENABLED === "1";
 
-export type RqRole = "admin" | "coach" | "area" | "none";
-export type RqStatus = "pending_area" | "pending_admin" | "shipped" | "backorder" | "received" | "closed_short" | "rejected" | "unavailable" | "cancelled";
+export type RqRole = "admin" | "coach" | "area" | "dealer" | "billing" | "none";
+export type RqStatus = "pending_area" | "pending_admin" | "shipped" | "backorder" | "received" | "closed_short" | "rejected" | "unavailable" | "cancelled" | "buy_stock" | "buy_draft" | "buy_sent" | "buy_paid";
 export type RqKind = "equip" | "shirt" | "support" | "buy" | "central";
 /** สถานะที่ยังกันสต็อกไว้ (ส่วนที่ยังไม่ส่ง) */
-export const RESERVE_STATUS: RqStatus[] = ["pending_admin", "shipped", "backorder"];
+export const RESERVE_STATUS: RqStatus[] = ["pending_admin", "shipped", "backorder", "buy_paid", "buy_sent"];
+/** ใบซื้อที่ร้านยังไม่จ่าย กันสต็อกไว้ถึง hold_until (7 วันหลังส่งใบเสนอราคา) */
+export const HOLD_DAYS = 7;
+const BUY_PRE: RqStatus[] = ["buy_stock", "buy_draft"];
 /** ประเภทที่เปิดใช้แล้วในเฟสนี้ */
-export const KINDS_LIVE: RqKind[] = ["equip", "central", "shirt", "support"];
+export const KINDS_LIVE: RqKind[] = ["equip", "central", "shirt", "support", "buy"];
 const AREA_ROLES = ["area", "area_head", "re"];
 
 export function rqRoleOf(ctx: AuthContext): RqRole {
   if (ctx.role === "admin") return "admin";
   if (ctx.role === "coach") return "coach";
   if (AREA_ROLES.includes(ctx.role)) return "area";
+  if (ctx.role === "gt_billing") return "billing";
+  if (ctx.role === "dealer" && ctx.dealerCode) return "dealer";
   return "none";
 }
 export const rqAllowed = (ctx: AuthContext, role: RqRole) => role !== "none" && (rqEnabled() || ctx.isTest || role === "admin");
@@ -29,22 +35,35 @@ export interface RqRow {
   id: number; req_no: string; kind: RqKind; status: RqStatus; is_test: boolean; requester_id: string; requester_name: string | null;
   dealer_code: string | null; store_label: string | null; purpose: string; ship_method: string; central_name: string | null; central_unit: string | null;
   tracking: string | null; price: number | null; reject_note: string | null; created_at: string; updated_at: string;
+  buyer_name?: string | null; buyer_rep?: string | null; hold_until?: string | null; bank?: Record<string, string> | null;
+  tax_name?: string | null; tax_id?: string | null; tax_branch?: string | null; tax_addr?: string | null; tax_phone?: string | null;
+  slip_note?: string | null; paid_at?: string | null; verified_at?: string | null; verified_by?: string | null; receipt_done?: boolean;
 }
 const inScope = (ctx: AuthContext, dealer: string | null) => ctx.allowedDealerCodes === "all" || (!!dealer && ctx.allowedDealerCodes.includes(dealer));
 
-export function canViewRq(ctx: AuthContext, role: RqRole, r: Pick<RqRow, "is_test" | "requester_id" | "dealer_code" | "kind">): boolean {
+export function canViewRq(ctx: AuthContext, role: RqRole, r: Pick<RqRow, "is_test" | "requester_id" | "dealer_code" | "kind" | "status">): boolean {
   if (role === "admin") return true;
   if (!!r.is_test !== ctx.isTest) return false;
   if (role === "coach") return r.requester_id === ctx.userId || (r.kind !== "central" && inScope(ctx, r.dealer_code));
   if (role === "area") return r.kind !== "central" && inScope(ctx, r.dealer_code);
+  if (role === "dealer") return r.kind === "buy" && r.dealer_code === ctx.dealerCode && !BUY_PRE.includes(r.status);
+  if (role === "billing") return r.kind === "buy" && !BUY_PRE.includes(r.status) && r.status !== "buy_sent";
   return false;
 }
-export interface RqCaps { approve: boolean; cancel: boolean; ship: boolean; none: boolean; receive: boolean; closeShort: boolean }
-export function rqCaps(ctx: AuthContext, role: RqRole, r: Pick<RqRow, "status" | "requester_id" | "dealer_code" | "kind">, sentTotal: number): RqCaps {
+export interface RqCaps { approve: boolean; cancel: boolean; ship: boolean; none: boolean; receive: boolean; closeShort: boolean; stockOk: boolean; sendQuote: boolean; pay: boolean; verify: boolean; receipt: boolean }
+const PAID_STATUS: RqStatus[] = ["pending_admin", "shipped", "backorder", "received", "closed_short"];
+export function rqCaps(ctx: AuthContext, role: RqRole, r: Pick<RqRow, "status" | "requester_id" | "dealer_code" | "kind"> & { receipt_done?: boolean }, sentTotal: number): RqCaps {
   const mine = r.requester_id === ctx.userId;
+  const buy = r.kind === "buy";
+  const owner = mine || role === "admin";
   return {
     approve: r.status === "pending_area" && (role === "admin" || (role === "area" && inScope(ctx, r.dealer_code))),
-    cancel: r.status === "pending_area" && mine,
+    cancel: (r.status === "pending_area" && mine) || (buy && owner && ["buy_stock", "buy_draft", "buy_sent"].includes(r.status)),
+    stockOk: buy && role === "admin" && r.status === "buy_stock",
+    sendQuote: buy && owner && (role === "coach" || role === "admin") && (r.status === "buy_draft" || r.status === "buy_sent"),
+    pay: buy && role === "dealer" && r.dealer_code === ctx.dealerCode && r.status === "buy_sent",
+    verify: buy && role === "billing" && r.status === "buy_paid",
+    receipt: buy && role === "billing" && PAID_STATUS.includes(r.status) && !r.receipt_done,
     ship: role === "admin" && (r.status === "pending_admin" || r.status === "backorder"),
     none: role === "admin" && r.status === "pending_admin" && sentTotal === 0,
     receive: r.status === "shipped" && (mine || (role === "admin" && r.kind === "central")),
@@ -77,7 +96,16 @@ export async function addRqEvent(sb: Sb, requestId: number, ctx: AuthContext, na
   const { data } = await sb.from("rq_events").insert({ request_id: requestId, actor_id: ctx.userId, actor_name: name, kind, text, tone: tone ?? null, tracking: tracking ?? null }).select("id").single();
   return (data?.id as number | undefined) ?? null;
 }
-export type RqNotice = "new" | "new_central" | "approved" | "rejected" | "shipped" | "unavailable" | "received" | "backorder" | "closed_short" | "cancelled";
+export type RqNotice = "new" | "new_central" | "approved" | "rejected" | "shipped" | "unavailable" | "received" | "backorder" | "closed_short" | "cancelled"
+  | "buy_stock" | "buy_stock_ok" | "buy_sent" | "buy_paid" | "buy_ok" | "buy_bad" | "buy_receipt" | "buy_cancelled";
+async function dealerIds(sb: Sb, dealer: string | null, isTest: boolean): Promise<string[]> {
+  if (!dealer) return [];
+  return (await storeUsers(sb, dealer)).filter((u) => u.is_test === isTest).map((u) => u.id);
+}
+async function billingIds(sb: Sb, isTest: boolean): Promise<string[]> {
+  const { data } = await sb.from("profiles").select("id").eq("role", "gt_billing").eq("status", "approved").eq("is_test", isTest);
+  return (data ?? []).map((x) => x.id as string);
+}
 export async function notifyRq(sb: Sb, r: Pick<RqRow, "id" | "req_no" | "is_test" | "requester_id" | "dealer_code" | "store_label">, ev: RqNotice, extra?: string) {
   const url = `/app/rq/${r.id}`;
   const who = `${r.req_no}${r.store_label ? ` · ${r.store_label}` : ""}`;
@@ -93,6 +121,14 @@ export async function notifyRq(sb: Sb, r: Pick<RqRow, "id" | "req_no" | "is_test
     case "backorder": return push(sb, await admins(), "ผู้เบิกรับแล้ว · ยังมีรายการค้างส่ง", who, url);
     case "closed_short": return push(sb, [r.requester_id], "Admin ปิดส่วนที่ค้างส่งแล้ว", who, url);
     case "cancelled": return push(sb, await rqApproverIds(sb, r.dealer_code, r.is_test), "ผู้เบิกยกเลิกใบเบิก", who, url);
+    case "buy_stock": return push(sb, await admins(), "ใบซื้อเสื้อ: สต็อกไม่พอ · รอ Admin ยืนยันสต็อกจริง", who, url);
+    case "buy_stock_ok": return push(sb, [r.requester_id], "Admin ยืนยันสต็อกแล้ว · ส่งใบเสนอราคาให้ร้านได้", who, url);
+    case "buy_sent": return push(sb, await dealerIds(sb, r.dealer_code, r.is_test), "ใบเสนอราคาเสื้อโปโล · กรุณาโอนเงินและแนบสลิป", who, url);
+    case "buy_paid": await push(sb, [r.requester_id], "ร้านแนบสลิปแล้ว · รอบัญชีตรวจ", who, url); return push(sb, await billingIds(sb, r.is_test), "สลิปค่าเสื้อรอตรวจ", who, url);
+    case "buy_ok": await push(sb, [r.requester_id, ...(await dealerIds(sb, r.dealer_code, r.is_test))], "บัญชีตรวจสลิปแล้ว · รอ Admin จัดส่ง", who, url); return push(sb, await admins(), "ใบซื้อเสื้อชำระแล้ว · รอจัดส่ง", who, url);
+    case "buy_bad": return push(sb, [r.requester_id, ...(await dealerIds(sb, r.dealer_code, r.is_test))], "สลิปไม่ผ่าน · กรุณาแนบใหม่", `${who}${extra ? ` — ${extra}` : ""}`, url);
+    case "buy_receipt": return push(sb, [r.requester_id, ...(await dealerIds(sb, r.dealer_code, r.is_test))], "บัญชีแนบใบเสร็จ/ใบกำกับภาษีแล้ว", who, url);
+    case "buy_cancelled": return push(sb, await dealerIds(sb, r.dealer_code, r.is_test), "ใบเสนอราคาเสื้อถูกยกเลิก", who, url);
   }
 }
 
@@ -100,9 +136,10 @@ export async function notifyRq(sb: Sb, r: Pick<RqRow, "id" | "req_no" | "is_test
 export async function rqSkusWithStock(sb: Sb, includeTest: boolean) {
   const [{ data: skus }, { data: reqs }] = await Promise.all([
     sb.from("rq_skus").select("id, grp, name, unit, gender, size, min_stock, on_hand, sort, active").order("sort"),
-    sb.from("rq_requests").select("id, is_test").in("status", RESERVE_STATUS),
+    sb.from("rq_requests").select("id, is_test, status, hold_until").in("status", RESERVE_STATUS),
   ]);
-  const ids = (reqs ?? []).filter((r) => includeTest || !r.is_test).map((r) => r.id as number);
+  const now = Date.now();
+  const ids = (reqs ?? []).filter((r) => (includeTest || !r.is_test) && (r.status !== "buy_sent" || (!!r.hold_until && new Date(r.hold_until as string).getTime() > now))).map((r) => r.id as number);
   const reserved = new Map<string, number>();
   if (ids.length) {
     const { data: lines } = await sb.from("rq_lines").select("sku_id, qty, sent").in("request_id", ids);
@@ -215,4 +252,29 @@ export function cleanPersonLines(kind: "shirt" | "support", exchange: boolean, l
     if (kind === "shirt" && !exchange && n > p.remaining) return { ok: false, error: `${p.name}: เกินโควตาฟรี (เหลือ ${p.remaining} ตัว จาก ${p.quota}) · ส่วนที่เกินต้องซื้อเพิ่ม` };
   }
   return { ok: true, lines: [...merged.values()] };
+}
+/* ---------- ซื้อเสื้อ : ราคา + บัญชีรับเงิน ---------- */
+export interface RqBank { bank: string; branch: string; accNo: string; accName: string }
+export async function rqPrice(sb: Sb): Promise<number> {
+  const { data } = await sb.from("rq_settings").select("value").eq("key", "shirt_price").maybeSingle();
+  const p = Number((data?.value as { price?: unknown } | null)?.price);
+  return p > 0 ? p : 399;
+}
+export async function rqBank(sb: Sb): Promise<RqBank> {
+  const { data } = await sb.from("rq_settings").select("value").eq("key", "bank").maybeSingle();
+  const v = (data?.value ?? {}) as Partial<RqBank>;
+  return { bank: v.bank ?? "", branch: v.branch ?? "", accNo: v.accNo ?? "", accName: v.accName ?? "" };
+}
+export const bankReady = (b: RqBank) => !!(b.bank && b.accNo && b.accName);
+/** คงเหลือพร้อมขาย (ไม่นับใบนี้เอง) ครบทุกบรรทัดไหม */
+export async function rqStockEnough(sb: Sb, lines: { sku: string; qty: number }[], includeTest: boolean, selfId?: number): Promise<boolean> {
+  const skus = await rqSkusWithStock(sb, includeTest);
+  let selfRes = new Map<string, number>();
+  if (selfId) {
+    const { data } = await sb.from("rq_lines").select("sku_id, qty, sent").eq("request_id", selfId);
+    selfRes = new Map((data ?? []).map((l) => [l.sku_id as string, (l.qty as number) - (l.sent as number)]));
+  }
+  const need = new Map<string, number>();
+  for (const l of lines) need.set(l.sku, (need.get(l.sku) ?? 0) + l.qty);
+  return [...need].every(([sku, n]) => { const s = skus.find((x) => x.id === sku); return !!s && s.available + (selfRes.get(sku) ?? 0) >= n; });
 }

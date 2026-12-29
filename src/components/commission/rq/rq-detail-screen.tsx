@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { KIND_LABEL, dtTh, fetchRq, fetchRqSkus, rqAction, rqFileUrl, uploadRqFile, type RqDetail, type RqDetailLine, type RqSku, type UploadedRqFile } from "@/lib/commission/rq-store";
 import { Icon, Pill, Stepper, btn, card, inp } from "./rq-ui";
+import { BuyPanels } from "./rq-buy-panels";
 
 function ShipPanel({ d, skus, busy, onShip, onNone, onClose }: { d: RqDetail; skus: Record<string, RqSku>; busy: boolean; onShip: (q: Record<string, number>, tracking: string, files: UploadedRqFile[]) => Promise<boolean>; onNone: () => Promise<boolean>; onClose: () => Promise<boolean> }) {
   const open = d.lines.filter((l) => l.qty - l.sent > 0);
@@ -106,7 +107,8 @@ export function RqDetailScreen({ id }: { id: number }) {
         {it.reject_note && <p className="mt-2 rounded-lg bg-rose-50 px-3 py-2 text-[12px] text-rose-700">เหตุผลที่ไม่อนุมัติ: {it.reject_note}</p>}
       </div>
       {err && <p className="rounded-xl bg-rose-50 p-3 text-[12.5px] text-rose-700">{err}</p>}
-      <div className={cn(card, "overflow-hidden")}>
+      {it.kind === "buy" && <BuyPanels key={`${it.status}-${it.updated_at}`} d={d} busy={busy} run={run} />}
+      <div className={cn(card, "overflow-hidden", it.kind === "buy" && role === "dealer" && "hidden")}>
         <table className="w-full text-[12.5px]">
           <thead><tr className="bg-slate-50 text-left text-[11px] text-slate-500"><th className="px-3 py-1.5">สินค้า</th><th className="px-3 py-1.5 text-right">ขอ</th><th className="px-3 py-1.5 text-right">ส่งแล้ว</th>{role === "admin" && <th className="px-3 py-1.5 text-right">พร้อมเบิก</th>}</tr></thead>
           <tbody>{d.lines.map((l: RqDetailLine) => (
@@ -136,7 +138,7 @@ export function RqDetailScreen({ id }: { id: number }) {
             <li key={e.id} className="flex gap-2 text-[12.5px]">
               <span className={cn("mt-1.5 h-2 w-2 shrink-0 rounded-full", e.tone === "ok" ? "bg-emerald-500" : e.tone === "warn" ? "bg-orange-500" : e.tone === "bad" ? "bg-rose-500" : "bg-slate-300")} />
               <span><b>{e.actor_name}</b> · {e.text}<span className="block text-[11px] text-slate-400">{dtTh(e.at)}</span>
-                {photosOf(e.id).length > 0 && <span className="mt-1 flex flex-wrap gap-1.5">{photosOf(e.id).map((f) => <a key={f.id} href={rqFileUrl(f.id)} target="_blank" rel="noreferrer" className="rounded-lg bg-slate-100 px-2 py-1 text-[11px] font-bold text-indigo-700"><Icon name="image" style={{ fontSize: 14 }} className="mr-0.5 align-middle" />รูปหลักฐาน {f.name ?? ""}</a>)}</span>}
+                {photosOf(e.id).length > 0 && <span className="mt-1 flex flex-wrap gap-1.5">{photosOf(e.id).map((f) => <a key={f.id} href={rqFileUrl(f.id)} target="_blank" rel="noreferrer" className="rounded-lg bg-slate-100 px-2 py-1 text-[11px] font-bold text-indigo-700"><Icon name="image" style={{ fontSize: 14 }} className="mr-0.5 align-middle" />{f.kind === "slip" ? "สลิป" : f.kind === "receipt" ? "ใบเสร็จ" : "รูปหลักฐาน"} {f.name ?? ""}</a>)}</span>}
               </span>
             </li>
           ))}

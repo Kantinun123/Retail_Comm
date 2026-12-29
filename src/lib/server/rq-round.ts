@@ -17,7 +17,7 @@ export type RoundRole = "admin" | "coach" | "area" | "se" | "none";
 
 export function roundRoleOf(ctx: AuthContext): RoundRole {
   const r = rqRoleOf(ctx);
-  if (r !== "none") return r;
+  if (r === "admin" || r === "coach" || r === "area") return r;
   if (ctx.role === "sales" && ctx.repCode && ctx.dealerCode && !ctx.leader) return "se";
   return "none";
 }

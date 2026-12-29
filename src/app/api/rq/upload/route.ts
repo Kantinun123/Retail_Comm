@@ -13,7 +13,7 @@ export async function POST(req: Request) {
   const ctx = await getAuthContext();
   if (!ctx) return NextResponse.json({ ok: false, error: "unauthenticated" }, { status: 401 });
   const role = rqRoleOf(ctx);
-  if (role !== "admin" || !rqAllowed(ctx, role)) return NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 });
+  if (!["admin", "dealer", "billing"].includes(role) || !rqAllowed(ctx, role)) return NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 });
   const b = (await req.json().catch(() => null)) as { name?: string; size?: number; mime?: string } | null;
   const name = String(b?.name ?? "").slice(0, 200);
   const size = Number(b?.size ?? 0);

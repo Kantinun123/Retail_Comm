@@ -3,6 +3,7 @@
    - ร้าน GT: งานของร้าน + แจ้งงานใหม่ + โค้ดส่วนลด · SE ณุ: คิวรับงาน / ตีกลับ · Sale Admin: ตรวจเอกสาร + ปิดขายใน Rudy
    - วางบิล: งานที่จบแล้ว + สถานะ Rudy + สถานะวางบิล · Area / Admin: ทุกงาน (Admin เห็นงานที่ต้องตรวจกับ Rudy) */
 import Link from "next/link";
+import { RqToolsCard } from "../rq/rq-tools-card";
 import { useEffect, useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 import { PushToggle } from "../push-toggle";
@@ -97,6 +98,7 @@ export function GtListScreen() {
         {(role === "shop" || role === "se" || role === "area" || role === "admin") && <Link href="/app/gt/codes" className={cn(btn, "bg-white text-slate-700 ring-1 ring-slate-200")}><Icon name="sell" style={{ fontSize: 16 }} />โค้ดส่วนลด</Link>}
         {role === "sa" && <Link href="/app/paylink" className={cn(btn, "bg-white text-slate-700 ring-1 ring-slate-200")}><Icon name="link" style={{ fontSize: 16 }} />ลิงก์ชำระเงิน</Link>}
       </div>
+      {role === "bill" && <RqToolsCard />}
       {role === "bill" && <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{[["รอวางบิล", `${todoBill.length} งาน`], ["ยอดรอวางบิล", baht(todoBill.reduce((a, r) => a + r.fee, 0))], ["วางบิลแล้ว", `${all.filter((j) => billState(j) === "billed").length} งาน`], ["ไม่ต้องวางบิล", `${all.filter((j) => billState(j) === "free").length} งาน`]].map(([t, v]) => <div key={t} className={cn(card, "p-3 text-center")}><p className="text-[10.5px] text-slate-500">{t}</p><p className="text-[15px] font-bold">{v}</p></div>)}</div>}
       {role === "admin" && <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{[["Rudy ตรงกับแอป", `${all.filter((j) => rudyState(j) === "closed_ok").length} งาน`], ["ควรตรวจกับ Rudy", `${warn} งาน`], ["รอข้อมูลจาก Rudy", `${all.filter((j) => rudyState(j) === "pending").length} งาน`], ["รอวางบิล", `${todoBill.length} งาน · ${baht(todoBill.reduce((a, r) => a + r.fee, 0))}`]].map(([t, v]) => <div key={t} className={cn(card, "p-3 text-center")}><p className="text-[10.5px] text-slate-500">{t}</p><p className={cn("text-[14px] font-bold", t === "ควรตรวจกับ Rudy" && warn ? "text-amber-700" : "")}>{v}</p></div>)}</div>}
       <div className="flex flex-wrap items-center gap-1.5">

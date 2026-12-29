@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { fetchStores, type StoreInfo } from "@/lib/commission/employee-store";
-import { OTHER_WHY, REASONS, SUPPORT_MAX, EXCHANGE_WHY, createRq, fetchRqPeople, fetchRqSkus, type RqPerson, type RqRole, type RqSku } from "@/lib/commission/rq-store";
+import { OTHER_WHY, REASONS, SUPPORT_MAX, EXCHANGE_WHY, createRq, fetchRqPeople, fetchRqSettings, fetchRqSkus, money, type RqPerson, type RqRole, type RqSku } from "@/lib/commission/rq-store";
 import { Icon, Stepper, btn, card, inp } from "./rq-ui";
 
 export function RqNewScreen() {
@@ -14,7 +14,10 @@ export function RqNewScreen() {
   const [skus, setSkus] = useState<RqSku[] | null>(null);
   const [stores, setStores] = useState<StoreInfo[]>([]);
   const [error, setError] = useState("");
-  const [kind, setKind] = useState<"equip" | "central" | "shirt" | "support">("equip");
+  const [kind, setKind] = useState<"equip" | "central" | "shirt" | "support" | "buy">("equip");
+  const [buyer, setBuyer] = useState("");
+  const [buyerName, setBuyerName] = useState("");
+  const [price, setPrice] = useState(399);
   const [people, setPeople] = useState<RqPerson[] | null>(null);
   const [pl, setPl] = useState<Record<string, { sku: string; qty: number }[]>>({});
   const personKind = kind === "shirt" || kind === "support";
@@ -37,11 +40,16 @@ export function RqNewScreen() {
   }, []);
 
   useEffect(() => {
-    if (!personKind || !dealer) return;
+    let live = true;
+    fetchRqSettings().then((s) => { if (live) setPrice(s.price); }).catch(() => {});
+    return () => { live = false; };
+  }, []);
+  useEffect(() => {
+    if (!(personKind || kind === "buy") || !dealer) return;
     let live = true;
     fetchRqPeople(dealer).then((r) => { if (live) { setPeople(r.people); setPl({}); } }).catch((e) => { if (live) { setPeople([]); setMsg(e instanceof Error ? e.message : "โหลดรายชื่อไม่สำเร็จ"); } });
     return () => { live = false; };
-  }, [dealer, personKind]);
+  }, [dealer, personKind, kind]);
   const shown = useMemo(() => (people ?? []).filter((p) => (kind === "shirt" ? p.canShirt : kind === "support" ? p.canSupport : false)), [people, kind]);
   const sizeSkus = useMemo(() => (skus ?? []).filter((s) => s.grp === "เสื้อชาย" || s.grp === "เสื้อหญิง"), [skus]);
   const personLines = Object.entries(pl).flatMap(([repCode, es]) => es.filter((e) => e.sku && e.qty > 0).map((e) => ({ repCode, sku: e.sku, qty: e.qty })));
@@ -54,12 +62,14 @@ export function RqNewScreen() {
   const setEntry = (rep: string, i: number, patch: Partial<{ sku: string; qty: number }>) => setPl((x) => ({ ...x, [rep]: (x[rep] ?? []).map((e, j) => (j === i ? { ...e, ...patch } : e)) }));
 
 
-  const groups = useMemo(() => [...new Set((skus ?? []).map((s) => s.grp))].filter((g) => kind === "central" || g === "ป้ายและอุปกรณ์"), [skus, kind]);
+  const groups = useMemo(() => [...new Set((skus ?? []).map((s) => s.grp))].filter((g) => kind === "central" || (kind === "buy" ? g.startsWith("เสื้อ") : g === "ป้ายและอุปกรณ์")), [skus, kind]);
   const purpose = why === OTHER_WHY ? otherWhy.trim() : why;
   const lines: { sku: string; qty: number; repCode?: string }[] = personKind ? personLines : Object.entries(q).filter(([, n]) => n > 0).map(([sku, qty]) => ({ sku, qty }));
   const over = lines.filter((l) => l.qty > Math.max(0, skus?.find((s) => s.id === l.sku)?.available ?? 0));
   const problems = [
-    (kind === "equip" || personKind) && !dealer && "ร้านปลายทาง",
+    (kind === "equip" || personKind || kind === "buy") && !dealer && "ร้านปลายทาง",
+    kind === "buy" && !buyer && "ผู้รับเสื้อ",
+    kind === "buy" && buyer === "__other" && !buyerName.trim() && "ชื่อผู้รับเสื้อ",
     personOver.length > 0 && "จำนวนเกินสิทธิ์",
     kind === "central" && !who.trim() && "ชื่อผู้เบิก",
     kind === "central" && !unit.trim() && "หน่วยงาน",
@@ -70,7 +80,7 @@ export function RqNewScreen() {
   const submit = async () => {
     setSending(true); setMsg("");
     try {
-      const r = await createRq({ kind, dealerCode: dealer, shipMethod: ship, purpose, centralName: who, centralUnit: unit, lines });
+      const r = await createRq({ buyerRep: buyer === "__other" ? "" : buyer, buyerName, kind, dealerCode: dealer, shipMethod: ship, purpose, centralName: who, centralUnit: unit, lines });
       router.push(`/app/rq/${r.id}`);
     } catch (e) { setMsg(e instanceof Error ? e.message : "บันทึกไม่สำเร็จ"); setSending(false); }
   };
@@ -85,7 +95,7 @@ export function RqNewScreen() {
       <h1 className="text-[20px] font-bold">เบิกใหม่</h1>
       {(
         <div className="flex gap-1.5">
-          {((role === "admin" ? ["equip", "shirt", "support", "central"] : ["equip", "shirt", "support"]) as ("equip" | "shirt" | "support" | "central")[]).map((k) => <button key={k} onClick={() => { setKind(k); setWhy(""); setQ({}); setPl({}); }} className={cn("rounded-full px-3.5 py-1.5 text-[12.5px] font-bold", kind === k ? "bg-slate-900 text-white" : "bg-white text-slate-600 ring-1 ring-slate-200")}>{{ equip: "ป้าย/อุปกรณ์ให้ร้าน", shirt: "เสื้อให้พนักงาน (โควตาฟรี)", support: "เสื้อสนับสนุนผู้บริหาร/ผู้จัดการ", central: "เบิกส่วนกลาง (ไม่ต้องอนุมัติ)" }[k]}</button>)}
+          {((role === "admin" ? ["equip", "shirt", "support", "buy", "central"] : ["equip", "shirt", "support", "buy"]) as ("equip" | "shirt" | "support" | "buy" | "central")[]).map((k) => <button key={k} onClick={() => { setKind(k); setWhy(""); setQ({}); setPl({}); setBuyer(""); setOpen(k === "buy" ? "เสื้อชาย" : "ป้ายและอุปกรณ์"); }} className={cn("rounded-full px-3.5 py-1.5 text-[12.5px] font-bold", kind === k ? "bg-slate-900 text-white" : "bg-white text-slate-600 ring-1 ring-slate-200")}>{{ equip: "ป้าย/อุปกรณ์ให้ร้าน", shirt: "เสื้อให้พนักงาน (โควตาฟรี)", support: "เสื้อสนับสนุนผู้บริหาร/ผู้จัดการ", buy: `ซื้อเสื้อ (${price} บ./ตัว)`, central: "เบิกส่วนกลาง (ไม่ต้องอนุมัติ)" }[k]}</button>)}
         </div>
       )}
       {kind === "central" && <p className="rounded-xl bg-indigo-50 px-3 py-2 text-[12.5px] text-indigo-900">Admin คีย์เบิกให้หน่วยงานส่วนกลาง · ระบุชื่อและหน่วยงาน · <b>ไม่ต้องให้ Area อนุมัติ</b> เข้าคิวจัดส่งทันที</p>}
@@ -101,6 +111,18 @@ export function RqNewScreen() {
             <label className="text-[11.5px] font-bold text-slate-500 sm:col-span-2">ร้านปลายทาง *
               <select value={dealer} onChange={(e) => setDealer(e.target.value)} className={cn(inp, "mt-1")}><option value="">เลือกร้านที่ดูแล</option>{stores.map((s) => <option key={s.code} value={s.code}>{s.code} {s.name}</option>)}</select>
             </label>
+          )}
+          {kind === "buy" && dealer && (
+            <div className="text-[11.5px] font-bold text-slate-500 sm:col-span-2">
+              <label>ผู้รับเสื้อ (ใบเสนอราคาออกในนามร้านเสมอ) *
+                <select value={buyer} onChange={(e) => setBuyer(e.target.value)} className={cn(inp, "mt-1")}>
+                  <option value="">เลือกผู้รับเสื้อ</option>
+                  {(people ?? []).map((p) => <option key={p.repCode} value={p.repCode}>{p.name}{p.nickname ? ` (${p.nickname})` : ""}</option>)}
+                  <option value="__other">อื่นๆ (ระบุชื่อ)</option>
+                </select>
+              </label>
+              {buyer === "__other" && <input value={buyerName} onChange={(e) => setBuyerName(e.target.value)} placeholder="ชื่อผู้รับเสื้อ" className={cn(inp, "mt-1.5")} />}
+            </div>
           )}
           <label className="text-[11.5px] font-bold text-slate-500">วิธีรับของ<select value={ship} onChange={(e) => setShip(e.target.value)} className={cn(inp, "mt-1")}><option>รับเอง</option><option>ส่งพัสดุ</option></select></label>
           <div className="text-[11.5px] font-bold text-slate-500">
@@ -168,11 +190,13 @@ export function RqNewScreen() {
             </div>
           ))}
         </div>
-        {over.length > 0 && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-[12px] text-amber-800">เกินจำนวนที่เบิกได้: {over.map((l) => skus.find((s) => s.id === l.sku)?.name).join(", ")} · ส่งใบเบิกได้ แต่ Admin อาจส่งให้ไม่ครบ (ส่วนที่ขาดจะเป็นค้างส่ง)</p>}
+        {kind === "buy" && lines.length > 0 && <p className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-[12.5px]">รวม {lines.reduce((a, l) => a + l.qty, 0)} ตัว × {price} บาท = <b>{money(lines.reduce((a, l) => a + l.qty, 0) * price)} บาท</b> (รวม VAT 7% · ไม่มีค่าส่ง)</p>}
+        {over.length > 0 && kind === "buy" && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-[12px] text-amber-800">สต็อกในระบบไม่พอ · ระบบจะส่งให้ Admin ยืนยันสต็อกจริงก่อน แล้วจึงส่งใบเสนอราคาให้ร้านได้</p>}
+        {over.length > 0 && kind !== "buy" && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-[12px] text-amber-800">เกินจำนวนที่เบิกได้: {over.map((l) => skus.find((s) => s.id === l.sku)?.name).join(", ")} · ส่งใบเบิกได้ แต่ Admin อาจส่งให้ไม่ครบ (ส่วนที่ขาดจะเป็นค้างส่ง)</p>}
       </div>
       {problems.length > 0 && <p className="text-[11.5px] text-amber-700">ยังขาด: {problems.join(" · ")}</p>}
       {msg && <p className="rounded-xl bg-rose-50 p-3 text-[12.5px] text-rose-700">{msg}</p>}
-      <button disabled={problems.length > 0 || sending} onClick={() => void submit()} className={cn(btn, "w-full bg-[#d32029] py-2.5 text-white")}><Icon name="send" style={{ fontSize: 17 }} />{sending ? "กำลังส่ง…" : kind === "central" ? "บันทึกใบเบิกส่วนกลาง (ไม่ต้องอนุมัติ)" : "ส่งใบเบิกให้ Area อนุมัติ"} ({lines.reduce((a, l) => a + l.qty, 0)} ชิ้น)</button>
+      <button disabled={problems.length > 0 || sending} onClick={() => void submit()} className={cn(btn, "w-full bg-[#d32029] py-2.5 text-white")}><Icon name="send" style={{ fontSize: 17 }} />{sending ? "กำลังส่ง…" : kind === "buy" ? "ออกใบเสนอราคา" : kind === "central" ? "บันทึกใบเบิกส่วนกลาง (ไม่ต้องอนุมัติ)" : "ส่งใบเบิกให้ Area อนุมัติ"} ({lines.reduce((a, l) => a + l.qty, 0)} ชิ้น)</button>
     </div>
   );
 }
