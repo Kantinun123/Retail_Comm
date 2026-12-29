@@ -1,0 +1,122 @@
+"use client";
+/* เบิกใหม่ : ป้าย/อุปกรณ์ให้ร้าน (โค้ช/Admin) · เบิกส่วนกลาง (Admin คีย์เอง ไม่ต้องอนุมัติ) */
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { cn } from "@/lib/utils";
+import { fetchStores, type StoreInfo } from "@/lib/commission/employee-store";
+import { OTHER_WHY, REASONS, createRq, fetchRqSkus, type RqRole, type RqSku } from "@/lib/commission/rq-store";
+import { Icon, Stepper, btn, card, inp } from "./rq-ui";
+
+export function RqNewScreen() {
+  const router = useRouter();
+  const [role, setRole] = useState<RqRole>("none");
+  const [skus, setSkus] = useState<RqSku[] | null>(null);
+  const [stores, setStores] = useState<StoreInfo[]>([]);
+  const [error, setError] = useState("");
+  const [kind, setKind] = useState<"equip" | "central">("equip");
+  const [dealer, setDealer] = useState("");
+  const [ship, setShip] = useState("รับเอง");
+  const [why, setWhy] = useState("");
+  const [otherWhy, setOtherWhy] = useState("");
+  const [who, setWho] = useState("");
+  const [unit, setUnit] = useState("");
+  const [q, setQ] = useState<Record<string, number>>({});
+  const [open, setOpen] = useState<string | null>("ป้ายและอุปกรณ์");
+  const [sending, setSending] = useState(false);
+  const [msg, setMsg] = useState("");
+
+  useEffect(() => {
+    let live = true;
+    Promise.all([fetchRqSkus(), fetchStores()]).then(([s, st]) => { if (!live) return; setRole(s.role); setSkus(s.skus.filter((x) => x.active)); setStores(st.filter((x) => x.isActive)); })
+      .catch((e) => { if (live) setError(e instanceof Error ? e.message : "โหลดไม่สำเร็จ"); });
+    return () => { live = false; };
+  }, []);
+
+  const groups = useMemo(() => [...new Set((skus ?? []).map((s) => s.grp))].filter((g) => kind === "central" || g === "ป้ายและอุปกรณ์"), [skus, kind]);
+  const purpose = why === OTHER_WHY ? otherWhy.trim() : why;
+  const lines = Object.entries(q).filter(([, n]) => n > 0).map(([sku, qty]) => ({ sku, qty }));
+  const over = lines.filter((l) => l.qty > Math.max(0, skus?.find((s) => s.id === l.sku)?.available ?? 0));
+  const problems = [
+    kind === "equip" && !dealer && "ร้านปลายทาง",
+    kind === "central" && !who.trim() && "ชื่อผู้เบิก",
+    kind === "central" && !unit.trim() && "หน่วยงาน",
+    !purpose && "เหตุผลการเบิก",
+    !lines.length && "รายการสินค้า",
+  ].filter(Boolean) as string[];
+
+  const submit = async () => {
+    setSending(true); setMsg("");
+    try {
+      const r = await createRq({ kind, dealerCode: dealer, shipMethod: ship, purpose, centralName: who, centralUnit: unit, lines });
+      router.push(`/app/rq/${r.id}`);
+    } catch (e) { setMsg(e instanceof Error ? e.message : "บันทึกไม่สำเร็จ"); setSending(false); }
+  };
+
+  if (error) return <div className="mx-auto max-w-3xl p-4"><div className={cn(card, "p-5 text-[13px] text-rose-700")}>{error}</div></div>;
+  if (!skus) return <div className="mx-auto max-w-3xl p-4"><div className={cn(card, "p-5 text-[13px] text-slate-400")}>กำลังโหลด…</div></div>;
+  if (role !== "coach" && role !== "admin") return <div className="mx-auto max-w-3xl p-4"><div className={cn(card, "p-5 text-[13px] text-slate-500")}>เฉพาะโค้ชและ Admin เบิกได้</div></div>;
+  const reasons = REASONS[kind];
+  return (
+    <div className="mx-auto max-w-3xl space-y-3 p-4">
+      <Link href="/app/rq" className="flex items-center gap-1 text-[12.5px] font-bold text-slate-500"><Icon name="arrow_back" style={{ fontSize: 17 }} />กลับ</Link>
+      <h1 className="text-[20px] font-bold">เบิกใหม่</h1>
+      {role === "admin" && (
+        <div className="flex gap-1.5">
+          {(["equip", "central"] as const).map((k) => <button key={k} onClick={() => { setKind(k); setWhy(""); setQ({}); }} className={cn("rounded-full px-3.5 py-1.5 text-[12.5px] font-bold", kind === k ? "bg-slate-900 text-white" : "bg-white text-slate-600 ring-1 ring-slate-200")}>{k === "equip" ? "ป้าย/อุปกรณ์ให้ร้าน" : "เบิกส่วนกลาง (ไม่ต้องอนุมัติ)"}</button>)}
+        </div>
+      )}
+      {kind === "central" && <p className="rounded-xl bg-indigo-50 px-3 py-2 text-[12.5px] text-indigo-900">Admin คีย์เบิกให้หน่วยงานส่วนกลาง · ระบุชื่อและหน่วยงาน · <b>ไม่ต้องให้ Area อนุมัติ</b> เข้าคิวจัดส่งทันที</p>}
+      <div className={cn(card, "space-y-3 p-4")}>
+        <p className="text-[13px] font-bold">1. ผู้เบิกและปลายทาง</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {kind === "central" ? (
+            <>
+              <label className="text-[11.5px] font-bold text-slate-500">ชื่อผู้เบิก *<input value={who} onChange={(e) => setWho(e.target.value)} className={cn(inp, "mt-1")} /></label>
+              <label className="text-[11.5px] font-bold text-slate-500">หน่วยงาน *<input value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="เช่น ฝ่ายการตลาด" className={cn(inp, "mt-1")} /></label>
+            </>
+          ) : (
+            <label className="text-[11.5px] font-bold text-slate-500 sm:col-span-2">ร้านปลายทาง *
+              <select value={dealer} onChange={(e) => setDealer(e.target.value)} className={cn(inp, "mt-1")}><option value="">เลือกร้านที่ดูแล</option>{stores.map((s) => <option key={s.code} value={s.code}>{s.code} {s.name}</option>)}</select>
+            </label>
+          )}
+          <label className="text-[11.5px] font-bold text-slate-500">วิธีรับของ<select value={ship} onChange={(e) => setShip(e.target.value)} className={cn(inp, "mt-1")}><option>รับเอง</option><option>ส่งพัสดุ</option></select></label>
+          <div className="text-[11.5px] font-bold text-slate-500">
+            <label>เหตุผลการเบิก *
+              <select value={why} onChange={(e) => setWhy(e.target.value)} className={cn(inp, "mt-1")}><option value="">เลือกเหตุผล</option>{reasons.map((x) => <option key={x}>{x}</option>)}</select>
+            </label>
+            {why === OTHER_WHY && <input value={otherWhy} onChange={(e) => setOtherWhy(e.target.value)} placeholder="ระบุเหตุผล" className={cn(inp, "mt-1.5")} />}
+          </div>
+        </div>
+      </div>
+      <div className={cn(card, "p-4")}>
+        <p className="text-[13px] font-bold">2. รายการสินค้า <span className="text-[11.5px] font-normal text-slate-400">ทุกรายการฟรี · แสดงจำนวนที่เบิกได้ ณ ตอนนี้</span></p>
+        <div className="mt-2 space-y-2">
+          {groups.map((g) => (
+            <div key={g} className="rounded-xl border border-slate-200">
+              <button onClick={() => setOpen(open === g ? null : g)} className="flex w-full items-center justify-between px-3 py-2 text-[13px] font-bold"><span>{g}{skus.filter((s) => s.grp === g && (q[s.id] ?? 0) > 0).length > 0 && <span className="ml-2 rounded-full bg-indigo-100 px-2 text-[11px] text-indigo-700">เลือก {skus.filter((s) => s.grp === g && (q[s.id] ?? 0) > 0).length}</span>}</span><Icon name={open === g ? "expand_less" : "expand_more"} /></button>
+              {open === g && (
+                <div className="divide-y divide-slate-100 border-t border-slate-100">
+                  {skus.filter((s) => s.grp === g).map((s) => {
+                    const a = Math.max(0, s.available);
+                    return (
+                      <div key={s.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
+                        <span className="min-w-0 flex-1 text-[12.5px]">{s.name}</span>
+                        <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-bold", a === 0 ? "bg-rose-100 text-rose-700" : a <= s.minStock ? "bg-amber-100 text-amber-800" : "bg-emerald-50 text-emerald-700")}>{a === 0 ? "หมด" : `เบิกได้ ${a} ${s.unit}`}</span>
+                        <Stepper value={q[s.id] ?? 0} onChange={(n) => setQ((x) => ({ ...x, [s.id]: n }))} />
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+        {over.length > 0 && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-[12px] text-amber-800">เกินจำนวนที่เบิกได้: {over.map((l) => skus.find((s) => s.id === l.sku)?.name).join(", ")} · ส่งใบเบิกได้ แต่ Admin อาจส่งให้ไม่ครบ (ส่วนที่ขาดจะเป็นค้างส่ง)</p>}
+      </div>
+      {problems.length > 0 && <p className="text-[11.5px] text-amber-700">ยังขาด: {problems.join(" · ")}</p>}
+      {msg && <p className="rounded-xl bg-rose-50 p-3 text-[12.5px] text-rose-700">{msg}</p>}
+      <button disabled={problems.length > 0 || sending} onClick={() => void submit()} className={cn(btn, "w-full bg-[#d32029] py-2.5 text-white")}><Icon name="send" style={{ fontSize: 17 }} />{sending ? "กำลังส่ง…" : kind === "central" ? "บันทึกใบเบิกส่วนกลาง (ไม่ต้องอนุมัติ)" : "ส่งใบเบิกให้ Area อนุมัติ"} ({lines.reduce((a, l) => a + l.qty, 0)} ชิ้น)</button>
+    </div>
+  );
+}
