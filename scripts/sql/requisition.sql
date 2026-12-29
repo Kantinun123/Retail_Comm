@@ -156,3 +156,14 @@ insert into public.rq_skus (id, grp, name, unit, gender, size, min_stock, sort) 
   ('w-3XL', 'เสื้อหญิง', 'เสื้อ หญิง 3XL (47-49 นิ้ว)', 'ตัว', 'หญิง', '3XL', 5, 206),
   ('w-4XL', 'เสื้อหญิง', 'เสื้อ หญิง 4XL (49-51 นิ้ว)', 'ตัว', 'หญิง', '4XL', 5, 207)
 on conflict (id) do nothing;
+
+-- เฟส 3 : ซื้อเสื้อ (ใบเสนอราคา -> ร้านโอน+แนบสลิป -> บัญชีตรวจ -> Admin ส่งของ -> บัญชีแนบใบเสร็จ)
+alter table public.rq_requests drop constraint if exists rq_requests_status_check;
+alter table public.rq_requests add constraint rq_requests_status_check check (status in ('pending_area','pending_admin','shipped','backorder','received','closed_short','rejected','unavailable','cancelled','buy_stock','buy_draft','buy_sent','buy_paid'));
+alter table public.rq_requests add column if not exists buyer_name text, add column if not exists buyer_rep text, add column if not exists hold_until timestamptz, add column if not exists bank jsonb,
+  add column if not exists tax_name text, add column if not exists tax_id text, add column if not exists tax_branch text, add column if not exists tax_addr text, add column if not exists tax_phone text,
+  add column if not exists slip_note text, add column if not exists paid_at timestamptz, add column if not exists verified_at timestamptz, add column if not exists verified_by text, add column if not exists receipt_done boolean not null default false;
+create table if not exists public.rq_settings_log (id bigserial primary key, key text not null, value jsonb not null, by_name text, at timestamptz not null default now());
+alter table public.rq_settings_log enable row level security;
+insert into public.rq_settings (key, value, updated_by) values ('shirt_price', '{"price": 399}'::jsonb, 'system') on conflict (key) do nothing;
+insert into public.rq_settings (key, value, updated_by) values ('bank', '{"bank": "", "branch": "", "accNo": "", "accName": ""}'::jsonb, 'system') on conflict (key) do nothing;

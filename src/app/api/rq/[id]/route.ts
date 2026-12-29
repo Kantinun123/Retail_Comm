@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAuthContext } from "@/lib/supabase/auth-context";
 import { createServiceClient } from "@/lib/supabase/service";
-import { RQ_BUCKET, addRqEvent, canViewRq, notifyRq, rqActorName, rqAllowed, rqCaps, rqRoleOf, txt, type RqRow } from "@/lib/server/rq";
+import { HOLD_DAYS, RQ_BUCKET, addRqEvent, bankReady, canViewRq, notifyRq, rqActorName, rqAllowed, rqBank, rqCaps, rqRoleOf, rqStockEnough, txt, type RqRow } from "@/lib/server/rq";
 
 const bad = (error: string, status = 400) => NextResponse.json({ ok: false, error }, { status });
 
@@ -33,7 +33,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   return NextResponse.json({ ok: true, role, me: ctx.userId, item: row, lines: ls, events: events ?? [], files: files ?? [], caps: rqCaps(ctx, role, row, sentTotal) });
 }
 
-interface Body { action?: string; note?: string; qtys?: Record<string, number>; tracking?: string; files?: { path?: string; name?: string; size?: number; mime?: string }[] }
+interface Body { tax?: { name?: string; id?: string; branch?: string; addr?: string; phone?: string }; action?: string; note?: string; qtys?: Record<string, number>; tracking?: string; files?: { path?: string; name?: string; size?: number; mime?: string }[] }
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const id = Number((await params).id);
@@ -78,8 +78,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     case "cancel": {
       if (!caps.cancel) return bad("forbidden", 403);
       const m = await move({ status: "cancelled" }); if (!m.ok) return m.res;
-      await addRqEvent(sb, id, ctx, name, "cancelled", "ผู้เบิกยกเลิกใบเบิก", "warn");
-      await notifyRq(sb, row, "cancelled");
+      await addRqEvent(sb, id, ctx, name, "cancelled", row.kind === "buy" ? "ยกเลิกใบเสนอราคา · คืนสต็อกที่กันไว้" : "ผู้เบิกยกเลิกใบเบิก", "warn");
+      await notifyRq(sb, row, row.kind === "buy" ? (status === "buy_sent" ? "buy_cancelled" : "cancelled") : "cancelled");
       return done();
     }
     case "none": {
@@ -146,7 +146,76 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       await notifyRq(sb, row, "closed_short");
       return done();
     }
-    default:
-      return bad("ไม่รู้จักคำสั่ง");
+    case "stock_ok": {
+      if (!caps.stockOk) return bad("forbidden", 403);
+      if (!(await rqStockEnough(sb, lines.map((l) => ({ sku: l.sku, qty: l.qty - l.sent })), row.is_test))) return bad("สต็อกในระบบยังไม่พอ · ให้ “รับเข้า” หรือ “ตั้งยอดนับจริง” ที่หน้าสต็อกก่อน แล้วกดยืนยันอีกครั้ง", 409);
+      const m = await move({ status: "buy_draft" }); if (!m.ok) return m.res;
+      await addRqEvent(sb, id, ctx, name, "stock_ok", "Admin ยืนยันสต็อกจริงแล้ว · ส่งใบเสนอราคาให้ร้านได้", "ok");
+      await notifyRq(sb, row, "buy_stock_ok");
+      return done();
+    }
+    case "send_quote": {
+      if (!caps.sendQuote) return bad("forbidden", 403);
+      const held = status === "buy_sent" && !!row.hold_until && new Date(row.hold_until).getTime() > Date.now();
+      if (!(await rqStockEnough(sb, lines.map((l) => ({ sku: l.sku, qty: l.qty })), row.is_test, held ? id : undefined))) return bad("สต็อกไม่พอแล้ว (ถูกเบิก/ขายไปก่อน) · แจ้ง Admin ตรวจสต็อก", 409);
+      const bank = await rqBank(sb);
+      if (!bankReady(bank)) return bad("Admin ยังไม่ได้ตั้งบัญชีรับเงิน (หน้า ตั้งค่าเบิกเสื้อ)", 409);
+      const hold = new Date(Date.now() + HOLD_DAYS * 86400000).toISOString();
+      const m = await move({ status: "buy_sent", bank, hold_until: hold }); if (!m.ok) return m.res;
+      await addRqEvent(sb, id, ctx, name, "quote_sent", `${status === "buy_sent" ? "ส่งใบเสนอราคาอีกครั้ง" : "ส่งใบเสนอราคาให้ร้าน"} · กันสต็อกไว้ ${HOLD_DAYS} วัน`, "ok");
+      await notifyRq(sb, row, "buy_sent");
+      return done();
+    }
+    case "pay": {
+      if (!caps.pay) return bad("forbidden", 403);
+      const t = b.tax ?? {};
+      const taxName = txt(t.name, 200), taxId = txt(t.id, 20).replace(/[^0-9]/g, ""), taxAddr = txt(t.addr, 400), taxBranch = txt(t.branch, 60) || "สำนักงานใหญ่", taxPhone = txt(t.phone, 30);
+      if (!taxName || !taxAddr) return bad("กรุณากรอกชื่อและที่อยู่สำหรับออกใบกำกับภาษี");
+      if (taxId.length !== 13) return bad("เลขประจำตัวผู้เสียภาษีต้องมี 13 หลัก");
+      const slips = (b.files ?? []).filter((x) => typeof x.path === "string" && x.path.startsWith(`tmp/${ctx.userId}/`) && !x.path.includes("..")).slice(0, 3);
+      if (!slips.length) return bad("กรุณาแนบสลิปการโอนเงิน");
+      const m = await move({ status: "buy_paid", tax_name: taxName, tax_id: taxId, tax_addr: taxAddr, tax_branch: taxBranch, tax_phone: taxPhone || null, paid_at: new Date().toISOString(), slip_note: null }); if (!m.ok) return m.res;
+      const evId = await addRqEvent(sb, id, ctx, name, "paid", `ร้านแนบสลิปโอนเงิน ${slips.length} ไฟล์ + ข้อมูลใบกำกับภาษี`, "ok");
+      for (const p of slips) {
+        const dest = `req/${id}/slip/${p.path!.split("/").pop()}`;
+        const { error } = await sb.storage.from(RQ_BUCKET).move(p.path!, dest);
+        if (!error) await sb.from("rq_files").insert({ request_id: id, event_id: evId, kind: "slip", path: dest, name: String(p.name ?? "slip").slice(0, 200), size: Number(p.size) || null, mime: String(p.mime ?? "").slice(0, 100) || null, uploaded_by: ctx.userId });
+      }
+      await notifyRq(sb, row, "buy_paid");
+      return done();
+    }
+    case "verify_ok": {
+      if (!caps.verify) return bad("forbidden", 403);
+      const m = await move({ status: "pending_admin", verified_at: new Date().toISOString(), verified_by: name }); if (!m.ok) return m.res;
+      await addRqEvent(sb, id, ctx, name, "verified", "บัญชีตรวจสลิปแล้ว ยอดถูกต้อง · ส่งต่อ Admin จัดส่ง", "ok");
+      await notifyRq(sb, row, "buy_ok");
+      return done();
+    }
+    case "verify_bad": {
+      if (!caps.verify) return bad("forbidden", 403);
+      const note = txt(b.note, 500);
+      if (!note) return bad("กรุณาระบุเหตุผลที่สลิปไม่ผ่าน");
+      const hold = new Date(Date.now() + HOLD_DAYS * 86400000).toISOString();
+      const m = await move({ status: "buy_sent", slip_note: note, hold_until: hold }); if (!m.ok) return m.res;
+      await addRqEvent(sb, id, ctx, name, "verify_bad", `สลิปไม่ผ่าน · ${note}`, "bad");
+      await notifyRq(sb, row, "buy_bad", note);
+      return done();
+    }
+    case "receipt": {
+      if (!caps.receipt) return bad("forbidden", 403);
+      const fs = (b.files ?? []).filter((x) => typeof x.path === "string" && x.path.startsWith(`tmp/${ctx.userId}/`) && !x.path.includes("..")).slice(0, 3);
+      if (!fs.length) return bad("กรุณาแนบใบเสร็จ/ใบกำกับภาษี");
+      const { error: ue } = await sb.from("rq_requests").update({ receipt_done: true, updated_at: new Date().toISOString() }).eq("id", id);
+      if (ue) return bad(ue.message, 500);
+      const evId = await addRqEvent(sb, id, ctx, name, "receipt", "บัญชีแนบใบเสร็จรับเงิน/ใบกำกับภาษีแล้ว", "ok");
+      for (const p of fs) {
+        const dest = `req/${id}/receipt/${p.path!.split("/").pop()}`;
+        const { error } = await sb.storage.from(RQ_BUCKET).move(p.path!, dest);
+        if (!error) await sb.from("rq_files").insert({ request_id: id, event_id: evId, kind: "receipt", path: dest, name: String(p.name ?? "receipt").slice(0, 200), size: Number(p.size) || null, mime: String(p.mime ?? "").slice(0, 100) || null, uploaded_by: ctx.userId });
+      }
+      await notifyRq(sb, row, "buy_receipt");
+      return done();
+    }
+    default:      return bad("ไม่รู้จักคำสั่ง");
   }
 }

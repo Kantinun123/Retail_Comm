@@ -61,7 +61,7 @@ export function AppGuard({ children }: { children: React.ReactNode }) {
       session?.loggedIn &&
       isGtTeamRole(session.role) &&
       pathname &&
-      !["/app/gt", "/app/change-password", "/app/member", "/app/notifications"].some((p) => pathname === p || pathname.startsWith(p + "/"))
+      !["/app/gt", ...(session.role === "gt_billing" ? ["/app/rq"] : []), "/app/change-password", "/app/member", "/app/notifications"].some((p) => pathname === p || pathname.startsWith(p + "/"))
     ) {
       router.replace("/app/gt");
       return;
