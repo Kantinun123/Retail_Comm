@@ -167,3 +167,6 @@ create table if not exists public.rq_settings_log (id bigserial primary key, key
 alter table public.rq_settings_log enable row level security;
 insert into public.rq_settings (key, value, updated_by) values ('shirt_price', '{"price": 399}'::jsonb, 'system') on conflict (key) do nothing;
 insert into public.rq_settings (key, value, updated_by) values ('bank', '{"bank": "", "branch": "", "accNo": "", "accName": ""}'::jsonb, 'system') on conflict (key) do nothing;
+-- รอบอกเสื้อหญิงตามที่ผู้ใช้ยืนยัน (29 ธ.ค. 69)
+update public.rq_skus set name = 'เสื้อ หญิง 3XL (47-48 นิ้ว)' where id = 'w-3XL';
+update public.rq_skus set name = 'เสื้อ หญิง 4XL (49-50 นิ้ว)' where id = 'w-4XL';
